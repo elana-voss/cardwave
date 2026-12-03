@@ -1,3 +1,19 @@
+# 0.4.1
+
+Replies start sooner and end as they should, and commands in Coding tasks are sealed off more tightly.
+
+- A reply no longer waits while the list of models is loaded, which could hold up the first reply of a day.
+- A reply cut off at its length limit no longer loses the end of a speech or its last whole sentence. Continuing a reply where nothing more comes leaves it as it was.
+- In Settings, Search says how much is left to read until it has read everything, and only then that it is ready.
+- "Quote" takes the text you have marked, and a waiting quote goes away with its chat.
+- In a Coding task, a step whose reply was cut off, unreadable or declined no longer counts as done.
+- What a Coding task's command writes no longer opens any folder to other projects' commands.
+- On Linux, stopping a Coding task's command ends everything it started, and programs of scoped npm packages run.
+- Web pages are read with their table cells apart, the indentation of their code and their right title.
+- Where a provider refuses to turn thinking off, the level you had chosen stays.
+- On Linux, Cardwave tells you when your computer's password store cannot be reached.
+- Many smaller faults are fixed.
+
 # 0.4.0
 
 Replies are read aloud in two voices, your computer tells you when a reply is ready, and search finds the words in your chats.

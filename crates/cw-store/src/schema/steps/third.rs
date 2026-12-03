@@ -1,6 +1,5 @@
-//! The schema's last part of steps: from ComfyUI's workflow on. A new step
-//! is appended here; past about 400 lines it goes into a next file, named in
-//! `steps::MIGRATIONS`. A released step never changes.
+//! The schema's third part of steps: from ComfyUI's workflow on; `fourth`
+//! follows. A released step never changes.
 
 pub(super) const STEPS: &[&str] = &[
     // A ComfyUI's saved workflow picked on Settings › Providers, by its name, and the node and input its

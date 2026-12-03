@@ -329,8 +329,8 @@ search-setup-not-downloaded = 未下载
 search-setup-ready = 就绪
 search-setup-on-this-computer-download = { $name } · 在这台电脑上 · 下载 { $bytes }
 search-setup-the-librarys-search-then = 这样，资料库的搜索就能按角色的内容找到角色，而不只是按字面。
-search-setup-reading-cards-left = { " " }· 正在读取角色，还剩 { $left } 个
-search-setup-reading-cards-left-2 = 正在读取角色 · 还剩 { $left } 个
+search-setup-reading-left = { " " }· 正在读取，还剩 { $left } 个
+search-setup-reading-left-2 = 正在读取 · 还剩 { $left } 个
 
 ## find (shell/find.ts)
 

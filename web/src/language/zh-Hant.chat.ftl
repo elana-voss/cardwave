@@ -329,8 +329,8 @@ search-setup-not-downloaded = 未下載
 search-setup-ready = 就緒
 search-setup-on-this-computer-download = { $name } · 在這台電腦上 · 下載 { $bytes }
 search-setup-the-librarys-search-then = 之後，資料庫的搜尋就能依角色的內容找到角色，不只是比對字詞。
-search-setup-reading-cards-left = { " " }· 正在讀取角色，剩下 { $left } 個
-search-setup-reading-cards-left-2 = 正在讀取角色 · 剩下 { $left } 個
+search-setup-reading-left = { " " }· 正在讀取，剩下 { $left } 個
+search-setup-reading-left-2 = 正在讀取 · 剩下 { $left } 個
 
 ## find (shell/find.ts)
 

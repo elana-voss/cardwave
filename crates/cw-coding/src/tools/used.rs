@@ -4,8 +4,8 @@
 //! values sent to Cardwave's functions, and results are long, so `what` is only
 //! ever the one field `asked` names, cut at `MOST` characters; of results only
 //! a chat tool's (the dice, a new character's name) and a page's title
-//! (`Done::shown`). An address loses the name,
-//! password, query and fragment it may carry.
+//! (`Done::shown`); of a written tool's call nothing, whatever its name. An
+//! address loses the name, password, query and fragment it may carry.
 
 use cw_platform::http::Url;
 use cw_provider::Call;
@@ -38,6 +38,10 @@ pub struct UsedCall {
     /// What it was about; empty where nothing can be said (a written tool's call).
     pub what: String,
     pub end: CallEnd,
+    /// A written tool's, which may hold a built-in tool's name.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub written: bool,
 }
 
 /// The line of `call`, which ended as `end`; `shown` is what its result lets
@@ -47,6 +51,18 @@ pub fn of(call: &Call, end: CallEnd, shown: Option<String>) -> UsedCall {
         tool: short(&call.name),
         what: short(&shown.unwrap_or_else(|| asked(call))),
         end,
+        written: false,
+    }
+}
+
+/// The line of a written tool's `call`, whose arguments are its own and can be
+/// anything the user keeps: nothing of them is kept.
+pub fn of_written(call: &Call, end: CallEnd) -> UsedCall {
+    UsedCall {
+        tool: short(&call.name),
+        what: String::new(),
+        end,
+        written: true,
     }
 }
 
@@ -78,8 +94,7 @@ fn asked(call: &Call) -> String {
         crate::tools::app::CALL | crate::tools::app::HELP => call.argument("tool"),
         // The goal stands in the offer the chat shows under the reply.
         builtin::START_CODING => String::new(),
-        // Any other name is a written tool's, whose arguments are its own and
-        // can be anything the user keeps: nothing of them is kept.
+        // Any other name is one the model made up.
         _ => String::new(),
     }
 }

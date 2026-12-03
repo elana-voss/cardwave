@@ -329,8 +329,8 @@ search-setup-not-downloaded = Not downloaded
 search-setup-ready = Ready
 search-setup-on-this-computer-download = { $name } · on this computer · { $bytes } download
 search-setup-the-librarys-search-then = The library's search then finds characters by what they are about, not only by their words.
-search-setup-reading-cards-left = { " " }· reading characters, { $left } left
-search-setup-reading-cards-left-2 = Reading characters · { $left } left
+search-setup-reading-left = { " " }· reading, { $left } left
+search-setup-reading-left-2 = Reading · { $left } left
 
 ## find (shell/find.ts)
 

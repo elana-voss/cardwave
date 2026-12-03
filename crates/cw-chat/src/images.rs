@@ -4,7 +4,7 @@
 //! `provider::images` (`api_of`, `listed`).
 //!
 //! A picture in a chat (`asked_of`, `make`, `keep`): the worker model writes
-//! its words from the character and the newest messages, or the user's (the
+//! its words from the character and the newest messages (without their quotes), or the user's (the
 //! Flutter app's `scene.txt`, `words.txt`); it is kept with a message whose
 //! text tells the chat model what was sent (`SENT`) in the user's words where
 //! they typed some; "Make again" asks the worker model anew of the words
@@ -202,7 +202,7 @@ pub fn asked_of(inputs: &PromptInputs, words: Option<&str>) -> Vec<PromptMessage
                 .state
                 .messages
                 .iter()
-                .filter(|message| message.complete && !message.content.trim().is_empty())
+                .filter(|message| message.complete && !message.own_words().trim().is_empty())
                 .collect();
             let newest = &newest[newest.len().saturating_sub(HISTORY)..];
             if !newest.is_empty() {
@@ -216,7 +216,7 @@ pub fn asked_of(inputs: &PromptInputs, words: Option<&str>) -> Vec<PromptMessage
                         .any(|name| message.content.starts_with(&format!("{name}: ")));
                     match message.role {
                         Role::User => {
-                            asked.push_str(&format!("{user_name}: {}\n", message.content));
+                            asked.push_str(&format!("{user_name}: {}\n", message.own_words()));
                         }
                         Role::System => {
                             asked.push_str(&format!("(Narration: {})\n", message.content));
@@ -534,6 +534,10 @@ mod tests {
     #[test]
     fn the_scene_names_each_message_by_its_speaker() {
         let said = |role, text: &str| ChatMessage::new("1", role, text);
+        let quoting = ChatMessage {
+            own: Some("ok.".into()),
+            ..said(Role::User, "> Ann: the tide\n\nok.")
+        };
         let inputs = PromptInputs {
             character: Character {
                 name: "Ann".into(),
@@ -546,6 +550,7 @@ mod tests {
                     said(Role::Assistant, "Bo: hello"),
                     said(Role::System, "Night falls."),
                     said(Role::Assistant, "good evening"),
+                    quoting,
                 ],
                 ..Default::default()
             },
@@ -559,7 +564,9 @@ mod tests {
         let asked = asked_of(&inputs, None);
         let text = &asked[0].content;
         assert!(
-            text.contains("Me: hi\nBo: hello\n(Narration: Night falls.)\nAnn: good evening\n"),
+            text.contains(
+                "Me: hi\nBo: hello\n(Narration: Night falls.)\nAnn: good evening\nMe: ok.\n"
+            ),
             "{text}"
         );
     }

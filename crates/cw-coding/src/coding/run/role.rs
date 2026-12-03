@@ -1,7 +1,9 @@
 //! A role at work (`Role`): `Ctx::work` asks its model round by round, at
 //! most `ROUNDS`, runs each tool call it makes (`call`), asking the user first
 //! where the team's permission is Ask (`ask`), and logs each call with what
-//! its tool gave, shortened to `LOGGED`; a stop ends a command at once.
+//! its tool gave, shortened to `LOGGED`, or why it did not run; a stop ends
+//! what it waits for at once. A reply cut at the model's limit ends no work, a
+//! declined one fails it.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,7 +19,7 @@ use tokio::sync::oneshot;
 use super::{Asking, COMMAND_TIME, Ctx, Stopped};
 use crate::coding::shown::{StepDetail, StepLine, StepTool};
 use crate::tools::gave::Gave;
-use crate::tools::{AskKind, ToolAsk, builtin, files, no_such_tool, unreadable};
+use crate::tools::{AskKind, ToolAsk, builtin, files, no_such_tool, not_an_object, unreadable};
 
 /// The most rounds of a role's questions to its model.
 const ROUNDS: usize = 30;
@@ -50,7 +52,9 @@ impl Ctx {
         let provider = &role.provider;
         let http = self.app.http();
         let mut prompt = vec![Message::system(system), Message::user(task)];
-        let marking = provider::caching::marks(http, provider).await;
+        let marking = self
+            .stopping(provider::caching::marks(http, provider))
+            .await?;
         for _ in 0..ROUNDS {
             // Each round sends the last one's whole prompt again: the system
             // part and all so far are its steady start (`provider::caching`).
@@ -90,8 +94,12 @@ impl Ctx {
                 self.keep(move |db| crate::coding::log(db, step, &said))
                     .await?;
             }
+            if let Some(reason) = &reply.ending().declined {
+                let declined = provider::form::declining(provider, reason);
+                return Err(anyhow::Error::new(declined).context(role.who.clone()));
+            }
             if calls.is_empty() {
-                if role.words_end && !words.trim().is_empty() {
+                if role.words_end && !cut && !words.trim().is_empty() {
                     return Ok(json!({ "summary": words.trim() }));
                 }
                 prompt.push(Message::Assistant(turn));
@@ -100,11 +108,29 @@ impl Ctx {
                 continue;
             }
             prompt.push(Message::Assistant(turn));
-            for call in &calls {
-                if call.name == role.finish {
-                    return Ok(serde_json::from_str(&call.arguments).unwrap_or_default());
-                }
-                let result = self.call(role, call).await?;
+            for (at, call) in calls.iter().enumerate() {
+                // Cut before its first argument, a call has none, which is no
+                // answer: "", or on Anthropic's form the "{}" its start gave.
+                // Only the last call or the finishing one can be cut so; an
+                // earlier one of a tool without arguments is whole.
+                let last = at + 1 == calls.len() || call.name == role.finish;
+                let none = match call.arguments.trim() {
+                    "" => true,
+                    "{}" => last,
+                    _ => false,
+                };
+                let unread = match cut && none {
+                    true => not_an_object(""),
+                    false => unreadable(call),
+                };
+                let result = match unread {
+                    Some(why) => self.not_run(role, call, why).await?,
+                    None if call.name == role.finish => {
+                        // Read above: what fails here is "", a call without arguments.
+                        return Ok(serde_json::from_str(&call.arguments).unwrap_or_default());
+                    }
+                    None => self.call(role, call).await?,
+                };
                 let call_id = call.id.clone();
                 prompt.push(Message::Tool {
                     call_id,
@@ -122,18 +148,32 @@ impl Ctx {
         )
     }
 
-    /// Runs a tool's call, asking the user first where the team says so.
-    /// What went wrong is the model's to read, as the call's result.
+    /// Tells the model, and the step's output, why `call` did not run.
+    async fn not_run(&self, role: &Role, call: &Call, why: Fail) -> anyhow::Result<String> {
+        let gave = Gave::of(Err(why.into()));
+        let result = gave.for_model();
+        let said = StepLine::Called {
+            tool: StepTool::Other,
+            target: call.name.clone(),
+            gave,
+            cut: false,
+        };
+        let step = role.step;
+        self.keep(move |db| crate::coding::log(db, step, &said))
+            .await?;
+        Ok(result)
+    }
+
+    /// Runs a tool's call whose arguments can be read, asking the user first
+    /// where the team says so. What went wrong is the model's to read, as the
+    /// call's result.
     async fn call(&self, role: &Role, call: &Call) -> anyhow::Result<String> {
-        if let Some(why) = unreadable(call) {
-            return Ok(Gave::of(Err(why.into())).for_model());
-        }
-        // Read above: what fails here is "", a call without arguments.
+        // Read by the caller: what fails here is "", a call without arguments.
         let arguments: Value = serde_json::from_str(&call.arguments).unwrap_or_default();
         let permit = self.permit(&call.name);
         let offered = asked(&call.name, &arguments).filter(|_| permit != Permit::Never);
         let Some((kind, what, detail, doing)) = offered else {
-            return Ok(Gave::of(Err(no_such_tool().into())).for_model());
+            return self.not_run(role, call, no_such_tool()).await;
         };
         let step = role.step;
         let (tool, target) = doing;

@@ -269,7 +269,8 @@ pub trait Storage {
     /// The newest of all messages below `message_id`, that one too.
     fn newest_below(&self, message_id: i64) -> anyhow::Result<i64>;
     /// Ends the incomplete messages of one chat or of all: their IDs, each
-    /// with whether the message is still there. Those of all say they broke off.
+    /// with whether the message is still there. Those of all say they broke off,
+    /// but a continued reply without a new word.
     fn end_unwritten(&self, chat_id: Option<i64>) -> anyhow::Result<Vec<(i64, bool)>>;
     /// Keeps on a reply the lorebook entries its prompt held (JSON).
     fn keep_lore(&self, user: i64, message_id: i64, lore: Option<&str>) -> anyhow::Result<()>;
@@ -499,7 +500,8 @@ pub fn finish_reply(
 }
 
 /// Ends the replies that were being generated when the server last stopped:
-/// each is complete as far as it got. One without text is removed; where the
+/// each is complete as far as it got; a continued one without a new word is as
+/// it was. One without text is removed; where the
 /// chat's head was is not known any more, so it goes to the reply's newest
 /// other version, or else to the message the reply answered.
 pub fn finish_interrupted(db: &dyn Storage) -> anyhow::Result<()> {

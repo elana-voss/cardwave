@@ -877,3 +877,78 @@ fn a_count_of_a_prompt_sent_without_its_tools_keeps_the_true_ratio() {
     assert!(kept);
     assert!((ratio.unwrap() - 250.0 / 300.0).abs() < 1e-9, "{ratio:?}");
 }
+
+/// A count taken by one model never stands for another that continues the
+/// reply; one continued by the same model keeps it.
+#[test]
+fn a_reply_continued_by_another_model_drops_the_first_ones_count() {
+    let scratch = Scratch::new();
+    let (db, me) = (&scratch.db, scratch.user);
+    let chat_id = chat_with_mira(&scratch, None, 0);
+    let asked = chats::append(db, me, chat_id, &user("Why tonight?")).unwrap();
+    let chat = chats::get(db, me, chat_id).unwrap().unwrap();
+    let inputs = chats::prompt_inputs_after(db, me, &chat, None, Some(asked)).unwrap();
+    let id = chats::append(db, me, chat_id, &reply("The causeway.")).unwrap();
+    let fitted = || {
+        let context = chats::ContextUse {
+            used: 1000,
+            size: 8192,
+        };
+        chats::Fitted {
+            context,
+            ratio: Some(0.9),
+            ..common::fitted()
+        }
+    };
+    chats::save_used(db, me, id, &inputs, &[], fitted()).unwrap();
+    chats::set_model(db, me, id, "a", "p").unwrap();
+    let first = chats::FirstRound {
+        reported: Some(800),
+        ..chats::FirstRound::default()
+    };
+    chats::save_reported(db, me, id, fitted(), first).unwrap();
+    let ratio = |model| {
+        let window = chats::window(db, me, chat_id, 8192, model, "p").unwrap();
+        window.ratio
+    };
+    chats::set_model(db, me, id, "a", "p").unwrap();
+    assert_eq!(ratio("a"), Some(0.8));
+    chats::set_model(db, me, id, "b", "p").unwrap();
+    assert_eq!(ratio("b"), None);
+    // The view shows the estimate, without the first model's count and ratio.
+    let shown = chats::view(db, me, id).unwrap().context.unwrap();
+    assert_eq!(shown.used, 1000);
+}
+
+/// A whole reply being continued when the app closed, before a word came, is
+/// as it was; with words it broke off.
+#[test]
+fn a_continue_cut_off_before_a_word_leaves_the_reply_as_it_was() {
+    let scratch = Scratch::new();
+    let (db, me) = (&scratch.db, scratch.user);
+    let chat_id = chat_with_mira(&scratch, None, 0);
+    chats::append(db, me, chat_id, &user("Why tonight?")).unwrap();
+    let id = chats::append(db, me, chat_id, &reply("The sea é.")).unwrap();
+    chats::reopen(db, me, chat_id).unwrap();
+    chats::finish_interrupted(db).unwrap();
+    let view = chats::view(db, me, id).unwrap();
+    assert_eq!(
+        (view.ending, view.message.complete),
+        (chats::Ending::Whole, true)
+    );
+    assert!(!chats::seen(db, me, chat_id).unwrap());
+
+    chats::reopen(db, me, chat_id).unwrap();
+    chats::write_reply(db, me, id, " It").unwrap();
+    chats::finish_interrupted(db).unwrap();
+    let view = chats::view(db, me, id).unwrap();
+    assert_eq!(view.ending, chats::Ending::BrokeOff);
+    assert!(chats::seen(db, me, chat_id).unwrap());
+
+    // Broken off before, a continue without a word keeps the line.
+    chats::reopen(db, me, chat_id).unwrap();
+    chats::finish_interrupted(db).unwrap();
+    let view = chats::view(db, me, id).unwrap();
+    assert_eq!(view.ending, chats::Ending::BrokeOff);
+    assert!(!chats::seen(db, me, chat_id).unwrap());
+}

@@ -118,3 +118,11 @@ test("a quotation block without words is left out, and the block before it is th
   holder.replaceChildren(...narrated("*one\n>", true));
   expect(holder.innerHTML).toBe("<p><em>one</em></p>");
 });
+
+test("a press on the warning of a picture held back inside a link does not open the link's site", () => {
+  webPictures(false);
+  const [p] = narrated("[![A lamp](https://example.com/l.png)](https://example.com)") as HTMLElement[];
+  const stopped = (on: string, kind: string) => !p.querySelector(on)!.dispatchEvent(new MouseEvent(kind, { bubbles: true, cancelable: true }));
+  vi.mocked(changeSettings).mockResolvedValue({ web_pictures: false } as Settings);
+  expect([stopped("a .meta", "click"), stopped("a .meta", "auxclick"), stopped("a button", "click")]).toEqual([true, true, true]);
+});

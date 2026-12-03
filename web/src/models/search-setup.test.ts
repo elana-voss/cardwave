@@ -32,9 +32,9 @@ describe("the search model", () => {
     expect(dialogSays(downloading)).toEqual({ state: "64%", action: "Cancel" });
   });
 
-  test("ready, it says how many cards it has yet to read, and the dialog removes it", () => {
-    expect(lineSays(model("ready", { left: 12 }))).toEqual({ says: "Finds characters by what they are about · This computer · reading characters, 12 left", action: "Change" });
-    expect(dialogSays(model("ready", { left: 12 }))).toEqual({ state: "Reading characters · 12 left", action: "Remove" });
+  test("ready, it says how much of everything it has yet to read, and the dialog removes it", () => {
+    expect(lineSays(model("ready", { left: 12 }))).toEqual({ says: "Finds characters by what they are about · This computer · reading, 12 left", action: "Change" });
+    expect(dialogSays(model("ready", { left: 12 }))).toEqual({ state: "Reading · 12 left", action: "Remove" });
     expect(lineSays(model("ready"))).toEqual({ says: "Finds characters by what they are about · This computer", action: "Change" });
     expect(dialogSays(model("ready"))).toEqual({ state: "Ready", action: "Remove" });
   });

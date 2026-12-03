@@ -439,6 +439,28 @@ test("the account's menu open when the accounts are told again stays open, with 
   }
 });
 
+test("the account's menu open over a remake stays told as open after a press inside it, and keeps the focused line", () => {
+  make();
+  told({ name: "Ada", local: false, picture: null });
+  const accounts: AccountLine[] = [
+    { id: 1, name: "Wren", local: true, current: false, password: false },
+    { id: 2, name: "Ada", local: false, current: true, password: true },
+  ];
+  toldAccounts(accounts);
+  const button = account(rail());
+  button.click();
+  button.parentElement!.querySelectorAll<HTMLElement>("button")[2].focus();
+  const held = document.activeElement!.textContent;
+  toldAccounts(accounts);
+  // The old opener listened to the document still: a press inside the new menu closed the button as told.
+  button.parentElement!.querySelector<HTMLElement>('[role="menu"]')!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+  expect(button.ariaExpanded).toBe("true");
+  expect(document.activeElement!.textContent).toBe(held);
+  toldAccounts(accounts);
+  expect(button.ariaExpanded).toBe("true");
+  expect(document.activeElement!.textContent).toBe(held);
+});
+
 test("on another device the account's menu ends with Sign out, a lone account's too", () => {
   setElsewhere(true);
   try {

@@ -140,3 +140,24 @@ async fn a_quote_of_a_message_not_on_the_chats_branch_is_refused() {
         "nothing was kept"
     );
 }
+
+#[tokio::test]
+async fn the_length_hint_counts_the_words_without_the_quote() {
+    let server = start().await;
+    let api = Api::start(says(200, "text/event-stream", REPLY)).await;
+    let provider = json!({ "base_url": api.url, "model": "test-model", "api_key": "sk-test" });
+    assert_eq!(server.put("/api/provider", provider).await.0, 200);
+    let view = chat(&server, common::card_file(), false).await;
+    let greeting = &view["messages"][0]["id"];
+    let (status, said) = send(&server, &view, "ok.", "a night", greeting).await;
+    assert_eq!(status, 201, "{said}");
+
+    let draft = format!("/api/chats/{}/draft", view["chat"]["id"]);
+    assert_eq!(server.post(&draft, json!({})).await.0, 200);
+    let asked = api.until_asked(1).await.body;
+    let hint = asked.split("Limit your response to ").nth(1);
+    assert!(
+        hint.is_some_and(|hint| hint.starts_with("approximately 1 sentence.")),
+        "{hint:?}"
+    );
+}

@@ -9,7 +9,7 @@
 // no Tailscale address, how Tailscale opens it from anywhere, its site a link. The group "Other programs" is mcp.ts's. The group "Accounts", with "Add account" in its line (accounts.ts): a line per account, its letter, its
 // name and, of this computer's, "This computer · can add and remove accounts"; another's has a menu with "Reset password" (a dialog) and "Delete account", which asks in the
 // menu's place as the Trash does and deletes the account with all it holds. Why something failed stands in red
-// over the group it is of.
+// over the group it is of; that of a first reading goes with the next one shown.
 import { wording } from "../language/language";
 import { setOff, setFieldOff } from "../off";
 import { rereadAccounts, addAccountDialog, watchAccounts } from "../settings/accounts";
@@ -120,9 +120,15 @@ export function devicesGroup(home: () => HTMLElement): { node: HTMLElement; left
       }
     });
   const store = (on: boolean) => change(() => setNetwork(on), () => (toggle.checked = !on), () => (still = false));
+  let readFailed: HTMLElement | null = null;
   const read = (failed: (error: unknown) => void) => {
     const mine = readings.ask();
-    getNetwork().then((now) => void (!storing && readings.take(mine) && show(now)), failed);
+    getNetwork().then((now) => {
+      if (storing || !readings.take(mine)) return;
+      readFailed?.remove(); // A reading shown takes the failure of one before away.
+      readFailed = null;
+      show(now);
+    }, failed);
   };
   // Windows' own question at the first switching on, and its settings, are answered outside the window. A failed
   // reading leaves what is shown.
@@ -153,7 +159,10 @@ export function devicesGroup(home: () => HTMLElement): { node: HTMLElement; left
   };
   copy.onclick = () => attempt(() => copyText(at.textContent ?? ""));
   copyFar.onclick = () => attempt(() => copyText(far.textContent ?? ""));
-  read((error) => wrong.replaceChildren(failure(reason(error))));
+  read((error) => {
+    readFailed = failure(reason(error));
+    wrong.replaceChildren(readFailed);
+  });
   const switchLine = el("label", { className: "item" }, el("span", { className: "item-text" }, el("span", { className: "item-label" }, label), el("span", { className: "meta" }, wording("server-network-about"))), toggle);
   const node = group(
     wording("server-other-devices"),

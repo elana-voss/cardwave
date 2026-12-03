@@ -242,6 +242,8 @@ pub struct ChatMessage {
     pub id: String,
     pub role: Role,
     pub content: String,
+    /// The writer's own words where the content holds more than them (a quote).
+    pub own: Option<String>,
     /// Token count of the content, filled in by the builder on first use. Whoever
     /// edits the content clears it.
     pub token_count: Option<usize>,
@@ -258,10 +260,16 @@ impl ChatMessage {
             id: id.into(),
             role,
             content: content.into(),
+            own: None,
             token_count: None,
             complete: true,
             pictures: Vec::new(),
         }
+    }
+
+    /// What its writer wrote, without a quote before it.
+    pub fn own_words(&self) -> &str {
+        self.own.as_deref().unwrap_or(&self.content)
     }
 }
 

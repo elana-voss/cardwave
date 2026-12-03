@@ -8,7 +8,7 @@
 //! [`provider_of`] makes a kind a `Provider` to ask; a removed provider takes its
 //! kinds along (the table's cascade). A model's thinking (`steps`) is kept per
 //! model at its provider, so a model taken again finds its step; set by
-//! [`thinking`], an Off once its provider took it. A ComfyUI's entry keeps its
+//! [`thinking`], an Off once its provider took it (a refused one keeps the level). A ComfyUI's entry keeps its
 //! workflow ([`Workflow`], [`keep_workflow`]). This computer's entry is made or
 //! moved by its models' folder ([`keep_folder`], `local`), told by [`folder`].
 
@@ -541,7 +541,7 @@ pub fn provider_at(
 
 /// How the thinking of `provider`'s model stands once the user set it: a
 /// step it offers (a refused Off still known); on; or off by the first way its provider takes
-/// (`steps::offs`), else it cannot be. A step or a switch the model does not
+/// (`steps::offs`), else it cannot be and keeps its level. A step or a switch the model does not
 /// offer, and Off for a model that cannot stop thinking, are refused.
 pub async fn thinking(
     http: &Http,
@@ -567,7 +567,10 @@ pub async fn thinking(
     }
     Ok(check::thinking_off(http, provider, &steps::offs(provider))
         .await?
-        .unwrap_or(Thinking::Cannot(None)))
+        .unwrap_or(Thinking::Cannot(match provider.thinking {
+            Thinking::Step(level) if level != Step::Off => Some(level),
+            _ => None,
+        })))
 }
 
 /// Keeps how the thinking of the entry's model stands, for every kind at it.
@@ -673,6 +676,9 @@ pub fn keep_listed(
 
 #[cfg(test)]
 mod tests {
+    use wiremock::matchers::any;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
     use super::*;
     use crate::models::{Described, Said};
 
@@ -695,6 +701,32 @@ mod tests {
         assert_eq!(listed_in(&described, "x/other"), Some(Listed::default()));
         described.more = true;
         assert_eq!(listed_in(&described, "x/other"), None);
+    }
+
+    #[tokio::test]
+    async fn an_off_the_provider_refuses_keeps_the_level_the_model_had() {
+        let refusing = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(400))
+            .mount(&refusing)
+            .await;
+        crate::stand_in::host("api.deepseek.com", &refusing.uri());
+        let mut provider = Provider::new("https://api.deepseek.com/v1", "", "deepseek-reasoner");
+        provider.seen_thinking = true;
+        provider.thinking = Thinking::Step(Step::Deep);
+        let off = SetThinking::Step { step: Step::Off };
+        provider.thinking = thinking(&crate::http::client().unwrap(), &provider, off)
+            .await
+            .unwrap();
+        assert_eq!(provider.thinking, Thinking::Cannot(Some(Step::Deep)));
+        assert_eq!(
+            steps::view(&provider),
+            ThinkingView::Steps {
+                steps: vec![Step::Light, Step::Normal, Step::Deep],
+                step: Step::Deep,
+                refused: true,
+            }
+        );
     }
 
     #[test]

@@ -715,9 +715,9 @@ const TOOL_WORDS = new Map([
   ["cardwave_help", () => wording("panel-tool-cardwave-help")],
 ]);
 
-/** A tool's name for the user; a tool the AI wrote, or one it made up, goes by its own. */
-function toolName(tool: string): string {
-  return TOOL_WORDS.get(tool)?.() ?? tool;
+/** A call's tool by its name for the user; a tool the AI wrote (also where it holds a built-in one's name), or one it made up, goes by its own. */
+function toolName({ tool, written }: UsedCall): string {
+  return (written ? undefined : TOOL_WORDS.get(tool)?.()) ?? tool;
 }
 
 /** How a call came out, where it did not simply succeed. */
@@ -736,7 +736,7 @@ function callNote(end: CallEnd): string | undefined {
 
 /** A tool call as "[tool's name] · [what]", the name alone where there is nothing to say of it. */
 function callLine(call: UsedCall): FactLine {
-  const name = toolName(call.tool);
+  const name = toolName(call);
   const note = callNote(call.end);
   return { text: call.what ? `${name} · ${call.what}` : name, ...(note ? { note } : {}) };
 }

@@ -180,16 +180,17 @@ enum Read {
 }
 
 /// Where the page at `url` refreshes to at once, by the `content` of its
-/// `<meta http-equiv="refresh">` (`0; url=…`); none where it waits first or
+/// `<meta http-equiv="refresh">` (`0; url=…`, spaces allowed around `=`); none where it waits first or
 /// names its own address.
 fn refreshed_to(content: &str, url: &Url) -> Option<Url> {
     let (wait, rest) = content.split_once(';').unwrap_or((content, ""));
     (wait.trim().parse::<f64>().ok()? <= 1.0).then_some(())?;
     let rest = rest.trim();
     let target = rest
-        .get(..4)
-        .filter(|start| start.eq_ignore_ascii_case("url="))
-        .map_or(rest, |_| &rest[4..])
+        .get(..3)
+        .filter(|start| start.eq_ignore_ascii_case("url"))
+        .and_then(|_| rest[3..].trim_start().strip_prefix('='))
+        .unwrap_or(rest)
         .trim()
         .trim_matches(|c| c == '\'' || c == '"');
     let next = url.join(target).ok()?;
@@ -323,6 +324,18 @@ mod tests {
     use std::io::{Read, Write};
 
     use super::*;
+
+    #[test]
+    fn a_refresh_allows_spaces_around_the_equals_sign() {
+        let url = Url::parse("http://example.com/a").expect("a url");
+        for content in ["0; URL = /next", "0; url =/next", "0;url= /next"] {
+            assert_eq!(
+                refreshed_to(content, &url).map(String::from).as_deref(),
+                Some("http://example.com/next"),
+                "{content}"
+            );
+        }
+    }
 
     /// A stand-in that answers its requests in turn with `pages` (HTML).
     fn serving(pages: Vec<&'static str>) -> String {

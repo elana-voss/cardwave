@@ -882,6 +882,8 @@ export const makePicture = (chatId: number, how: MakePicture, signal?: AbortSign
   request<MessageView>("POST", `/api/chats/${chatId}/picture`, how, signal);
 /** Where a message's picture is. */
 export const pictureUrl = (messageId: number) => `/api/messages/${messageId}/picture`;
+/** The type of a message's picture as the server keeps it (`image/jpeg`, ...), asked without fetching it. */
+export const pictureType = async (messageId: number) => (await send("HEAD", pictureUrl(messageId))).headers.get("Content-Type") ?? "";
 /** The picture made small, which the browser keeps; `at` is when it was made. */
 export const smallPictureUrl = (messageId: number, at: number) => `${pictureUrl(messageId)}?size=${"320x320" satisfies ChatPictureSize}&at=${at}`;
 /** Makes a message's picture anew of `words`, as another version of it ("Make again"). `signal` stops it. */

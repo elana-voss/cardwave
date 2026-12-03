@@ -9,9 +9,13 @@
 //! 512 processes (`scope.rs`); without Landlock or that manager no command runs,
 //! and a scope refused kills the waiting process: its fork's copy of the socket
 //! would keep it waiting for ever.
-//! At its end, its time or a stop the whole group is killed before its first
-//! process is reaped, so the group's id is not taken by another meanwhile;
-//! where the server itself ends, its keeper process kills the group.
+//! At its end, its time or a stop its whole cgroup is killed, whatever groups
+//! its processes made, and its first group (all there is on a kernel without
+//! `cgroup.kill`) before its first process is reaped, so the group's id is not
+//! taken by another meanwhile; where the server itself ends, its keeper
+//! process kills both.
+//! What a command could have written on the server's `PATH` lets a team's
+//! command into nothing (`commands_write`).
 //! Trap: between fork and exec (`pre_exec`) nothing may allocate or lock:
 //! the ruleset, the filter and the socket the filter's descriptor comes back
 //! by are all made before.
@@ -35,9 +39,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, bail};
+use cw_core::{Code, Fail};
 use sha2::{Digest, Sha256};
 
 use self::landlock::{DEVICE, READ_EXEC, READ_FILE, Ruleset};
+use self::scope::Scope;
 use super::{Output, Ran, Reach, allowed, grantable};
 
 /// How often the command is looked at while it runs.
@@ -71,6 +77,10 @@ pub(super) fn run(
     stopped: &AtomicBool,
     reach: Reach,
 ) -> anyhow::Result<Ran> {
+    if !folder.is_dir() {
+        let fail = Fail::said(Code::NotReadable, "the folder is not there");
+        return Err(fail.with("what", "folder_in_task").into());
+    }
     let own = own_folder(folder)?;
     let mut rules = Ruleset::new()?;
     rules.allow(folder, landlock::every_right())?;
@@ -90,14 +100,16 @@ pub(super) fn run(
     std::fs::create_dir_all(&tmp).context("no temporary folder for the command")?;
     environment.push(("TMPDIR".into(), tmp.into()));
     if reach.programs {
-        for granted in programs(&reach.data) {
+        let granted = programs(&reach.data);
+        for granted in granted.iter().filter(|granted| !granted.written) {
             rules.allow(&granted.folder, READ_EXEC)?;
             for needed in &granted.needs {
                 rules.allow(needed, READ_EXEC)?;
             }
-            path.push(granted.folder);
         }
-        if let Some(rustup) = rustup(&path) {
+        let rustup = rustup(&granted);
+        path.extend(granted.into_iter().map(|granted| granted.folder));
+        if let Some(rustup) = rustup {
             rules.allow(&rustup, READ_EXEC)?;
             environment.push(("RUSTUP_HOME".into(), rustup.into()));
         }
@@ -120,7 +132,7 @@ pub(super) fn run(
         }
         false => (Vec::new(), Vec::new()),
     };
-    let filter = seccomp::filter(reach.network);
+    let filter = seccomp::filter(reach.network, scope::kills());
     let (child, listener) = spawn(folder, command, &environment, rules, &filter)?;
     let output = Output::read(child.reader);
     let done = Arc::new(AtomicBool::new(false));
@@ -128,13 +140,14 @@ pub(super) fn run(
         listener,
         supervisor::Command {
             group: child.process.id() as libc::pid_t,
+            scope: Arc::clone(&child.scope),
             own: own_addresses,
             nameservers,
             writable: metadata::writable(&[folder, &own]),
         },
         Arc::clone(&done),
     );
-    let code = wait(child.process, child.keeper, time, stopped);
+    let code = wait(child.process, &child.scope, child.keeper, time, stopped);
     done.store(true, Ordering::Relaxed);
     Ok(Ran {
         output: String::from_utf8_lossy(&output.take()).into_owned(),
@@ -147,11 +160,12 @@ pub(super) fn run(
 struct Child {
     process: std::process::Child,
     reader: std::io::PipeReader,
+    scope: Arc<Scope>,
     keeper: Keeper,
 }
 
-/// A process of the server's own that kills the command's group when the
-/// server ends, however: it waits on a pipe whose writing end only the
+/// A process of the server's own that kills the command's group and cgroup
+/// when the server ends, however: it waits on a pipe whose writing end only the
 /// server holds. `PR_SET_PDEATHSIG` alone ends only `sh`, not its children.
 struct Keeper {
     pid: libc::pid_t,
@@ -159,7 +173,7 @@ struct Keeper {
 }
 
 impl Keeper {
-    fn start(group: libc::pid_t) -> anyhow::Result<Self> {
+    fn start(group: libc::pid_t, scope: &Scope) -> anyhow::Result<Self> {
         let mut ends = [0; 2];
         // SAFETY: the pair lives through the call.
         if unsafe { libc::pipe2(ends.as_mut_ptr(), libc::O_CLOEXEC) } != 0 {
@@ -170,6 +184,7 @@ impl Keeper {
         }
         // SAFETY: both descriptors are new and ours.
         let (read, end) = unsafe { (OwnedFd::from_raw_fd(ends[0]), OwnedFd::from_raw_fd(ends[1])) };
+        let kill = scope.killer().map(AsRawFd::as_raw_fd);
         // SAFETY: the new process makes system calls only (the server's other
         // threads may hold locks) and ends by `_exit`.
         match unsafe { libc::fork() } {
@@ -177,7 +192,7 @@ impl Keeper {
                 "no keeper for the command: {}",
                 std::io::Error::last_os_error()
             ),
-            0 => unsafe { keep(read.as_raw_fd(), group) },
+            0 => unsafe { keep(read.as_raw_fd(), kill, group) },
             pid => Ok(Self { pid, end }),
         }
     }
@@ -193,16 +208,26 @@ impl Keeper {
     }
 }
 
-/// The keeper's life: all its descriptors but the pipe's reading end closed,
-/// it waits for the pipe's end, then kills `group`.
+/// The keeper's life: all its descriptors but the pipe's reading end and the
+/// cgroup's `kill` closed, it waits for the pipe's end, then kills both.
 /// SAFETY: only in the keeper's new process; it never returns.
-unsafe fn keep(read: RawFd, group: libc::pid_t) -> ! {
+unsafe fn keep(read: RawFd, kill: Option<RawFd>, group: libc::pid_t) -> ! {
     // SAFETY: plain system calls on values that live through them.
     unsafe {
-        if read > 0 {
-            libc::syscall(libc::SYS_close_range, 0u32, (read - 1) as u32, 0u32);
+        let other = kill.unwrap_or(read);
+        let (first, last) = (read.min(other), read.max(other));
+        if first > 0 {
+            libc::syscall(libc::SYS_close_range, 0u32, (first - 1) as u32, 0u32);
         }
-        libc::syscall(libc::SYS_close_range, (read + 1) as u32, u32::MAX, 0u32);
+        if last - first > 1 {
+            libc::syscall(
+                libc::SYS_close_range,
+                (first + 1) as u32,
+                (last - 1) as u32,
+                0u32,
+            );
+        }
+        libc::syscall(libc::SYS_close_range, (last + 1) as u32, u32::MAX, 0u32);
         // A signal to the server's group (Ctrl+C) must not end the keeper first.
         for signal in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP, libc::SIGQUIT] {
             libc::signal(signal, libc::SIG_IGN);
@@ -211,6 +236,9 @@ unsafe fn keep(read: RawFd, group: libc::pid_t) -> ! {
         while libc::read(read, (&raw mut byte).cast(), 1) < 0
             && *libc::__errno_location() == libc::EINTR
         {}
+        if let Some(kill) = kill {
+            libc::write(kill, c"1".as_ptr().cast(), 1);
+        }
         libc::killpg(group, libc::SIGKILL);
         libc::_exit(0)
     }
@@ -270,20 +298,26 @@ fn spawn(
     let entered = entering
         .join()
         .unwrap_or_else(|_| Err(anyhow::anyhow!("the command's scope panicked")));
-    let (process, listener) = match (spawned, entered) {
-        (Ok(process), Ok(listener)) => (process, listener),
+    let (process, listener, scope) = match (spawned, entered) {
+        (Ok(process), Ok((listener, scope))) => (process, listener, Arc::new(scope)),
         (Ok(process), Err(error)) => {
-            kill_and_reap(process);
+            kill_and_reap(process, None);
             return Err(error.context(super::unsafe_here()));
+        }
+        // No process at all: it says nothing of the sandbox.
+        (Err(error), Err(_))
+            if matches!(error.raw_os_error(), Some(libc::EAGAIN | libc::ENOMEM)) =>
+        {
+            return Err(error).context("the command cannot be started");
         }
         // The scope failed first: the process, never let go, ended unrun.
         (Err(_), Err(error)) => return Err(error.context(super::unsafe_here())),
         (Err(error), Ok(_)) => return Err(error).context("the command cannot be started"),
     };
-    let keeper = match Keeper::start(process.id() as libc::pid_t) {
+    let keeper = match Keeper::start(process.id() as libc::pid_t, &scope) {
         Ok(keeper) => keeper,
         Err(error) => {
-            kill_and_reap(process);
+            kill_and_reap(process, Some(&scope));
             return Err(error);
         }
     };
@@ -291,15 +325,19 @@ fn spawn(
         Child {
             process,
             reader,
+            scope,
             keeper,
         },
         listener,
     ))
 }
 
-/// Kills the command's whole group, its first process `process` not yet
+/// Kills the command's whole group and `scope`, its first process `process` not yet
 /// reaped (so the group's id is not taken meanwhile), then reaps it.
-fn kill_and_reap(mut process: std::process::Child) {
+fn kill_and_reap(mut process: std::process::Child, scope: Option<&Scope>) {
+    if let Some(scope) = scope {
+        scope.kill();
+    }
     // SAFETY: the group is the command's, its first process not reaped.
     unsafe { libc::killpg(process.id() as libc::pid_t, libc::SIGKILL) };
     // Ignored: the process was killed; its end is all that is waited for.
@@ -352,13 +390,13 @@ fn confine(
 /// In a thread of the server's while the command's process waits: its id and
 /// filter's descriptor read from `socket`, the process put into its scope and
 /// let go; on any failure after its id came, the process is killed unrun.
-fn enter(socket: OwnedFd) -> anyhow::Result<OwnedFd> {
+fn enter(socket: OwnedFd) -> anyhow::Result<(OwnedFd, Scope)> {
     let (pid, listener) =
         receive_fd(&socket).context("the command's sandbox could not be set up")?;
-    let entered = scope::enter(pid).and_then(|()| {
+    let entered = scope::enter(pid).and_then(|scope| {
         // SAFETY: the byte lives through the call.
         match unsafe { libc::write(socket.as_raw_fd(), [1u8].as_ptr().cast(), 1) } {
-            1 => Ok(()),
+            1 => Ok(scope),
             _ => Err(anyhow::anyhow!(
                 "the command could not be let go: {}",
                 std::io::Error::last_os_error()
@@ -371,7 +409,7 @@ fn enter(socket: OwnedFd) -> anyhow::Result<OwnedFd> {
         // SAFETY: a plain system call on the process `spawn` still waits for.
         unsafe { libc::kill(pid, libc::SIGKILL) };
     }
-    entered.map(|()| listener)
+    entered.map(|scope| (listener, scope))
 }
 
 fn socket_pair() -> anyhow::Result<(OwnedFd, OwnedFd)> {
@@ -467,10 +505,11 @@ fn receive_fd(socket: &OwnedFd) -> Option<(libc::pid_t, OwnedFd)> {
 }
 
 /// Waits for the command's first process for at most `time` and until
-/// `stopped` is set, then kills its whole group and reaps it: its exit
+/// `stopped` is set, then kills its whole group and cgroup and reaps it: its exit
 /// code (128 and the signal for one a signal ended), `None` when it was ended.
 fn wait(
     mut process: std::process::Child,
+    scope: &Scope,
     keeper: Keeper,
     time: Duration,
     stopped: &AtomicBool,
@@ -496,6 +535,7 @@ fn wait(
             std::thread::sleep(LOOK);
         }
     }
+    scope.kill();
     // What the command left running ends with it, before the group's id is freed.
     // SAFETY: the group is the command's, its first process not reaped.
     unsafe { libc::killpg(pid, libc::SIGKILL) };
@@ -514,24 +554,84 @@ fn wait(
 /// what its programs keep: `cardwave/commands/<the folder's hash>` in the
 /// user's cache folder, only the user's.
 fn own_folder(folder: &Path) -> anyhow::Result<PathBuf> {
-    let cache = std::env::var_os("XDG_CACHE_HOME")
-        .map(PathBuf::from)
-        .filter(|cache| cache.is_absolute())
-        .or_else(|| std::env::home_dir().map(|home| home.join(".cache")))
-        .context("no cache folder for the command")?;
-    let hash = Sha256::digest(folder.as_os_str().as_encoded_bytes());
-    let name = cw_core::hex(&hash[..16]);
-    let own = cache.join("cardwave").join("commands").join(name);
+    let folder = folder
+        .canonicalize()
+        .context("the command's folder is not there")?;
+    let own = own_folders()
+        .context("no cache folder for the command")?
+        .join(own_name(&folder));
     std::fs::create_dir_all(&own).context("no folder of the command's own")?;
     std::fs::set_permissions(&own, std::fs::Permissions::from_mode(0o700))
         .context("the command's own folder cannot be kept to the user")?;
     Ok(own)
 }
 
+/// The folder of every command's [`own_folder`].
+fn own_folders() -> Option<PathBuf> {
+    let cache = std::env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .filter(|cache| cache.is_absolute())
+        .or_else(|| std::env::home_dir().map(|home| home.join(".cache")))?;
+    Some(cache.join("cardwave").join("commands"))
+}
+
+/// The name of the [`own_folder`] of commands in the real path `folder`.
+fn own_name(folder: &Path) -> String {
+    let hash = Sha256::digest(folder.as_os_str().as_encoded_bytes());
+    cw_core::hex(&hash[..16])
+}
+
+/// Whether a command could have set where `path` leads or what is there: a
+/// link on the way, or its end, stands in a folder a command ran in, told by
+/// its own folder kept, or in an own folder. Where that cannot be read, yes.
+fn commands_write(path: &Path) -> bool {
+    let Some(own) = own_folders().and_then(|own| own.canonicalize().ok()) else {
+        return true;
+    };
+    let written = |place: &Path| {
+        place.starts_with(&own)
+            || place
+                .ancestors()
+                .any(|folder| own.join(own_name(folder)).exists())
+    };
+    let parts = |path: &Path| -> Vec<OsString> {
+        let parts = path.components().rev();
+        parts.map(|part| part.as_os_str().to_owned()).collect()
+    };
+    let mut place = PathBuf::from("/");
+    let mut rest = parts(path);
+    let mut links = 0;
+    while let Some(part) = rest.pop() {
+        if part == "." {
+            continue;
+        }
+        if part == ".." {
+            place.pop();
+            continue;
+        }
+        let next = place.join(part);
+        match std::fs::read_link(&next) {
+            Ok(target) => {
+                links += 1;
+                // 40: the kernel's most.
+                if links > 40 || written(&place) {
+                    return true;
+                }
+                rest.extend(parts(&target));
+            }
+            Err(_) => place = next,
+        }
+    }
+    written(&place)
+}
+
 /// A folder of the server's `PATH` let in, and what its programs' links lead
 /// to (npm's to `lib/node_modules/npm`, pipx's to its venvs; see [`needed`]).
 struct Granted {
     folder: PathBuf,
+    /// Whether a command could have written it (see [`commands_write`]): it
+    /// lets in nothing.
+    written: bool,
     needs: Vec<PathBuf>,
 }
 
@@ -548,7 +648,10 @@ fn programs(data: &Path) -> Vec<Granted> {
                 .flatten()
                 .flatten()
                 .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_symlink()))
-                .filter_map(|entry| entry.path().canonicalize().ok())
+                .filter_map(|entry| {
+                    let target = entry.path().canonicalize().ok()?;
+                    (runs(&target) && !commands_write(&entry.path())).then_some(target)
+                })
                 .filter_map(|target| needed(&target))
                 .filter(|needed| {
                     let folder = match needed.is_dir() {
@@ -560,24 +663,46 @@ fn programs(data: &Path) -> Vec<Granted> {
                 .collect();
             needs.sort();
             needs.dedup();
-            Granted { folder, needs }
+            Granted {
+                written: commands_write(&folder),
+                folder,
+                needs,
+            }
         })
         .collect()
 }
 
 /// What a program's link in a granted folder needs let in, by the real path
-/// it leads to: the package it is of (npm's `node_modules/<name>`, a Python
-/// venv holding `pyvenv.cfg`), else that file alone.
+/// it leads to: the package it is of (npm's `node_modules/<name>` or
+/// `node_modules/@<scope>/<name>`, however deep the file, a Python venv holding `pyvenv.cfg`), else that file alone.
 fn needed(target: &Path) -> Option<PathBuf> {
-    let package = target.parent()?.parent()?;
-    let whole = package
-        .parent()
-        .is_some_and(|up| up.file_name() == Some("node_modules".as_ref()))
-        || package.join("pyvenv.cfg").is_file();
-    Some(match whole {
-        true => package.to_path_buf(),
-        false => target.to_path_buf(),
+    let named = |folder: &Path, starts: char| {
+        folder
+            .file_name()
+            .is_some_and(|name| name.to_string_lossy().starts_with(starts))
+    };
+    let modules = |folder: Option<&Path>| {
+        folder.is_some_and(|folder| folder.file_name() == Some("node_modules".as_ref()))
+    };
+    // Neither a scope nor a `.bin` beside the packages is one.
+    let package = target.ancestors().skip(1).find(|folder| {
+        let up = folder.parent();
+        !named(folder, '@')
+            && !named(folder, '.')
+            && (modules(up) || up.is_some_and(|up| named(up, '@') && modules(up.parent())))
+    });
+    let venv = target.parent()?.parent()?;
+    Some(match package {
+        Some(package) => package.to_path_buf(),
+        None if venv.join("pyvenv.cfg").is_file() => venv.to_path_buf(),
+        None => target.to_path_buf(),
     })
+}
+
+/// Whether `target` is a program: a file one may run, no folder.
+fn runs(target: &Path) -> bool {
+    std::fs::metadata(target)
+        .is_ok_and(|kind| kind.is_file() && kind.permissions().mode() & 0o111 != 0)
 }
 
 /// Whether `folder` is the user's home folder or holds it.
@@ -589,10 +714,10 @@ fn holds_home(folder: &Path) -> bool {
 
 /// Rustup's own folder where a granted folder holds `rustup`: its programs
 /// there are links to it, which finds the toolchains in `RUSTUP_HOME`.
-fn rustup(granted: &[PathBuf]) -> Option<PathBuf> {
+fn rustup(granted: &[Granted]) -> Option<PathBuf> {
     granted
         .iter()
-        .find(|folder| folder.join("rustup").is_file())?;
+        .find(|granted| !granted.written && granted.folder.join("rustup").is_file())?;
     std::env::var_os("RUSTUP_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::home_dir().map(|home| home.join(".rustup")))

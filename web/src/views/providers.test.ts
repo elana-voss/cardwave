@@ -4,7 +4,8 @@ import type { ProvidersView } from "../api/generated/ProvidersView";
 import type { ThinkingStep } from "../api/generated/ThinkingStep";
 import type { ThinkingSwitch } from "../api/generated/ThinkingSwitch";
 import { picked } from "../test-support";
-import { chatUnchosen, keyHint, thinkingShown, whereOf, workflowChoices, workflowNote } from "./providers";
+import { isOff } from "../off";
+import { chatUnchosen, keyHint, kindLines, thinkingShown, whereOf, workflowChoices, workflowLine, workflowNote } from "./providers";
 
 const entry = (base_url: string, key_end: string | null, has_key: boolean) => ({ id: 1, name: "x", own_name: null, base_url, has_key, key_end, workflow: null, folder: null });
 
@@ -60,5 +61,18 @@ describe("the page Providers", () => {
     const view = (kinds: string[]) => ({ providers: [], kinds: kinds.map((kind) => picked(kind as Kind, 1, "m")), own: [] }) as unknown as ProvidersView;
     expect(chatUnchosen(view(["images"]))).toBe(true);
     expect(chatUnchosen(view(["chat", "images"]))).toBe(false);
+  });
+});
+
+describe("the controls of a provider while one of them is being set", () => {
+  const provider = { ...entry("https://a.example/v1", null, false), id: 1, workflow: null };
+  const page = (turning: Kind | null, finding: number | null) =>
+    ({ turning, finding, lists: { of: () => ({ models: [{ id: "m", thinks: true }] }) }, attempt: () => Promise.resolve(false), draw: () => {} }) as never;
+  const offs = (nodes: HTMLElement[]) => nodes.flatMap((node) => [...node.querySelectorAll("input,button,select,[aria-disabled]")]).filter((control) => isOff(control));
+
+  it("greys the switch of Thinking while a workflow is tested, and the field Workflow while a thinking is set", () => {
+    expect(offs(kindLines(page(null, 1), provider, picked("chat", 1, "m")))).not.toHaveLength(0);
+    expect(offs([workflowLine(page("chat", null), provider, ["a.json"])])).not.toHaveLength(0);
+    expect(offs(kindLines(page(null, null), provider, picked("chat", 1, "m")))).toHaveLength(0);
   });
 });

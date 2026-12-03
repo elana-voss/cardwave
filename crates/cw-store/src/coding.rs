@@ -122,7 +122,11 @@ impl Storage for Db {
             conn.execute(
                 "update coding_steps set output = json_insert(output, '$[#]', json(?2))
                  where id = ?1 and length(output) < ?3",
-                params![step, json::to(said)?, most as i64],
+                params![
+                    step,
+                    json::to(said)?,
+                    i64::try_from(most).unwrap_or(i64::MAX)
+                ],
             )
         })?;
         Ok(())

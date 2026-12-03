@@ -125,7 +125,7 @@ impl AppState {
         &self,
         provider: cw_provider::Provider,
     ) -> anyhow::Result<cw_provider::Provider> {
-        let index = self.http.index().await;
+        let index = self.http.index();
         cw_provider::window::settled(&self.http, &index, provider).await
     }
 

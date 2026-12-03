@@ -133,3 +133,20 @@ test("crossing runs of asterisks: the later ends with the earlier, its own sign 
   expect(marks("**a *b** c*")).toBe("<b>a <i>b</i></b> c*");
   expect(marks("**bold*", true)).toBe("<b>bold</b>");
 });
+
+test("a bracket left open around many pictures is read in time that grows with its length", () => {
+  const text = `[${"![a](b)".repeat(28)}]`;
+  const start = performance.now();
+  expect(marks(text)).toBe(text);
+  expect(performance.now() - start).toBeLessThan(500);
+});
+
+test("a fence that is closed is one block, its lines after '> ' code; one left open holds no quotation block", () => {
+  const fence = "```\necho *a*\n> out.txt\necho b\n```";
+  expect(blocks(`> one\n${fence}\n> two`)).toEqual([
+    { quote: true, text: "one" },
+    { quote: false, text: fence },
+    { quote: true, text: "two" },
+  ]);
+  expect(blocks("```\n> one").map(({ quote }) => quote)).toEqual([false, true]);
+});

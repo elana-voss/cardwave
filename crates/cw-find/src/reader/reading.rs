@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use cw_chat::documents;
 use cw_core::PageEvent;
@@ -58,6 +59,38 @@ impl Next {
 /// How many of Search Cardwave's rows or of the messages are read at a time.
 const TEXTS_AT_ONCE: usize = 16;
 
+/// The least time between two events a user's pages get of the texts and messages read: each has them count what is left.
+const TOLD_EVERY: Duration = Duration::from_secs(1);
+
+/// Who was told of the texts and messages read, and when; those not told of the last are when it is dropped, as the
+/// reading ends.
+struct Told<'a> {
+    state: &'a dyn Host,
+    users: HashMap<i64, (Instant, bool)>,
+}
+
+impl Told<'_> {
+    fn read(&mut self, user: i64) {
+        match self.users.get_mut(&user) {
+            Some((last, waiting)) if last.elapsed() < TOLD_EVERY => *waiting = true,
+            _ => {
+                self.state.push(user, &PageEvent::Search);
+                self.users.insert(user, (Instant::now(), false));
+            }
+        }
+    }
+}
+
+impl Drop for Told<'_> {
+    fn drop(&mut self) {
+        for (user, (_, waiting)) in &self.users {
+            if *waiting {
+                self.state.push(*user, &PageEvent::Search);
+            }
+        }
+    }
+}
+
 /// The model of `stamp` for `user`'s texts, as the reading asks it: this
 /// computer's started where it does not run, a provider's while it is still
 /// the user's search kind. None where it cannot be had: it is skipped.
@@ -105,6 +138,10 @@ pub(super) async fn read(held: Arc<dyn Host>, place: Place) {
     let state = &*held;
     let search = state.search();
     let mut skip = search.skipped();
+    let mut told = Told {
+        state,
+        users: HashMap::new(),
+    };
     let mut readers: HashMap<String, Reader> = HashMap::new();
     loop {
         let taken = state.held();
@@ -170,7 +207,15 @@ pub(super) async fn read(held: Arc<dyn Host>, place: Place) {
                 read_card(state, &reader, (id, user, version), title).await
             }
             What::Document { id, text } => read_document(state, &reader, id, user, &text).await,
-            What::Rows(kind, rows) => read_rows(state, &reader, kind, rows).await,
+            What::Rows(kind, rows) => {
+                let read = read_rows(state, &reader, kind, rows).await;
+                match read {
+                    Ok(true) => told.read(user),
+                    Ok(false) => state.push(user, &PageEvent::Search),
+                    Err(()) => {}
+                }
+                read
+            }
         };
         match read {
             Ok(true) => {}
@@ -275,6 +320,7 @@ async fn read_document(
         return Err(());
     }
     state.push(user, &PageEvent::Documents);
+    state.push(user, &PageEvent::Search);
     Ok(true)
 }
 

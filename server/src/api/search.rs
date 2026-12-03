@@ -35,7 +35,8 @@ pub(crate) struct SearchModel {
     pub done: u64,
     /// Why the last download failed, or the model did.
     pub failure: Option<ErrorBody>,
-    /// The user's cards it has yet to read, while it is ready.
+    /// How many of the user's cards, documents, lorebooks, personas, memories and messages it has yet to read,
+    /// while it is ready.
     pub left: usize,
 }
 

@@ -90,7 +90,7 @@ export function quoteStrip(s: Screen): HTMLElement {
 }
 
 /** Whether message `id` is on the branch the next message goes on: up to the one branched off after, else all shown. */
-function onBranch(s: Screen, id: number): boolean {
+export function onBranch(s: Screen, id: number): boolean {
   const messages = s.view?.messages ?? [];
   const at = messages.findIndex((message) => message.id === id);
   return at >= 0 && (s.branchAt === null || at <= messages.findIndex((message) => message.id === s.branchAt));

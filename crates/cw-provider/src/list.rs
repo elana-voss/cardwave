@@ -10,7 +10,8 @@
 //! address, by which a preset says whose it is. `app_name.toml`, apart from the
 //! list as the script would lose it, is `app_name`'s. What the app knows of a
 //! provider by its host (its own API, where it tells whether it takes a key) is
-//! a field of its `own.toml` entry, read by `own_api`, `key_check` and `steps`.
+//! a field of its `own.toml` entry, read by `own_api`, `key_check`, `steps` and
+//! `models_dev_key`.
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
@@ -161,9 +162,13 @@ pub fn at(base_url: &str) -> Option<&'static KnownProvider> {
     all().iter().find(|provider| provider.base_url == listed)
 }
 
-/// models.dev's key for the provider at `base_url`, where its entry there names no address.
+/// models.dev's key for the provider at `base_url`, where its entry there names no address: the list's
+/// provider at that very address, else the one known by its host.
 pub(crate) fn models_dev_key(base_url: &str) -> Option<&'static str> {
-    at(base_url)?.models_dev.as_deref()
+    match at(base_url) {
+        Some(listed) => listed.models_dev.as_deref(),
+        None => of_host(base_url).find_map(|provider| provider.models_dev.as_deref()),
+    }
 }
 
 /// Whether `host` is `domain` or a host under it.
@@ -224,5 +229,16 @@ mod tests {
             .map(|provider| provider.name.as_str())
             .collect();
         assert!(partial.is_empty(), "{partial:?}");
+    }
+
+    #[test]
+    fn a_provider_s_models_dev_key_is_found_by_its_host_however_it_is_written() {
+        for url in [
+            "https://api.anthropic.com/v1",
+            "https://API.anthropic.com/v1",
+        ] {
+            assert_eq!(models_dev_key(url), Some("anthropic"), "{url}");
+        }
+        assert_eq!(models_dev_key("https://else.example/v1"), None);
     }
 }

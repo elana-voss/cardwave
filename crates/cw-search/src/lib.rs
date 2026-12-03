@@ -164,6 +164,8 @@ pub trait Index {
         &self,
         skip: &[String],
     ) -> anyhow::Result<Option<(i64, i64, String, String)>>;
+    /// How many of the user's documents wait to be read.
+    fn documents_unread(&self, user: i64) -> anyhow::Result<usize>;
     /// Keeps the document's pieces, each with its vectors, in place of those
     /// it had, and that the model of `stamp` read it.
     fn keep_document_pieces(

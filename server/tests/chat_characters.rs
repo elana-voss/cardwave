@@ -778,6 +778,42 @@ async fn a_reply_that_goes_on_in_another_characters_lines_is_cut_to_its_own() {
     );
 }
 
+#[tokio::test]
+async fn a_reply_continued_only_in_another_characters_lines_says_that_no_text_came() {
+    let server = start().await;
+    let reply = |text: &str| {
+        let piece = json!({ "choices": [{ "delta": { "content": text } }] });
+        let body = format!("data: {piece}\n\ndata: [DONE]\n\n");
+        common::api::says(200, "text/event-stream", &body)
+    };
+    let api = common::api::Api::start_each(vec![reply("It is late."), reply("Mirabel: No.")]).await;
+    let chat = of_two(&server, Some(&api.url)).await;
+    let (_, view) = server.get(&chat).await;
+    let mira = view["characters"][0]["id"].clone();
+    let turn = json!({ "replier_id": mira });
+    assert_eq!(server.put(&format!("{chat}/turn"), turn).await.0, 200);
+    let said = json!({ "content": "Well?" });
+    let (status, _) = server.post(&format!("{chat}/messages"), said).await;
+    assert_eq!(status, 201);
+
+    let mut socket = server.listen().await;
+    for (body, code) in [
+        (json!({}), Value::Null),
+        (json!({ "continue": true }), json!("no_text")),
+    ] {
+        let (status, started) = server.post(&format!("{chat}/generate"), body).await;
+        assert_eq!(status, 202, "{started}");
+        let ended = loop {
+            let event = common::server::event(&mut socket).await;
+            if event["type"] == "reply_ended" {
+                break event;
+            }
+        };
+        assert_eq!(ended["error"]["code"], code, "{ended}");
+        assert_eq!(ended["message"]["content"], "It is late.");
+    }
+}
+
 #[test]
 fn a_greeting_after_the_first_in_a_new_chat_keeps_what_its_macros_set() {
     let scratch = Scratch::new();

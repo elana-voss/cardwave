@@ -2,8 +2,10 @@
 //! call: it refuses the network (all of it for a plain command; for the
 //! team's, all but TCP over IPv4 and IPv6, whose connects go to the server
 //! to judge, `supervisor.rs`), reaching other processes (signals, tracing,
-//! their memory and files, scheduling) and leaving the command's process
-//! group, namespaces and kernel interfaces that bypass the filter
+//! their memory and files, scheduling), leaving the command's session or
+//! joining a process group (a new one of the caller's own it may make, as
+//! `timeout` does, where the command's end ends its whole cgroup: `groups`),
+//! namespaces and kernel interfaces that bypass the filter
 //! (`io_uring`), and changing a file's owner or extended attributes; a
 //! file's mode, times and length go to the server (`metadata.rs`). Signals
 //! to another process than the caller's group are
@@ -130,8 +132,9 @@ impl Filter {
 const REFUSED: u32 = error(libc::EPERM);
 const NO_NETWORK: u32 = error(libc::EACCES);
 
-/// The filter of a command; `internet` for a team's that may connect out.
-pub(super) fn filter(internet: bool) -> Vec<Instruction> {
+/// The filter of a command; `internet` for a team's that may connect out,
+/// `groups` where its processes may make process groups of their own.
+pub(super) fn filter(internet: bool, groups: bool) -> Vec<Instruction> {
     let mut filter = Filter(vec![
         op(LOAD, ARCH, 0, 0),
         op(JUMP_EQUAL, AUDIT_ARCH, 1, 0),
@@ -143,7 +146,7 @@ pub(super) fn filter(internet: bool) -> Vec<Instruction> {
         op(JUMP_ANY_BIT, X32, 0, 1),
         op(RETURN, KILL, 0, 0),
     ]);
-    processes(&mut filter);
+    processes(&mut filter, groups);
     files(&mut filter);
     network(&mut filter, internet);
     filter.0.push(op(RETURN, ALLOW, 0, 0));
@@ -152,10 +155,14 @@ pub(super) fn filter(internet: bool) -> Vec<Instruction> {
 
 /// Other processes, the command's group, namespaces and the kernel
 /// interfaces that bypass the filter.
-fn processes(filter: &mut Filter) {
+fn processes(filter: &mut Filter, groups: bool) {
+    match groups {
+        // `setpgid(0, 0)` alone: no group is joined, the server's neither.
+        true => filter.unless_zero(libc::SYS_setpgid, &[0, 1], REFUSED),
+        false => filter.always(libc::SYS_setpgid, REFUSED),
+    }
     for call in [
         libc::SYS_setsid,
-        libc::SYS_setpgid,
         libc::SYS_ptrace,
         libc::SYS_process_vm_readv,
         libc::SYS_process_vm_writev,

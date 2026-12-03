@@ -126,7 +126,7 @@ async fn asked(
 async fn output_limited(http: &Http, provider: &Provider) -> Provider {
     let output_limit = match provider.output_limit {
         Some(known) => Some(known),
-        None => window::output_of(http, &*http.index().await, &http.outputs, provider).await,
+        None => window::output_of(http, &http.index(), &http.outputs, provider).await,
     };
     Provider {
         output_limit,

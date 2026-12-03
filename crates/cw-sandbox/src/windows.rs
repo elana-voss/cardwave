@@ -1,9 +1,10 @@
 //! The Windows sandbox: an AppContainer, a job and cmd.exe (the module's
-//! parent says what it reaches).
+//! parent says what it reaches); `written` judges what a command could have
+//! written, which opens nothing.
 
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
-use std::io::PipeReader;
+use std::io::{ErrorKind, PipeReader};
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::path::{Path, PathBuf};
@@ -50,6 +51,10 @@ use windows_sys::Win32::System::Threading::{
 };
 
 use crate::{Output, Ran, Reach};
+
+mod written;
+
+use written::commands_write;
 
 /// The capability of a container that reaches the internet ("internetClient").
 const INTERNET: &str = "S-1-15-3-1";
@@ -167,13 +172,42 @@ impl Drop for Sid {
     }
 }
 
+/// What the container of `folder` is called.
+fn container_name(folder: &Path) -> anyhow::Result<Vec<u16>> {
+    let real = std::fs::canonicalize(folder).context("the folder is not there")?;
+    Ok(container_of(&real))
+}
+
+/// [`container_name`] of a real path, which is not followed further. A root's
+/// text ends in `\` or not, as it was come by: one name.
+fn container_of(real: &Path) -> Vec<u16> {
+    use sha2::{Digest, Sha256};
+    let real = real.to_string_lossy().to_lowercase();
+    let hash = Sha256::digest(real.trim_end_matches('\\').as_bytes());
+    let hash = cw_core::hex(&hash[..8]);
+    wide(format!("{CONTAINER}{hash}"))
+}
+
+/// The SID Windows makes of a container's `name`, whether it is there or not.
+fn sid_of(name: &[u16]) -> anyhow::Result<Sid> {
+    let mut sid: PSID = null_mut();
+    // SAFETY: the name ends in zero, and `sid` is written by the call.
+    let found = unsafe { DeriveAppContainerSidFromAppContainerName(name.as_ptr(), &mut sid) };
+    ensure!(found >= 0, "the sandbox cannot be found (0x{found:08X})");
+    Ok(Sid(sid))
+}
+
+/// Whether commands ever ran in the folder at `real`, a real path (a link
+/// that stands there now is not followed): its container is there.
+fn has_container(real: &Path) -> anyhow::Result<bool> {
+    let sid = sid_of(&container_of(real))?;
+    // The SID is made of any name; only a container that is there has a folder.
+    Ok(own_folder(&sid).is_ok())
+}
+
 /// The container of `folder`, made where it is not there yet.
 fn container(folder: &Path) -> anyhow::Result<Sid> {
-    use sha2::{Digest, Sha256};
-    let real = std::fs::canonicalize(folder).context("the folder is not there")?;
-    let hash = Sha256::digest(real.to_string_lossy().to_lowercase().as_bytes());
-    let hash = cw_core::hex(&hash[..8]);
-    let name = wide(format!("{CONTAINER}{hash}"));
+    let name = container_name(folder)?;
     let mut sid: PSID = null_mut();
     // SAFETY: the strings end in zero, and `sid` is written by the call.
     let made = unsafe {
@@ -193,10 +227,7 @@ fn container(folder: &Path) -> anyhow::Result<Sid> {
         made == (0x8007_0000u32 | ERROR_ALREADY_EXISTS) as i32,
         "the sandbox cannot be made (0x{made:08X})"
     );
-    // SAFETY: as above.
-    let found = unsafe { DeriveAppContainerSidFromAppContainerName(name.as_ptr(), &mut sid) };
-    ensure!(found >= 0, "the sandbox cannot be found (0x{found:08X})");
-    Ok(Sid(sid))
+    sid_of(&name)
 }
 
 /// Lets `sid` into `folder` and all it holds with `rights`, unless it is let in already.
@@ -264,9 +295,9 @@ fn let_in(folder: &Path, sid: PSID, rights: u32) -> anyhow::Result<()> {
     }
 }
 
-/// Whether `folder`'s access list lets every app or `sid` in.
-fn lets_in(folder: &Path, sid: PSID) -> anyhow::Result<bool> {
-    let every = Capability::of(EVERY_APP)?;
+/// Whether `folder`'s access list is none, letting all in, or has an entry
+/// that lets a SID in and that `is` answers yes to, given its rights and SID.
+fn any_entry(folder: &Path, is: impl Fn(u32, PSID) -> bool) -> anyhow::Result<bool> {
     let path = wide(folder);
     let mut list: *mut ACL = null_mut();
     let mut descriptor: PSECURITY_DESCRIPTOR = null_mut();
@@ -297,8 +328,7 @@ fn lets_in(folder: &Path, sid: PSID) -> anyhow::Result<bool> {
             if (*entry).Header.AceType != ALLOWED {
                 continue;
             }
-            let whose = (&raw mut (*entry).SidStart).cast();
-            if EqualSid(whose, every.0) != 0 || EqualSid(whose, sid) != 0 {
+            if is((*entry).Mask, (&raw mut (*entry).SidStart).cast()) {
                 found = true;
                 break;
             }
@@ -306,6 +336,31 @@ fn lets_in(folder: &Path, sid: PSID) -> anyhow::Result<bool> {
         LocalFree(descriptor);
         Ok(found)
     }
+}
+
+/// Whether `folder`'s access list lets every app or `sid` in.
+fn lets_in(folder: &Path, sid: PSID) -> anyhow::Result<bool> {
+    let every = Capability::of(EVERY_APP)?;
+    // SAFETY: the SIDs are whole and live through the call.
+    any_entry(folder, |_, whose| unsafe {
+        EqualSid(whose, every.0) != 0 || EqualSid(whose, sid) != 0
+    })
+}
+
+/// The folder of the Python a launcher's `.__target__` file names; none
+/// where a command could have written the file (what it names would be open
+/// to every command) or could lead either path elsewhere, or where no Python is
+/// there: a project copied elsewhere no longer shows that a command wrote it.
+fn runtime(file: &Path, data: &Path) -> Option<PathBuf> {
+    if commands_write(file) {
+        return None;
+    }
+    let target = PathBuf::from(std::fs::read_to_string(file).ok()?.trim());
+    let folder = target.parent()?;
+    let name = target.file_name()?.to_string_lossy().to_lowercase();
+    let python = name.ends_with(".exe") && (name.starts_with("python") || name.starts_with("pypy"));
+    let safe = python && target.is_file() && !commands_write(&target);
+    (safe && crate::grantable(folder, data)).then(|| folder.to_path_buf())
 }
 
 /// A team's command's `PATH`, and the variables its programs need.
@@ -323,16 +378,17 @@ fn programs(programs: &Capability, data: &Path) -> Found {
     let host = std::env::var_os("PATH").unwrap_or_default();
     resolve(std::env::split_paths(&host), data, &mut known, |folder| {
         crate::grantable(folder, data)
-            .then(|| reached(folder, programs, data))
+            .then(|| reached(folder, programs, data, rustup_home))
             .flatten()
     })
 }
 
 /// The `PATH` and variables of the `folders` a container reaches, each
 /// looked at with `look` and kept in `known` (keyed by the data folder too,
-/// a server's own) only where it holds programs: a folder found empty is
+/// a server's own) only where it is reached itself: a folder found empty is
 /// looked at again each time, so a program installed while the server runs
-/// is found without a restart.
+/// is found without a restart, and one reached by a copy too, so the copy is
+/// checked each time.
 pub(super) fn resolve(
     folders: impl Iterator<Item = PathBuf>,
     data: &Path,
@@ -346,7 +402,9 @@ pub(super) fn resolve(
         let reach = match known.get(&key).cloned() {
             Some(reach) => Some(reach),
             None => look(&folder).inspect(|reach| {
-                known.insert(key, reach.clone());
+                if reach.0 == folder {
+                    known.insert(key, reach.clone());
+                }
             }),
         };
         if let Some((folder, wanted)) = reach {
@@ -357,33 +415,45 @@ pub(super) fn resolve(
     (path.join(";"), needs)
 }
 
+/// The folder of rustup's toolchains.
+fn rustup_home() -> Option<PathBuf> {
+    std::env::var_os("RUSTUP_HOME")
+        .map(PathBuf::from)
+        .or_else(|| Some(PathBuf::from(std::env::var_os("USERPROFILE")?).join(".rustup")))
+}
+
 /// Where a container reaches the programs of `folder`: there, where it
 /// lets every app or [`PROGRAMS`] in or can be made to; in a copy, where
 /// it is in `Program Files` and cannot (as Node.js's installer leaves
-/// it); else nowhere. Besides, what its programs need elsewhere is let in:
-/// the runtimes Python's launchers name (`*.__target__`) and rustup's
-/// toolchains, whose folder its proxies are told (`RUSTUP_HOME`). Node.js
+/// it); else nowhere. One a command could have written ([`commands_write`])
+/// stays on its `PATH` as named, and nothing of it or for it is let in or
+/// copied. Besides, what its programs need elsewhere is let in:
+/// the runtimes Python's launchers name (`*.__target__`, [`runtime`]) and rustup's
+/// toolchains (`rustup`), whose folder its proxies are told (`RUSTUP_HOME`),
+/// where no command can have written its `rustup.exe` or that folder. Node.js
 /// is told to load its modules by the paths it is given: finding their
 /// real paths reads the drive's root, which no container may.
 fn reached(
     folder: &Path,
     programs: &Capability,
     data: &Path,
-) -> Option<(PathBuf, Vec<(String, String)>)> {
+    rustup: impl Fn() -> Option<PathBuf>,
+) -> Option<Reached> {
     let read = FILE_GENERIC_READ | FILE_GENERIC_EXECUTE;
     let open = |folder: &Path| {
         crate::allowed(folder, data)
             && (lets_in(folder, programs.0).unwrap_or(false)
                 || let_in(folder, programs.0, read).is_ok())
     };
-    let place = if open(folder) {
+    // One that is not there is not kept as written: it is looked at again.
+    if !folder.is_dir() {
+        return None;
+    }
+    let theirs = commands_write(folder);
+    let place = if theirs || open(folder) {
         folder.to_path_buf()
     } else {
-        let installed = ["ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"]
-            .iter()
-            .filter_map(std::env::var_os)
-            .any(|root| folder.starts_with(root));
-        if !folder.is_dir() || !installed {
+        if !installed(folder) {
             return None;
         }
         copied(folder, programs).ok()?
@@ -391,56 +461,92 @@ fn reached(
     let mut needs = Vec::new();
     for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
         let name = entry.file_name().to_string_lossy().to_lowercase();
-        if name.ends_with(".__target__")
-            && let Ok(target) = std::fs::read_to_string(entry.path())
-            && let Some(runtime) = Path::new(target.trim()).parent()
+        if !theirs
+            && name.ends_with(".__target__")
+            && let Some(runtime) = runtime(&entry.path(), data)
         {
-            open(runtime);
+            open(&runtime);
         }
         if name == "node.exe" {
             let flags = "--preserve-symlinks --preserve-symlinks-main";
             needs.push(("NODE_OPTIONS".into(), flags.into()));
         }
-        if name == "rustup.exe" {
-            let home = std::env::var_os("RUSTUP_HOME")
-                .map(PathBuf::from)
-                .or_else(|| Some(PathBuf::from(std::env::var_os("USERPROFILE")?).join(".rustup")));
-            if let Some(home) = home.filter(|home| open(home)) {
-                needs.push(("RUSTUP_HOME".into(), home.display().to_string()));
-            }
+        if !theirs
+            && name == "rustup.exe"
+            && !commands_write(&entry.path())
+            && let Some(home) = rustup().filter(|home| !commands_write(home) && open(home))
+        {
+            needs.push(("RUSTUP_HOME".into(), home.display().to_string()));
         }
     }
     Some((place, needs))
 }
 
+/// Whether `folder` is in `Program Files`, in whatever case or short form
+/// it is written.
+pub(super) fn installed(folder: &Path) -> bool {
+    let Ok(folder) = folder.canonicalize() else {
+        return false;
+    };
+    ["ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"]
+        .iter()
+        .filter_map(std::env::var_os)
+        .filter_map(|root| Path::new(&root).canonicalize().ok())
+        .any(|root| folder.starts_with(root))
+}
+
+/// What the files of `folder` and all it holds take together; none where it
+/// cannot be copied: over `limit`, or it holds a link that leads to no file
+/// (a junction).
+fn size(folder: &Path, limit: u64) -> std::io::Result<Option<u64>> {
+    let mut all = 0;
+    for entry in std::fs::read_dir(folder)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        let more = if kind.is_dir() {
+            size(&entry.path(), limit - all)?
+        } else if kind.is_symlink() {
+            std::fs::metadata(entry.path())
+                .ok()
+                .filter(std::fs::Metadata::is_file)
+                .map(|file| file.len())
+        } else {
+            Some(entry.metadata()?.len())
+        };
+        all = match more.map(|more| all + more) {
+            Some(sum) if sum <= limit => sum,
+            _ => return Ok(None),
+        };
+    }
+    Ok(Some(all))
+}
+
+/// `from` with all it holds, copied to `to`.
+fn copy_all(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        match entry.file_type()?.is_dir() {
+            true => copy_all(&entry.path(), &target)?,
+            false => std::fs::copy(entry.path(), target).map(drop)?,
+        }
+    }
+    Ok(())
+}
+
 /// A copy of `folder` that [`PROGRAMS`] reaches, made anew where the
 /// folder's own files or the size of its whole tree changed since (an
-/// update inside a subfolder); refused over [`COPY_LIMIT`].
+/// update inside a subfolder), or some of the copy's files are gone (the
+/// temporary folder was cleaned), unless a command still runs from it.
+/// Refused over [`COPY_LIMIT`], for a junction and for a subfolder that may
+/// not be read; a refused folder is walked again only once its own files
+/// change. `PATH` may spell a folder in several cases: it is one.
 fn copied(folder: &Path, programs: &Capability) -> anyhow::Result<PathBuf> {
     use sha2::{Digest, Sha256};
-    let copies = std::env::temp_dir().join("cardwave-programs");
-    std::fs::create_dir_all(&copies)?;
-    let_in(
-        &copies,
-        programs.0,
-        FILE_GENERIC_READ | FILE_GENERIC_EXECUTE,
-    )?;
-    let hash = Sha256::digest(folder.to_string_lossy().to_lowercase().as_bytes());
-    let hash = cw_core::hex(&hash[..8]);
-    let copy = copies.join(hash);
-    fn size(folder: &Path) -> std::io::Result<u64> {
-        let mut all = 0;
-        for entry in std::fs::read_dir(folder)? {
-            let entry = entry?;
-            all += match entry.file_type()?.is_dir() {
-                true => size(&entry.path())?,
-                false => entry.metadata()?.len(),
-            };
-        }
-        Ok(all)
-    }
-    let total = size(folder)?;
-    let mut stamp = format!("{}\n{total}\n", folder.display());
+    static REFUSED: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
+    let spelled = folder.to_string_lossy().to_lowercase();
+    let mut stamp = format!("{spelled}\n");
     let mut files: Vec<_> = std::fs::read_dir(folder)?.flatten().collect();
     files.sort_by_key(|entry| entry.file_name());
     for entry in files {
@@ -449,24 +555,43 @@ fn copied(folder: &Path, programs: &Capability) -> anyhow::Result<PathBuf> {
         let name = entry.file_name();
         stamp += &format!("{} {} {}\n", name.display(), data.len(), changed.as_secs());
     }
-    if std::fs::read_to_string(copy.join(STAMP)).ok() == Some(stamp.clone()) {
+    let refused = cw_core::lock(&REFUSED).get(&spelled) == Some(&stamp);
+    ensure!(!refused, "the folder could not be copied before");
+    let total = match size(folder, COPY_LIMIT) {
+        Err(error) if error.kind() == ErrorKind::PermissionDenied => None,
+        walked => walked?,
+    };
+    let Some(total) = total else {
+        cw_core::lock(&REFUSED).insert(spelled, stamp);
+        bail!("the folder is too big to copy, holds a junction or may not be read");
+    };
+    stamp += &format!("{total}\n");
+    let copies = std::env::temp_dir().join("cardwave-programs");
+    std::fs::create_dir_all(&copies)?;
+    let_in(
+        &copies,
+        programs.0,
+        FILE_GENERIC_READ | FILE_GENERIC_EXECUTE,
+    )?;
+    let hash = Sha256::digest(spelled.as_bytes());
+    let hash = cw_core::hex(&hash[..8]);
+    let copy = copies.join(&hash);
+    let held = std::fs::read_to_string(copy.join(STAMP)).ok();
+    if held.as_ref() == Some(&stamp) {
+        let whole = total + stamp.len() as u64;
+        if size(&copy, whole).ok().flatten() == Some(whole) {
+            return Ok(copy);
+        }
+    }
+    let old = copies.join(format!("{hash}.old"));
+    // Not there as a rule; what cannot be removed makes the rename below fail.
+    let _ = std::fs::remove_dir_all(&old);
+    // A folder a command runs from cannot be renamed: it stays until that ended.
+    if copy.exists() && std::fs::rename(&copy, &old).is_err() && held.is_some() {
         return Ok(copy);
     }
-    fn copy_all(from: &Path, to: &Path) -> std::io::Result<()> {
-        std::fs::create_dir_all(to)?;
-        for entry in std::fs::read_dir(from)? {
-            let entry = entry?;
-            let target = to.join(entry.file_name());
-            match entry.file_type()?.is_dir() {
-                true => copy_all(&entry.path(), &target)?,
-                false => std::fs::copy(entry.path(), target).map(drop)?,
-            }
-        }
-        Ok(())
-    }
-    ensure!(total <= COPY_LIMIT, "the folder is too big to copy");
-    // Not there the first time; what cannot be removed is written over below.
-    let _ = std::fs::remove_dir_all(&copy);
+    // Ignored: what is left of it is removed at the next copy.
+    let _ = std::fs::remove_dir_all(&old);
     copy_all(folder, &copy)?;
     std::fs::write(copy.join(STAMP), stamp)?;
     Ok(copy)
@@ -476,6 +601,18 @@ fn copied(folder: &Path, programs: &Capability) -> anyhow::Result<PathBuf> {
 #[cfg(test)]
 pub(super) fn copied_for_test(folder: &Path) -> anyhow::Result<PathBuf> {
     copied(folder, &Capability::programs()?)
+}
+
+/// Whether [`PROGRAMS`] reaches `asked` once `folder` was looked at
+/// ([`reached`]), for the tests.
+#[cfg(test)]
+pub(super) fn opens_for_test(folder: &Path, data: &Path, asked: &Path) -> anyhow::Result<bool> {
+    let programs = Capability::programs()?;
+    // Never the machine's own toolchains: `asked` is the tests' `.rustup`.
+    let rustup = || Some(asked.to_path_buf()).filter(|asked| asked.ends_with(".rustup"));
+    let reach = reached(folder, &programs, data, rustup);
+    ensure!(reach.is_some(), "not reached");
+    lets_in(asked, programs.0)
 }
 
 /// Whether two access lists are the same, byte for byte.
@@ -612,6 +749,8 @@ pub fn run(
         true => Some(Capability::of(INTERNET)?),
         false => None,
     };
+    // All a command's token holds besides `sid`; none may be an app's own
+    // (`written::is_own` rests on it).
     let mut granted: Vec<SID_AND_ATTRIBUTES> = internet
         .iter()
         .chain(reached.as_ref().map(|(_, _, capability)| capability))

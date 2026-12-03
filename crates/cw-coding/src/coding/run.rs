@@ -430,7 +430,7 @@ async fn plan(ctx: &Ctx) -> anyhow::Result<Plan> {
         crate::coding::set_planned(db, task, count)?;
         crate::coding::set_what(db, step, &what)?;
         crate::coding::set_detail(db, step, &StepDetail::ShowPlan)?;
-        crate::coding::log(db, step, &said)?;
+        crate::coding::log_whole(db, step, &said)?;
         crate::coding::end_step(db, step, Progress::Done)
     })
     .await?;
@@ -657,7 +657,7 @@ async fn check(
         crate::coding::set_what(db, step, &said)?;
         crate::coding::set_detail(db, step, &StepDetail::None)?;
         if let Some(notes) = &notes {
-            crate::coding::log(db, step, notes)?;
+            crate::coding::log_whole(db, step, notes)?;
         }
         crate::coding::end_step(db, step, Progress::Done)
     })

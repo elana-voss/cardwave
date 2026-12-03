@@ -329,8 +329,8 @@ search-setup-not-downloaded = Не скачано
 search-setup-ready = Готово
 search-setup-on-this-computer-download = { $name } · на этом компьютере · загрузка { $bytes }
 search-setup-the-librarys-search-then = Тогда поиск по библиотеке находит персонажей по тому, о чём они, а не только по словам.
-search-setup-reading-cards-left = { " " }· чтение персонажей, осталось { $left }
-search-setup-reading-cards-left-2 = Чтение персонажей · осталось { $left }
+search-setup-reading-left = { " " }· чтение, осталось { $left }
+search-setup-reading-left-2 = Чтение · осталось { $left }
 
 ## find (shell/find.ts)
 

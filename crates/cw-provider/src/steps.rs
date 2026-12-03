@@ -108,7 +108,7 @@ pub enum Thinking {
     /// Off by the form the provider took, of a provider without a documented Off.
     OffBy(NoThinking),
     /// The user turned it off and the provider took no form of it; with the
-    /// level chosen since, where the model offers steps (never Off).
+    /// level it had or chosen since, where the model offers steps (never Off).
     Cannot(Option<Step>),
 }
 

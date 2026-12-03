@@ -6,7 +6,8 @@
 //! Cardwave's own (`app`). Which are offered is the account's settings and the
 //! chat (`Toolbox::of`): files, commands and coding are this computer's
 //! account's alone, pictures need an image model; a written tool switched on is
-//! offered in every chat (the owner, 2026-10-17).
+//! offered in every chat (the owner, 2026-10-17), but where a chat tool that is
+//! on holds its name (`offers_written`).
 //!
 //! A file written, a command run and a tool made are first shown to the user
 //! (`Toolbox::asks`) unless the settings allow; Cardwave's changes always, cut
@@ -242,12 +243,19 @@ impl Toolbox {
         cw_core::lock(&self.written)
     }
 
-    /// The written tool `name`, where it is switched on.
+    /// Whether the written tool `tool` is offered: switched on, and no chat
+    /// tool that is on holds its name, which one made earlier may have (the
+    /// providers refuse a name twice).
+    fn offers_written(&self, tool: &WrittenTool) -> bool {
+        tool.on && !crate::tools::chat::named(&tool.name).is_some_and(|chat| (chat.on)(&self.tools))
+    }
+
+    /// The written tool `name`, where it is offered.
     fn written_on(&self, name: &str) -> Option<WrittenTool> {
         let written = self.written();
         written
             .iter()
-            .find(|tool| tool.on && tool.name == name)
+            .find(|tool| tool.name == name && self.offers_written(tool))
             .cloned()
     }
 
@@ -295,9 +303,7 @@ impl Toolbox {
         all.extend(
             written
                 .iter()
-                // One written before a chat tool took its name is not offered
-                // twice under it (the providers refuse that).
-                .filter(|tool| tool.on && crate::tools::chat::named(&tool.name).is_none())
+                .filter(|tool| self.offers_written(tool))
                 .map(crate::tools::written::definition),
         );
         all
@@ -416,7 +422,12 @@ impl Toolbox {
 
     /// Keeps `call`, which ended as `end`, among [`Self::used`].
     pub fn keep_call(&self, call: &Call, end: CallEnd, shown: Option<String>) {
-        cw_core::lock(&self.used).push(used::of(call, end, shown));
+        // As the run decides it: a written tool's, where one is offered by the name.
+        let line = match self.written_on(&call.name) {
+            Some(_) => used::of_written(call, end),
+            None => used::of(call, end, shown),
+        };
+        cw_core::lock(&self.used).push(line);
     }
 
     /// Runs `call`. What went wrong is told to the model, as its result.
@@ -557,18 +568,23 @@ impl Toolbox {
 /// short by the provider, a stray quote): the model is told so and may call
 /// again. None at all ("") is no fault: a tool without arguments.
 pub(crate) fn unreadable(call: &Call) -> Option<Fail> {
-    let arguments = call.arguments.trim();
-    let read = serde_json::from_str::<serde_json::Map<String, Value>>(arguments);
-    match read {
-        Err(failure) if !arguments.is_empty() => Some(
-            Fail::said(Code::NotReadable, format!(
-                "the arguments were not valid JSON ({failure}), so the tool did not run; call it again with its arguments as one JSON object"
-            ))
-            .with("what", "tool_arguments")
-            .with("reason", failure.to_string()),
-        ),
-        _ => None,
+    match call.arguments.trim() {
+        "" => None,
+        arguments => not_an_object(arguments),
     }
+}
+
+/// Why `arguments` are no JSON object, "" among them.
+pub(crate) fn not_an_object(arguments: &str) -> Option<Fail> {
+    let read = serde_json::from_str::<serde_json::Map<String, Value>>(arguments.trim());
+    let failure = read.err()?;
+    Some(
+        Fail::said(Code::NotReadable, format!(
+            "the arguments were not valid JSON ({failure}), so the tool did not run; call it again with its arguments as one JSON object"
+        ))
+        .with("what", "tool_arguments")
+        .with("reason", failure.to_string()),
+    )
 }
 
 /// A call of a tool that is not offered.
@@ -719,13 +735,9 @@ pub(crate) fn tool(name: &str, description: &str, properties: Value) -> Tool {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_written_tool_named_as_a_chat_tool_is_not_offered() {
-        let tools = Tools {
-            names: true,
-            ..Tools::default()
-        };
-        let written = |name: &str| WrittenTool {
+    /// A written tool, switched on.
+    fn written(name: &str) -> WrittenTool {
+        WrittenTool {
             id: 1,
             name: name.to_string(),
             description: "A tool.".to_string(),
@@ -736,6 +748,42 @@ mod tests {
             chat_title: None,
             uses: 0,
             parameters: serde_json::json!({ "type": "object" }),
+        }
+    }
+
+    #[test]
+    fn a_written_tools_line_is_its_own_under_a_chat_tools_name_too() {
+        let line = |names: bool| {
+            let tools = Tools {
+                names,
+                ..Tools::default()
+            };
+            let toolbox = Toolbox::of(tools, (false, false), None, 1, (false, &[]))
+                .with_written(vec![written(crate::tools::names::NAME)]);
+            let call = Call {
+                id: String::new(),
+                name: crate::tools::names::NAME.into(),
+                arguments: serde_json::json!({ "name_type": "surname", "gender": "female" })
+                    .to_string(),
+            };
+            toolbox.keep_call(&call, CallEnd::Failed, None);
+            serde_json::to_value(&toolbox.used()[0]).unwrap()
+        };
+        let own = line(false);
+        assert_eq!(own["what"], "", "{own}");
+        assert_eq!(own["written"], true, "{own}");
+        // The chat tool's, as a line stored before is: no field of it, read as none.
+        let chat = line(true);
+        assert_ne!(chat["what"], "", "{chat}");
+        assert!(chat.get("written").is_none(), "{chat}");
+        assert!(serde_json::from_value::<UsedCall>(chat).is_ok());
+    }
+
+    #[test]
+    fn a_written_tool_named_as_a_chat_tool_is_not_offered() {
+        let tools = Tools {
+            names: true,
+            ..Tools::default()
         };
         let toolbox = Toolbox::of(tools, (false, false), None, 1, (false, &[])).with_written(vec![
             written(crate::tools::names::NAME),
@@ -747,5 +795,22 @@ mod tests {
             .map(|definition| definition.name.as_str())
             .collect();
         assert_eq!(named, [crate::tools::names::NAME, "word_count"]);
+    }
+
+    #[test]
+    fn a_written_tool_of_a_chat_tools_name_runs_only_where_that_is_off() {
+        let written = written(crate::tools::names::NAME);
+        let with = |names: bool| {
+            let tools = Tools {
+                names,
+                ..Tools::default()
+            };
+            Toolbox::of(tools, (false, false), None, 1, (false, &[]))
+                .with_written(vec![written.clone()])
+        };
+        let (on, off) = (with(true), with(false));
+        assert!(on.written_on(crate::tools::names::NAME).is_none());
+        assert!(off.written_on(crate::tools::names::NAME).is_some());
+        assert_eq!(off.definitions().len(), 1);
     }
 }

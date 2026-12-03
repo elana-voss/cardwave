@@ -141,9 +141,10 @@ async fn keep(writer: &Writer, job: Job, read: Read) -> (Kept, Option<anyhow::Er
     };
     // A model not known to think that sent thinking is kept as one that does.
     let learned = (pushed.thought && !job.provider.thinks()).then(|| job.provider.model.clone());
-    // Whether the provider still offers the model, where the reply tells it (Settings says it).
+    // Whether the provider still offers the model, where the reply tells it (Settings says it);
+    // one stopped before anything came does not.
     let gone = match &failure {
-        None => Some(false),
+        None => pushed.came.then_some(false),
         Some(failure) => cw_provider::no_longer_offered(failure).then_some(true),
     };
     let model = job.provider.model.clone();

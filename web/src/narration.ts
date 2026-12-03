@@ -71,6 +71,8 @@ function heldBack(url: string, alt: string): HTMLElement {
     el("span", { className: "meta" }, wording("narration-you-can-change-this")),
     why,
   );
+  // As a link's words the warning opens no site: only the picture does, once it shows.
+  held.onclick = held.onauxclick = (event) => event.preventDefault();
   held.dataset.src = url;
   held.dataset.alt = alt;
   button.onclick = async () => {

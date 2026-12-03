@@ -1,4 +1,4 @@
-// The menus and the windows over the page: `menu`, `menuOn`, `opener`, `contextMenu` and `menuAt` (one at a point), a line of one a
+// The menus and the windows over the page: `menu`, `menuOn`, `opener` (a button given a new one ends the old's listeners), `keepOpen` (a menu made anew while open), `contextMenu` and `menuAt` (one at a point), a line of one a
 // `MenuItem`, with `step` and `within` for the arrow keys and the window's edge; `dialog`, `formDialog` with "Save"
 // or the word it is given, `folderDialog`, `sheet`, and `askFirst`, the question in a line's place (`askUnder`: under a list's line;
 // `menuDeleting`: a line's "…" whose last line asks so).
@@ -145,6 +145,29 @@ function menuItems(items: MenuItem[], shut: (back: boolean) => void): { list: HT
   };
 }
 
+/** The ending of what the last opener of a button listens to. */
+const closers = new WeakMap<HTMLButtonElement, () => void>();
+
+/**
+ * Notes the menu `button` has open (its panel) and the line holding the focus; what it returns opens the menu of
+ * `again` (the same button, or its new one) and puts the focus back on that line: by its name, else its place where
+ * the menu has as many lines, else it stays where the opening put it. For a menu made anew while it is open.
+ */
+export function keepOpen(button: HTMLButtonElement): (again?: HTMLButtonElement) => void {
+  const linesOf = (b: HTMLElement) => [...(b.nextElementSibling?.querySelectorAll("button") ?? [])];
+  const nameOf = (line: HTMLElement) => line.ariaLabel || line.textContent;
+  const before = linesOf(button);
+  const held = before.indexOf(document.activeElement as HTMLButtonElement);
+  const named = held < 0 ? undefined : nameOf(before[held]);
+  return (again = button) => {
+    if (again.ariaExpanded !== "true") again.onclick?.call(again, new PointerEvent("click"));
+    const lines = linesOf(again);
+    if (named === undefined) return;
+    const same = lines.filter((line) => nameOf(line) === named);
+    (same.find((line) => line === lines[held]) ?? same[0] ?? (lines.length === before.length ? lines[held] : undefined))?.focus();
+  };
+}
+
 /**
  * A `button` with what it opens under it, `panel`: a press on the button
  * opens and closes it, and a press beside the two closes it. `opened` is told
@@ -155,6 +178,7 @@ export function opener(
   panel: HTMLElement,
   opened: (shut: AbortSignal) => void,
 ): { node: HTMLElement; open(now: boolean): void } {
+  closers.get(button)?.();
   const node = el("div", { className: "menu" }, button, panel);
   const outside = (event: Event) => {
     if (!node.contains(event.target as Node)) open(false);
@@ -168,6 +192,11 @@ export function opener(
     listening = now ? new AbortController() : null;
     if (listening) document.addEventListener("pointerdown", outside, { signal: listening.signal });
   }
+  // A button given a new opener (its menus made anew) ends what the old one listens to.
+  closers.set(button, () => {
+    listening?.abort();
+    listening = null;
+  });
   button.onclick = () => {
     open(panel.hidden);
     if (listening) opened(listening.signal);

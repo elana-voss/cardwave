@@ -3,4 +3,4 @@
 /**
  * A tool a step calls, as its grey line tells it while it runs.
  */
-export type StepTool = "list_files" | "read_file" | "write_file" | "run_command" | "install_packages" | "web_search" | "read_web_page";
+export type StepTool = "list_files" | "read_file" | "write_file" | "run_command" | "install_packages" | "web_search" | "read_web_page" | "other";

@@ -97,3 +97,16 @@ test("the QR code is the address's, follows a changed one, and is there only whi
   expect(await read({ ...state, on: false })).toBeNull();
   left();
 });
+
+test("why a first reading failed is gone once a later reading is shown", async () => {
+  const tick = () => new Promise((done) => setTimeout(done));
+  vi.mocked(getNetwork).mockRejectedValueOnce(new Error("restarting"));
+  const { node, left } = devicesGroup(() => document.body);
+  await tick();
+  expect(node.querySelector(".note")?.textContent).toContain("Restarting");
+  vi.mocked(getNetwork).mockResolvedValue({ on: false, address: null, anywhere: null, blocked: false });
+  window.dispatchEvent(new Event("focus"));
+  await tick();
+  expect(node.querySelector(".note")?.textContent).toBe("");
+  left();
+});

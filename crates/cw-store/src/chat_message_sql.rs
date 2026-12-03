@@ -167,35 +167,48 @@ pub(super) fn mark_unread(conn: &Connection, message_id: i64) -> rusqlite::Resul
 
 /// Ends the incomplete messages of one chat or of all. Returns their ids,
 /// each with whether the message is still there. Those of all say they broke
-/// off; one chat's are the user's Stop and keep how they ended before.
+/// off; one chat's are the user's Stop and keep how they ended before, as does
+/// a continued reply without a new word.
 pub(super) fn end_unwritten(
     conn: &mut Connection,
     chat_id: Option<i64>,
 ) -> rusqlite::Result<Vec<(i64, bool)>> {
     let tx = conn.transaction()?;
-    let unwritten: Vec<(i64, String, Option<i64>)> = tx
+    let unwritten: Vec<(i64, String, Option<i64>, usize)> = tx
         .prepare(
             "select m.id, m.content, coalesce(
                 (select max(s.id) from messages s
                  where s.chat_id = m.chat_id and s.parent_id is m.parent_id and s.id <> m.id
                    and s.deleted_from is null),
-                m.parent_id)
+                m.parent_id), coalesce(m.continued_from, 0)
              from messages m where m.complete = 0 and (?1 is null or m.chat_id = ?1)",
         )?
-        .query_map([chat_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .query_map([chat_id], |r| {
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get::<_, i64>(3)? as usize,
+            ))
+        })?
         .collect::<rusqlite::Result<_>>()?;
     let mut ended = Vec::new();
-    for (message_id, content, head) in unwritten {
+    for (message_id, content, head, from) in unwritten {
         let kept = !content.trim().is_empty();
         if kept {
-            // Its words are not told from those a continued reply had: a reply that stays is unread.
-            mark_unread(&tx, message_id)?;
+            // Words past those a continued reply had (all of a new one's).
+            let added = content
+                .get(from..)
+                .is_some_and(|own| !own.trim().is_empty());
+            if added {
+                mark_unread(&tx, message_id)?;
+            }
             // Only a start's end of every chat is a cut-off; one chat's is the user's Stop.
             tx.execute(
                 "update messages set complete = 1, ending = coalesce(?2, ending) where id = ?1",
                 params![
                     message_id,
-                    chat_id.is_none().then_some(Ending::BrokeOff.name())
+                    (added && chat_id.is_none()).then_some(Ending::BrokeOff.name())
                 ],
             )?;
         } else {

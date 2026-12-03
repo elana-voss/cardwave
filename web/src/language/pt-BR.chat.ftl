@@ -329,8 +329,8 @@ search-setup-not-downloaded = Não baixado
 search-setup-ready = Disponível
 search-setup-on-this-computer-download = { $name } · neste computador · download de { $bytes }
 search-setup-the-librarys-search-then = A pesquisa da biblioteca passa então a encontrar personagens pelo assunto deles, não só pelas palavras.
-search-setup-reading-cards-left = { " " }· lendo personagens, faltam { $left }
-search-setup-reading-cards-left-2 = Lendo personagens · faltam { $left }
+search-setup-reading-left = { " " }· lendo, faltam { $left }
+search-setup-reading-left-2 = Lendo · faltam { $left }
 
 ## find (shell/find.ts)
 

@@ -329,8 +329,8 @@ search-setup-not-downloaded = 다운로드 안 됨
 search-setup-ready = 준비됨
 search-setup-on-this-computer-download = { $name } · 이 컴퓨터에서 실행 · { $bytes } 다운로드
 search-setup-the-librarys-search-then = 그러면 라이브러리 검색이 단어뿐 아니라 내용으로도 캐릭터를 찾아요.
-search-setup-reading-cards-left = { " " }· 캐릭터 읽는 중, { $left }개 남음
-search-setup-reading-cards-left-2 = 캐릭터 읽는 중 · { $left }개 남음
+search-setup-reading-left = { " " }· 읽는 중, { $left }개 남음
+search-setup-reading-left-2 = 읽는 중 · { $left }개 남음
 
 ## find (shell/find.ts)
 

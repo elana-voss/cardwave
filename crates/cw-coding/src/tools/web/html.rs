@@ -4,7 +4,8 @@
 //! parser's to mend. A page is parsed with scripting off, as a browser
 //! without scripts reads it, so what `<noscript>` holds (a refresh) is markup.
 //! The text is what a browser shows: what scripts, styles and the head hold
-//! left out, a line after each block, spaces run together but in `<pre>`.
+//! left out, a line after each block, a space after a table's cell, spaces run
+//! together but in `<pre>`, whose empty lines stay too.
 //! Trap: `Html` may not be sent between threads, so a page is parsed and read
 //! in one go and never held over an `await`.
 
@@ -20,7 +21,7 @@ use scraper::{ElementRef, Html, HtmlTreeSink, Node, Selector};
 const HIDDEN: [&str; 6] = ["script", "style", "head", "noscript", "svg", "template"];
 
 /// The elements a line ends before and after.
-const BLOCKS: [&str; 20] = [
+const BLOCKS: [&str; 33] = [
     "p",
     "div",
     "br",
@@ -41,6 +42,19 @@ const BLOCKS: [&str; 20] = [
     "table",
     "pre",
     "blockquote",
+    "dt",
+    "dd",
+    "option",
+    "figcaption",
+    "address",
+    "main",
+    "nav",
+    "aside",
+    "form",
+    "fieldset",
+    "details",
+    "summary",
+    "hr",
 ];
 
 /// A selector of this file's own, fixed, run by its tests: it parses.
@@ -48,7 +62,7 @@ fn selector(css: &str) -> Selector {
     Selector::parse(css).expect("a fixed selector")
 }
 
-/// A page read: its title as one line, empty where it has none; the content
+/// A page read: the title of its head as one line, empty where it has none; the content
 /// of its `<meta http-equiv="refresh">`, where it has one; and its text.
 pub(super) struct Read {
     pub title: String,
@@ -58,7 +72,7 @@ pub(super) struct Read {
 
 /// The page `html` read.
 pub(super) fn read(html: &str) -> Read {
-    static TITLE: LazyLock<Selector> = LazyLock::new(|| selector("title"));
+    static TITLE: LazyLock<Selector> = LazyLock::new(|| selector("head > title"));
     static META: LazyLock<Selector> = LazyLock::new(|| selector("meta[http-equiv][content]"));
     let page = parse(html);
     let title = page.select(&TITLE).next().map_or(String::new(), |title| {
@@ -133,7 +147,7 @@ pub(super) fn results(html: &str) -> Vec<Found> {
 /// The text a reader is shown of `element`. Walked without recursion, so a
 /// deeply nested page cannot run out of stack.
 fn text_of(element: ElementRef) -> String {
-    let mut text = String::new();
+    let mut lines = Lines::default();
     // How deep inside hidden elements and inside `<pre>` the walk is.
     let (mut hidden, mut pre) = (0usize, 0usize);
     for edge in element.traverse() {
@@ -142,18 +156,20 @@ fn text_of(element: ElementRef) -> String {
                 Node::Element(tag) => {
                     let name = tag.name();
                     hidden += usize::from(HIDDEN.contains(&name));
-                    pre += usize::from(name == "pre");
                     if hidden == 0 && BLOCKS.contains(&name) {
-                        text.push('\n');
+                        // The empty lines of `<pre>` stay, its `<br>`s' too.
+                        lines.end(pre > 0, pre > 0 && name == "br");
                     }
+                    pre += usize::from(name == "pre");
                 }
                 Node::Text(words) if hidden == 0 => {
                     for sign in words.chars() {
-                        text.push(match sign {
-                            '\n' if pre > 0 => '\n',
-                            sign if sign.is_whitespace() => ' ',
-                            sign => sign,
-                        });
+                        match sign {
+                            '\n' if pre > 0 => lines.end(true, true),
+                            '\t' if pre > 0 => lines.open.push('\t'),
+                            sign if sign.is_whitespace() => lines.open.push(' '),
+                            sign => lines.open.push(sign),
+                        }
                     }
                 }
                 _ => {}
@@ -162,7 +178,10 @@ fn text_of(element: ElementRef) -> String {
                 if let Node::Element(tag) = node.value() {
                     let name = tag.name();
                     if hidden == 0 && BLOCKS.contains(&name) {
-                        text.push('\n');
+                        lines.end(pre > 0, false);
+                    }
+                    if hidden == 0 && matches!(name, "td" | "th") {
+                        lines.open.push(' ');
                     }
                     hidden -= usize::from(HIDDEN.contains(&name));
                     pre -= usize::from(name == "pre");
@@ -170,11 +189,31 @@ fn text_of(element: ElementRef) -> String {
             }
         }
     }
-    text.lines()
-        .map(one_line)
-        .filter(|line| !line.is_empty())
-        .collect::<Vec<_>>()
-        .join("\n")
+    lines.end(false, false);
+    lines.ended.join("\n").trim_matches('\n').to_string()
+}
+
+/// The lines of a text: those ended and the one still written.
+#[derive(Default)]
+struct Lines {
+    ended: Vec<String>,
+    open: String,
+}
+
+impl Lines {
+    /// Ends the open line: as it stands in `pre`, else its words; an empty
+    /// one stays only where `empty` says so.
+    fn end(&mut self, pre: bool, empty: bool) {
+        let open = std::mem::take(&mut self.open);
+        let line = if pre {
+            open.trim_end().to_string()
+        } else {
+            one_line(&open)
+        };
+        if empty || !line.is_empty() {
+            self.ended.push(line);
+        }
+    }
 }
 
 /// `text`'s words in one line, a space between each.
@@ -237,5 +276,52 @@ mod tests {
             found,
             [("A one", "/a?x=1&y=2", ""), ("B", "/b", "About B.")]
         );
+    }
+
+    #[test]
+    fn cells_terms_and_options_are_told_apart() {
+        let page = read(
+            "<table><tr><td>Price</td><td>100</td></tr></table><dl><dt>Name</dt><dd>Ann</dd></dl>\n             <select><option>One</option><option>Two</option></select>",
+        );
+        assert_eq!(
+            page.text,
+            "Price 100
+Name
+Ann
+One
+Two"
+        );
+    }
+
+    #[test]
+    fn pre_keeps_its_indentation_and_empty_lines() {
+        let page = read(
+            "<p>Code:</p><pre>def f():
+    return 1
+
+
+x = 1
+</pre><p>After</p>",
+        );
+        assert_eq!(
+            page.text,
+            "Code:
+def f():
+    return 1
+
+
+x = 1
+After"
+        );
+    }
+
+    #[test]
+    fn only_the_documents_title_names_the_page() {
+        let page = read("<html><body><svg><title>Close</title></svg>Hi</body></html>");
+        assert_eq!(page.title, "");
+        let page = read(
+            "<html><head><title>Real</title></head><body><svg><title>Close</title></svg></body></html>",
+        );
+        assert_eq!(page.title, "Real");
     }
 }

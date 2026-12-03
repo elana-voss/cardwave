@@ -181,11 +181,26 @@ pub fn run_with(
         "a command must be one line: cmd runs only its first; join the commands with && on one line"
     );
     let mut ran = windows::run(folder, command, time, stopped, reach)?;
-    let reads_drive = command
-        .split(|c: char| !c.is_ascii_alphanumeric())
-        .any(|word| word.eq_ignore_ascii_case("dir") || word.eq_ignore_ascii_case("vol"));
-    ran.drive_refused = reads_drive && ran.code != Some(0);
+    ran.drive_refused = reads_drive(command) && ran.code != Some(0);
     Ok(ran)
+}
+
+/// Whether `command` runs `dir` or `vol`: one stands first or after a `&`,
+/// `|` or `(` outside quotes, not as part of an option, a path or a text.
+#[cfg(windows)]
+fn reads_drive(command: &str) -> bool {
+    let mut quoted = false;
+    command
+        .split(|c: char| {
+            quoted ^= c == '"';
+            !quoted && matches!(c, '&' | '|' | '(')
+        })
+        .any(|part| {
+            let part = part.trim_start_matches(|c: char| c == '@' || c.is_whitespace());
+            let end = part.find(|c: char| c.is_whitespace() || r#"/<>),;=""#.contains(c));
+            let word = &part[..end.unwrap_or(part.len())];
+            word.eq_ignore_ascii_case("dir") || word.eq_ignore_ascii_case("vol")
+        })
 }
 
 /// [`run`], reaching what `reach` says too; refused where the sandbox is

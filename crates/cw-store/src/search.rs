@@ -47,6 +47,12 @@ pub(crate) fn rank(
     .collect()
 }
 
+/// SQL of whether the model of `stamp` (a column or a parameter) has yet to read a document or a row of
+/// `search_texts`.
+pub(crate) fn unread_by(stamp: &str) -> String {
+    format!("(model is null or model <> {stamp})")
+}
+
 impl Index for Db {
     fn search_stamp(&self, user: i64) -> anyhow::Result<String> {
         Ok(self.with(|conn| stamp_on(conn, user))?)
@@ -62,16 +68,30 @@ impl Index for Db {
                 &format!(
                     "select id, user_id, text, stamp from
                         (select id, user_id, text, model, {} as stamp from documents d where deleted = 0)
-                     where (model is null or model <> stamp)
-                       and stamp not in (select value from json_each(?1))
+                     where {} and stamp not in (select value from json_each(?1))
                      order by id limit 1",
-                    stamp_sql("d.user_id")
+                    stamp_sql("d.user_id"),
+                    unread_by("stamp")
                 ),
                 [skip],
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
             )
             .optional()
         })?)
+    }
+
+    fn documents_unread(&self, user: i64) -> anyhow::Result<usize> {
+        let left: i64 = self.with(|conn| {
+            conn.query_row(
+                &format!(
+                    "select count(*) from documents where user_id = ?1 and deleted = 0 and {}",
+                    unread_by("?2")
+                ),
+                params![user, stamp_on(conn, user)?],
+                |r| r.get(0),
+            )
+        })?;
+        Ok(left as usize)
     }
 
     fn keep_document_pieces(

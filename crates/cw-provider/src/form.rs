@@ -178,7 +178,8 @@ async fn read(
     Ok((words, reply.ending().clone()))
 }
 
-fn declining(provider: &Provider, reason: &str) -> Fail {
+/// The failure of a model that declined, for the `reason` its provider gave.
+pub fn declining(provider: &Provider, reason: &str) -> Fail {
     Fail::new(Code::ModelDeclined)
         .with("model", provider.model.as_str())
         .with("reason", reason)

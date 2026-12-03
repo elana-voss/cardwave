@@ -329,8 +329,8 @@ search-setup-not-downloaded = डाउनलोड नहीं किया �
 search-setup-ready = तैयार
 search-setup-on-this-computer-download = { $name } · इस कंप्यूटर पर · { $bytes } डाउनलोड
 search-setup-the-librarys-search-then = तब लाइब्रेरी की खोज किरदारों को सिर्फ़ उनके शब्दों से नहीं, बल्कि वे किस बारे में हैं, उससे भी ढूँढती है।
-search-setup-reading-cards-left = { " " }· किरदार पढ़े जा रहे हैं, { $left } बाकी
-search-setup-reading-cards-left-2 = किरदार पढ़े जा रहे हैं · { $left } बाकी
+search-setup-reading-left = { " " }· पढ़ा जा रहा है, { $left } बाकी
+search-setup-reading-left-2 = पढ़ा जा रहा है · { $left } बाकी
 
 ## find (shell/find.ts)
 

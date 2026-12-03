@@ -30,6 +30,8 @@ pub trait Storage {
     fn near_messages(&self, user: i64, query: &[f32]) -> anyhow::Result<Vec<(i64, f32, String)>>;
     /// The newest messages unread, up to `count`, all of one user, but those whose model's stamp is in `skip`.
     fn unread_messages(&self, skip: &[String], count: usize) -> anyhow::Result<Option<UnreadRows>>;
+    /// How many of the user's messages wait to be read.
+    fn messages_unread(&self, user: i64) -> anyhow::Result<usize>;
     /// Keeps what the model of `stamp` read of each message that still has the content read (none where it could
     /// not read one), in the place of another model's.
     fn keep_message_vectors(&self, stamp: &str, read: &[ReadRow]) -> anyhow::Result<()>;

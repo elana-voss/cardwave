@@ -329,8 +329,8 @@ search-setup-not-downloaded = Chưa tải
 search-setup-ready = Sẵn sàng
 search-setup-on-this-computer-download = { $name } · trên máy tính này · tải { $bytes }
 search-setup-the-librarys-search-then = Khi đó tìm kiếm trong thư viện sẽ tìm nhân vật theo ý nghĩa, không chỉ theo từ ngữ.
-search-setup-reading-cards-left = { " " }· đang đọc nhân vật, còn { $left }
-search-setup-reading-cards-left-2 = Đang đọc nhân vật · còn { $left }
+search-setup-reading-left = { " " }· đang đọc, còn { $left }
+search-setup-reading-left-2 = Đang đọc · còn { $left }
 
 ## find (shell/find.ts)
 

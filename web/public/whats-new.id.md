@@ -1,3 +1,19 @@
+# 0.4.1
+
+Balasan dimulai lebih cepat dan berakhir semestinya, dan perintah dalam tugas pemrograman dipisahkan lebih ketat.
+
+- Balasan tidak lagi menunggu daftar model dimuat, yang dulu bisa menahan balasan pertama pada suatu hari.
+- Balasan yang terpotong di batas panjangnya tidak lagi kehilangan akhir sebuah ucapan atau kalimat utuh terakhirnya. Bila saat dilanjutkan tidak ada lagi yang datang, balasan tetap seperti semula.
+- Di Pengaturan, Pencarian menyebutkan berapa yang masih harus dibaca sampai semuanya terbaca, dan baru setelah itu bahwa ia siap.
+- "Kutip" mengambil teks yang kamu tandai, dan kutipan yang menunggu ikut hilang bersama chatnya.
+- Dalam tugas pemrograman, langkah yang balasannya terpotong, tidak terbaca, atau ditolak tidak lagi dihitung selesai.
+- Yang ditulis perintah suatu tugas pemrograman tidak lagi membuka folder apa pun bagi perintah proyek lain.
+- Di Linux, menghentikan perintah suatu tugas pemrograman mengakhiri semua yang dimulainya, dan program dari paket npm dengan scope bisa berjalan.
+- Halaman web dibaca dengan sel tabel yang terpisah, indentasi kodenya, dan judulnya yang benar.
+- Bila penyedia menolak mematikan proses berpikir, tingkat yang kamu pilih tetap berlaku.
+- Di Linux, Cardwave memberitahumu saat penyimpanan kata sandi komputermu tidak bisa dijangkau.
+- Banyak kesalahan kecil diperbaiki.
+
 # 0.4.0
 
 Balasan dibacakan dengan dua suara, komputermu memberitahu saat balasan sudah siap, dan pencarian menemukan kata-kata di chatmu.

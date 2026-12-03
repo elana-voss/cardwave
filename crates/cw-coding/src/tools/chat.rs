@@ -53,11 +53,13 @@ pub fn named(name: &str) -> Option<&'static ChatTool> {
 
 /// Whether a request offered `definitions` is sent no Reply length: where any
 /// tool is offered whose call's arguments a limit could cut, all but a chat
-/// tool's that are `short`.
+/// tool's that are `short` (a written tool may hold such a name, so the whole
+/// definition tells).
 pub fn cuts(definitions: &[Tool]) -> bool {
-    definitions
-        .iter()
-        .any(|definition| !named(&definition.name).is_some_and(|tool| tool.short))
+    definitions.iter().any(|definition| {
+        !named(&definition.name)
+            .is_some_and(|tool| tool.short && (tool.definition)() == *definition)
+    })
 }
 
 #[cfg(test)]

@@ -812,3 +812,22 @@ async fn a_draft_cut_off_mid_sentence_ends_with_its_last_whole_sentence() {
     });
     assert_eq!(answer, (200, json!({ "content": whole })));
 }
+
+#[tokio::test]
+async fn a_draft_whose_end_the_provider_did_not_name_is_kept_as_it_came() {
+    let server = start().await;
+    let mut provider = Provider::start().await;
+    use_provider(&server, &provider.url).await;
+    let chat = chat(&server).await;
+    let whole = "I nod and follow her down the hall. Where are we going";
+    let draft = format!("{chat}/draft");
+    let improve = json!({ "improve": "I nod, follow her down the hall. Where are we going" });
+    let (answer, ()) = tokio::join!(server.post(&draft, improve), async {
+        let asked = provider.next().await;
+        asked
+            .answer
+            .send([&says(whole)[..], DONE].concat())
+            .unwrap();
+    });
+    assert_eq!(answer, (200, json!({ "content": whole })));
+}

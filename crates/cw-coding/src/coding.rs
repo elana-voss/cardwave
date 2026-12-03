@@ -319,6 +319,11 @@ pub fn log(db: &dyn Storage, step: i64, said: &StepLine) -> anyhow::Result<()> {
     db.log_step(step, said, OUTPUT_LIMIT)
 }
 
+/// Adds `said` to a step's output whatever it holds: the plan, the auditor's notes.
+pub(crate) fn log_whole(db: &dyn Storage, step: i64, said: &StepLine) -> anyhow::Result<()> {
+    db.log_step(step, said, usize::MAX)
+}
+
 /// Ends a step.
 pub(crate) fn end_step(db: &dyn Storage, step: i64, state: Progress) -> anyhow::Result<()> {
     db.end_coding_step(step, state)

@@ -1,3 +1,19 @@
+# 0.4.1
+
+As respostas começam mais cedo e terminam como devem, e os comandos das tarefas de programação ficam mais isolados.
+
+- Uma resposta não espera mais enquanto a lista de modelos é carregada, o que podia atrasar a primeira resposta do dia.
+- Uma resposta cortada em seu limite de tamanho não perde mais o fim de uma fala nem sua última frase completa. Se nada mais vier ao continuá-la, ela fica como estava.
+- Em Configurações, Pesquisa diz quanto falta ler até ter lido tudo, e só então que está disponível.
+- "Citar" pega o texto que você selecionou, e uma citação em espera some junto com seu chat.
+- Em uma tarefa de programação, uma etapa cuja resposta foi cortada, ilegível ou recusada não conta mais como concluída.
+- O que um comando de uma tarefa de programação escreve não abre mais nenhuma pasta para os comandos de outros projetos.
+- No Linux, parar um comando de uma tarefa de programação encerra tudo o que ele iniciou, e programas de pacotes npm com escopo funcionam.
+- As páginas da web são lidas com as células das tabelas separadas, o recuo do código e o título certo.
+- Quando um provedor se recusa a desligar o raciocínio, o nível que você escolheu é mantido.
+- No Linux, o Cardwave avisa quando o cofre de senhas do seu computador não pode ser acessado.
+- Muitas falhas menores foram corrigidas.
+
 # 0.4.0
 
 As respostas são lidas em voz alta com duas vozes, o computador avisa quando uma resposta está pronta e a busca encontra as palavras dos seus chats.

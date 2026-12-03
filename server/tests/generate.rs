@@ -521,6 +521,27 @@ async fn a_chat_model_the_provider_no_longer_offers_is_marked_until_a_reply_come
 }
 
 #[tokio::test]
+async fn a_reply_stopped_before_the_provider_answered_leaves_the_model_marked_as_gone() {
+    let server = start().await;
+    let chat = chat(&server).await;
+    let mut socket = server.listen().await;
+    let mut provider = Provider::start().await;
+    use_provider(&server, &provider.url).await;
+    let no = json!({ "error": { "message": "The model `test-model` does not exist" } });
+    *provider.refusal.lock().unwrap() = Some((404, no.to_string()));
+    generate(&server, &chat, json!({})).await;
+    follow(&mut socket, "").await;
+
+    *provider.refusal.lock().unwrap() = None;
+    generate(&server, &chat, json!({})).await;
+    let _unanswered = provider.next().await;
+    server.post(&format!("{chat}/stop"), json!({})).await;
+    follow(&mut socket, "").await;
+    let (_, list) = server.get("/api/provider-list").await;
+    assert_eq!(list["kinds"][0]["gone"], json!(true));
+}
+
+#[tokio::test]
 async fn a_failed_reply_says_why() {
     let server = start().await;
     let chat = chat(&server).await;

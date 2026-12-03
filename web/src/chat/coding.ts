@@ -128,6 +128,7 @@ export function toolWords(tool: StepTool, target: string): string {
   if (tool === "run_command") return wording("coding-running-command", { target });
   if (tool === "install_packages") return wording("coding-installing", { target });
   if (tool === "web_search") return wording("coding-searching-web", { target });
+  if (tool === "other") return target;
   return wording("coding-reading", { target });
 }
 

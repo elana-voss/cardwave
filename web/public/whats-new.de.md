@@ -1,3 +1,19 @@
+# 0.4.1
+
+Antworten beginnen früher und enden, wie sie sollen, und Befehle in Programmieraufgaben sind strenger abgeschottet.
+
+- Eine Antwort wartet nicht mehr, während die Modellliste geladen wird; das konnte die erste Antwort eines Tages aufhalten.
+- Eine Antwort, die an ihrer Längengrenze abbricht, verliert nicht mehr das Ende einer Rede oder ihren letzten ganzen Satz. Kommt beim Fortsetzen nichts mehr, bleibt die Antwort, wie sie war.
+- In den Einstellungen sagt die Suche, wie viel noch zu lesen ist, bis sie alles gelesen hat, und erst dann, dass sie bereit ist.
+- „Zitieren“ nimmt den Text, den du markiert hast, und ein wartendes Zitat verschwindet mit seinem Chat.
+- In einer Programmieraufgabe gilt ein Schritt, dessen Antwort abgeschnitten, unlesbar oder verweigert war, nicht mehr als erledigt.
+- Was ein Befehl einer Programmieraufgabe schreibt, öffnet den Befehlen anderer Projekte keinen Ordner mehr.
+- Unter Linux beendet das Anhalten eines Befehls einer Programmieraufgabe alles, was er gestartet hat, und Programme aus npm-Paketen mit Scope laufen.
+- Webseiten werden mit getrennten Tabellenzellen, den Einrückungen ihres Codes und ihrem richtigen Titel gelesen.
+- Wo ein Anbieter das Abschalten des Denkens ablehnt, bleibt die Stufe, die du gewählt hattest.
+- Unter Linux sagt dir Cardwave, wenn der Passwortspeicher deines Computers nicht erreichbar ist.
+- Viele kleinere Fehler sind behoben.
+
 # 0.4.0
 
 Antworten werden mit zwei Stimmen vorgelesen, dein Computer sagt dir, wenn eine Antwort fertig ist, und die Suche findet die Wörter in deinen Chats.

@@ -340,7 +340,7 @@ pub fn draft_prompt(
     Ok((prompt, inputs.state.persona_name))
 }
 
-/// How long the user's message is to be, by the user's last five messages, as
+/// How long the user's message is to be, by the user's last five messages without their quotes, as
 /// Cardwave says it: in paragraphs where one of them has several, else in
 /// sentences (as the trimmer reads them, `sentences::count`), on average;
 /// one paragraph where there are none.
@@ -348,9 +348,9 @@ pub fn length_hint(messages: &[ChatMessage]) -> String {
     let mut own: Vec<&str> = messages
         .iter()
         .rev()
-        .filter(|m| m.role == Role::User && m.complete && !m.content.trim().is_empty())
+        .filter(|m| m.role == Role::User && m.complete && !m.own_words().trim().is_empty())
         .take(5)
-        .map(|m| m.content.trim())
+        .map(|m| m.own_words().trim())
         .collect();
     own.reverse();
     if own.is_empty() {

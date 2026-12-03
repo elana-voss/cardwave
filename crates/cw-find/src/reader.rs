@@ -7,7 +7,8 @@
 //!
 //! `read_cards` (its loop `reader/reading.rs`) reads cards, then documents, then Search Cardwave's texts
 //! (`find.rs`) and the chats' messages, one task at a time (`Search::reading`), this computer's model
-//! started for the first that needs it; steps are pushed as `search`. The
+//! started for the first that needs it; steps are pushed as `search`,
+//! and `status` counts what is left of all of it. The
 //! answers use this computer's model only where it runs, never wait for its
 //! start, and a reply waits `REPLY_LIMIT` at most (a memory pass as long as it
 //! takes; the entries' vectors are kept as each is made, and one too slow
@@ -178,8 +179,16 @@ pub struct Status {
     pub ready: bool,
     /// The size of its file, in bytes.
     pub size: u64,
-    /// The user's cards their model has yet to read, while it can be asked.
+    /// What of the user's their model has yet to read (`left`), while it can be asked.
     pub left: usize,
+}
+
+/// How many of all that `read_cards` reads of `user`'s wait to be read.
+fn left(db: &dyn Storage, user: i64) -> anyhow::Result<usize> {
+    Ok(db.cards_unread(user)?
+        + db.documents_unread(user)?
+        + db.texts_unread(user)?
+        + db.messages_unread(user)?)
 }
 
 pub async fn status(state: &dyn Host, user: i64) -> anyhow::Result<Status> {
@@ -193,7 +202,7 @@ pub async fn status(state: &dyn Host, user: i64) -> anyhow::Result<Status> {
     let (stamp, left) = work(state, move |db| {
         let stamp = db.search_stamp(user)?;
         let usable = ready || stamp != MODEL;
-        Ok((stamp, if usable { db.cards_unread(user)? } else { 0 }))
+        Ok((stamp, if usable { left(db, user)? } else { 0 }))
     })
     .await?;
     let usable = ready || stamp != MODEL;

@@ -12,8 +12,7 @@ import { attachmentUrl, avatarUrl, makeAgain, pictureUrl } from "../api/client";
 import { pictureOr } from "../art";
 import { el } from "../dom";
 import { menuOn, type MenuItem } from "../dialogs";
-import { pictureDialog } from "../picture-dialog";
-import { saveFrom } from "../storage";
+import { pictureDialog, savePicture } from "../picture-dialog";
 import { icon } from "../icons";
 import { deleteItem, documentKind } from "../library/library-actions";
 import { failed, idle, show, startDrafting, type Screen } from "./screen";
@@ -31,9 +30,8 @@ export function pictureOf(s: Screen, message: MessageView, remove: () => void): 
   const alt = wordsOf(message);
   const shown = el("img", { className: "picture", src, alt });
   shown.onload = () => shown.classList.add("loaded");
-  const name = `picture-${message.id}.png`;
   if (s.repicturing?.id === message.id) return changing(s, message, shown);
-  const open = () => pictureDialog(s.node, el("img", { src, alt }), () => saveFrom(src, name));
+  const open = () => pictureDialog(s.node, el("img", { src, alt }), () => void savePicture(message.id));
   const picture = el("div", { className: "painted-picture" }, el("button", { type: "button", className: "picture-open", ariaLabel: wording("pictures-open-the-picture"), onclick: open }, shown));
   // A chat in the Trash, or one in which something is written, has the picture only read.
   if (!message.complete || s.view!.chat.trashed) return picture;
@@ -49,7 +47,7 @@ export function pictureOf(s: Screen, message: MessageView, remove: () => void): 
         s.list.querySelector<HTMLTextAreaElement>(".repicture textarea")?.focus();
       },
     },
-    { label: wording("pictures-save-picture"), shape: "export", action: () => void saveFrom(src, name) },
+    { label: wording("pictures-save-picture"), shape: "export", action: () => void savePicture(message.id) },
     { ...deleteItem(remove), off: still },
   ];
   const button = el("button", { type: "button", className: "btn btn-icon btn-sm on-box c-ink", ariaLabel: wording("pictures-picture-options") }, icon("more"));

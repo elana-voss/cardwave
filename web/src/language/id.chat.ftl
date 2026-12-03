@@ -327,8 +327,8 @@ search-setup-not-downloaded = Belum diunduh
 search-setup-ready = Siap
 search-setup-on-this-computer-download = { $name } · di komputer ini · unduhan { $bytes }
 search-setup-the-librarys-search-then = Pencarian pustaka lalu menemukan karakter menurut isinya, tidak hanya menurut kata-katanya.
-search-setup-reading-cards-left = { " " }· membaca karakter, sisa { $left }
-search-setup-reading-cards-left-2 = Membaca karakter · sisa { $left }
+search-setup-reading-left = { " " }· membaca, sisa { $left }
+search-setup-reading-left-2 = Membaca · sisa { $left }
 
 ## find (shell/find.ts)
 

@@ -370,3 +370,47 @@ async fn a_providers_search_model_reads_the_cards_without_a_download_and_its_vec
     assert!(stand_in.read().len() > read);
     assert_eq!(found(&server, "ocean").await, ["North Light"]);
 }
+
+#[tokio::test]
+async fn what_is_left_counts_all_that_is_read_and_the_pages_hear_when_none_is() {
+    let stand_in = Embedder::start().await;
+    let server = start_searching(stand_in.setup()).await;
+    let (_, card) = server.upload("/api/cards", common::card_file()).await;
+    let character = json!({ "version_id": card["version_id"], "character": "mira" });
+    let (_, view) = server
+        .post("/api/chats", json!({ "characters": [character] }))
+        .await;
+    ready(&server).await;
+    stand_in.down();
+    let before = server.get("/api/search").await.1["left"].clone();
+    assert_eq!(before, 0);
+    let persona = json!({ "name": "Rell", "description": "A smuggler." });
+    assert_eq!(server.post("/api/personas", persona).await.0, 201);
+    let book = json!({ "name": "The pier" });
+    assert_eq!(server.post("/api/lorebooks/new", book).await.0, 201);
+    let path = format!("/api/cards/{}/documents?name=Pier.txt", card["card_id"]);
+    assert_eq!(server.upload(&path, b"The old pier.".to_vec()).await.0, 201);
+    let path = format!("/api/chats/{}/messages", view["chat"]["id"]);
+    // A blank message is never read, and holds nothing up.
+    for said in ["Where is the pier?", "   "] {
+        server.post(&path, json!({ "content": said })).await;
+    }
+    until(&server, |state| state["failure"] != Value::Null).await;
+    let state = server.get("/api/search").await.1;
+    assert_eq!(state["left"], 4, "{state}");
+
+    stand_in.up();
+    let server = server.restart().await;
+    let mut socket = server.listen().await;
+    assert_eq!(server.get("/api/search").await.0, 200);
+    tokio::time::timeout(WAIT, async {
+        loop {
+            while common::server::event(&mut socket).await["type"] != "search" {}
+            if server.get("/api/search").await.1["left"] == 0 {
+                return;
+            }
+        }
+    })
+    .await
+    .expect("no event tells that all is read");
+}

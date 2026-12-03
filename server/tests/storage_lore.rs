@@ -293,6 +293,7 @@ fn a_reply_keeps_which_lorebook_entries_its_prompt_held() {
         tool: "read_file".into(),
         what: what.into(),
         end: CallEnd::Done,
+        written: false,
     };
     chats::save_calls(db, sam, reply, &[call("a")]).unwrap();
     assert!(chats::view(db, me, reply).unwrap().calls.is_empty());

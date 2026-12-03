@@ -139,6 +139,8 @@ pub trait Storage {
     fn unindexed(&self) -> anyhow::Result<Vec<(i64, Owner)>>;
     /// The next rows to read, up to `count`, all of one user, but those whose model's stamp is in `skip`.
     fn unread_texts(&self, skip: &[String], count: usize) -> anyhow::Result<Option<UnreadRows>>;
+    /// How many of the user's rows wait to be read.
+    fn texts_unread(&self, user: i64) -> anyhow::Result<usize>;
     /// Keeps the vectors of the rows `read` by the model of `stamp` (empty where it could not read one).
     fn keep_text_vectors(&self, stamp: &str, read: &[(i64, Vec<u8>)]) -> anyhow::Result<()>;
 }

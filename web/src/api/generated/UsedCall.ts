@@ -8,4 +8,8 @@ export type UsedCall = { tool: string,
 /**
  * What it was about; empty where nothing can be said (a written tool's call).
  */
-what: string, end: CallEnd, };
+what: string, end: CallEnd, 
+/**
+ * A written tool's, which may hold a built-in tool's name.
+ */
+written?: boolean, };

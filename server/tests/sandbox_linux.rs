@@ -1,7 +1,7 @@
 //! The sandbox on Linux (`sandbox_linux.rs`): a command reaches its folder and
 //! no other, a team's the internet but not this computer, the server's programs
-//! and node with a folder of its own, and it ends at its
-//! time, at its caps of processes and memory and with the server. Built on
+//! and node with a folder of its own but nothing by what a command wrote; its
+//! signals to a group are the kernel's, and it ends at its time, at its caps of processes and memory and with the server. Built on
 //! Linux alone; needs the user's systemd manager, as the sandbox does. Tests of
 //! the server ending, its manager refusing or another session bus run this
 //! binary again as the server (the last two by `as_server`).
@@ -338,6 +338,342 @@ fn a_command_on_linux_holds_its_memory_with_all_it_starts() {
         ran.code,
         ran.output
     );
+}
+
+/// `timeout` running out ends what it started alone: the line goes on. What
+/// is in a process group of its own still ends with the command, and signals
+/// only the command's.
+#[test]
+fn a_command_on_linux_goes_on_after_timeout_and_ends_what_is_under_it() {
+    let inside = Folder::new("timeout");
+    let run = |command: &str, seconds| {
+        let time = Duration::from_secs(seconds);
+        cw_sandbox::run(&inside.0, command, time, &AtomicBool::new(false)).unwrap()
+    };
+    let ran = run("timeout 1 sleep 100; echo after $?", 20);
+    assert_eq!(
+        (ran.code, ran.output.trim()),
+        (Some(0), "after 124"),
+        "{}",
+        ran.output
+    );
+    let ran = run("timeout 100 sleep 100 & kill $!; wait $!; echo $?", 20);
+    assert_eq!(ran.output.lines().last(), Some("143"), "{}", ran.output);
+
+    // In a group of its own, forked twice, in the background: all ended.
+    let left = || {
+        let found = std::process::Command::new("pgrep")
+            .args(["-f", "sleep 110[0-3]"])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&found.stdout).trim().to_string()
+    };
+    let nested = "timeout 900 sh -c '(sleep 1100 &); timeout 900 sleep 1101 & wait' & ";
+    let began = std::time::Instant::now();
+    let ran = run(&format!("{nested} sleep 1102"), 2);
+    assert_eq!(ran.code, None, "{}", ran.output);
+    assert!(began.elapsed() < Duration::from_secs(10));
+    assert_eq!(left(), "", "{}", ran.output);
+    let ran = run(&format!("{nested} sleep 1"), 20);
+    assert_eq!(ran.code, Some(0), "{}", ran.output);
+    assert_eq!(left(), "", "{}", ran.output);
+
+    let mut other = std::process::Command::new("sleep")
+        .arg("1103")
+        .spawn()
+        .unwrap();
+    let pid = other.id();
+    let ran = run(
+        &format!("timeout 5 kill {pid}; timeout 5 kill -- -{pid}"),
+        20,
+    );
+    assert!(other.try_wait().unwrap().is_none(), "{}", ran.output);
+    if std::path::Path::new("/usr/bin/python3").exists() {
+        // Only a new group of the caller's own is made, none joined; its
+        // parent signals it.
+        let group = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap();
+        let group = group.split(' ').nth(4).unwrap().to_string();
+        let script = format!(
+            "import os,subprocess
+try: os.setpgid(0, {group}); print('joined')
+except PermissionError: print('refused')
+p=subprocess.Popen(['sleep','1103'], preexec_fn=os.setpgrp)
+os.killpg(p.pid, 9); print(p.wait())
+try: os.killpg({group}, 0); print('reached')
+except ProcessLookupError: print('kept')"
+        );
+        std::fs::write(inside.0.join("groups.py"), script).unwrap();
+        let ran = run("python3 groups.py", 20);
+        assert_eq!(
+            ran.output.split_whitespace().collect::<Vec<_>>(),
+            ["refused", "-9", "kept"],
+            "{}",
+            ran.output
+        );
+    } else {
+        eprintln!("skipped: joining a group, python3 not installed on this computer");
+    }
+    other.kill().unwrap();
+    other.wait().unwrap();
+}
+
+/// A group's signal: a child that ended unreaped takes it, a group that is
+/// gone is told so, and `SIGKILL` ends what its processes fork meanwhile.
+#[test]
+fn a_command_on_linux_signals_a_group_that_ended_or_that_forks() {
+    if !std::path::Path::new("/usr/bin/python3").exists() {
+        eprintln!("skipped: no python3 on this computer");
+        return;
+    }
+    let inside = Folder::new("forks");
+    let run = |name: &str, script: &str| {
+        std::fs::write(inside.0.join(name), script).unwrap();
+        let time = Duration::from_secs(30);
+        let stopped = AtomicBool::new(false);
+        let command = format!("python3 {name}");
+        let ran = cw_sandbox::run(&inside.0, &command, time, &stopped).unwrap();
+        ran.output.trim().to_string()
+    };
+    let ended = run(
+        "ended.py",
+        "import os,subprocess,time
+p=subprocess.Popen(['true'], preexec_fn=os.setpgrp)
+time.sleep(1)
+for wait in (False, True):
+    if wait: p.wait()
+    try: os.killpg(p.pid, 15); print('taken')
+    except PermissionError: print('refused')
+    except ProcessLookupError: print('gone')",
+    );
+    // A child whose parent is killed under it stays; the others end at once.
+    let forks = run(
+        "forks.py",
+        "import os,time
+leader=os.fork()
+if leader==0:
+    os.setpgrp()
+    for _ in range(30):
+        if os.fork()==0: break
+    while True:
+        parent=os.getpid()
+        if os.fork()==0:
+            time.sleep(0.005)
+            if os.getppid()!=parent: time.sleep(60)
+            os._exit(0)
+        os.wait()
+time.sleep(1)
+os.killpg(leader, 9)
+os.waitpid(leader, 0)
+time.sleep(1)
+try: os.killpg(leader, 0); print('left')
+except OSError: print('all ended')",
+    );
+    assert_eq!((&*ended, &*forks), ("taken\ngone", "all ended"));
+}
+
+/// The server killed, what runs under `timeout` ends with it (see the test below).
+#[test]
+fn a_command_on_linux_under_timeout_ends_with_the_server() {
+    const NAME: &str = "a_command_on_linux_under_timeout_ends_with_the_server";
+    if let Some(folder) = std::env::var_os("CW_SERVER_ENDS") {
+        // Ignored: this process is killed while it runs.
+        let _ = cw_sandbox::run(
+            std::path::Path::new(&folder),
+            "timeout 900 sh -c 'sleep 1104 & echo started > started; wait'",
+            Duration::from_secs(60),
+            &AtomicBool::new(false),
+        );
+        return;
+    }
+    let folder = Folder::new("timeout-server-ends");
+    let mut server = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([NAME, "--exact", "--test-threads=1"])
+        .env("CW_SERVER_ENDS", &folder.0)
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let began = std::time::Instant::now();
+    while !folder.0.join("started").exists() && began.elapsed() < Duration::from_secs(20) {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    // Its own group, not the command's, or the test shows nothing.
+    let groups = std::process::Command::new("pgrep")
+        .args(["-f", "timeout 900 sh -c sleep 1104"])
+        .output()
+        .unwrap();
+    assert!(!groups.stdout.is_empty(), "the command never started");
+    server.kill().unwrap();
+    server.wait().unwrap();
+    std::thread::sleep(Duration::from_secs(2));
+    let left = std::process::Command::new("pgrep")
+        .args(["-f", "-l", "sleep 1104"])
+        .output()
+        .unwrap();
+    assert!(
+        left.stdout.is_empty(),
+        "{}",
+        String::from_utf8_lossy(&left.stdout)
+    );
+}
+
+/// A command whose folder is gone names the folder, as the file tools do.
+#[test]
+fn a_command_on_linux_in_a_folder_that_is_gone_says_so() {
+    let folder = Folder::new("gone");
+    let gone = folder.0.join("gone");
+    let time = Duration::from_secs(20);
+    let error = cw_sandbox::run(&gone, "echo ran", time, &AtomicBool::new(false))
+        .expect_err("the command ran in no folder");
+    let code = cw_core::coded(&error).map(|fail| fail.code);
+    assert_eq!(code, Some(cw_core::Code::NotReadable), "{error:#}");
+}
+
+/// A link of a `PATH` folder lets in a program's package, a scoped one's too
+/// and however deep its file; a folder it leads to, or a file that is no
+/// program, it does not. Run again as the server with that folder on `PATH`.
+#[test]
+fn a_teams_command_on_linux_reads_a_linked_programs_package_but_no_linked_folder() {
+    const NAME: &str =
+        "a_teams_command_on_linux_reads_a_linked_programs_package_but_no_linked_folder";
+    if let Some(root) = std::env::var_os("CW_LINKS") {
+        let root = std::path::PathBuf::from(root);
+        let data = Folder::new("links-data");
+        let run = |command: &str| {
+            let reach = cw_sandbox::Reach {
+                network: false,
+                programs: true,
+                data: data.0.clone(),
+            };
+            let time = Duration::from_secs(20);
+            let folder = root.join("work");
+            let stopped = AtomicBool::new(false);
+            cw_sandbox::run_with(&folder, command, time, &stopped, reach).unwrap()
+        };
+        for program in ["ng", "deep", "plain", "venv-tool"] {
+            let ran = run(program);
+            assert_eq!(ran.output.trim(), "its data", "{program}: {}", ran.output);
+        }
+        for secret in ["Documents/secret.txt", "note.txt"] {
+            let ran = run(&format!("cat '{}'", root.join(secret).display()));
+            assert!(ran.output.contains("Permission denied"), "{}", ran.output);
+        }
+        return;
+    }
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let root = Folder::new("links");
+    let write = |path: &str, text: &str, mode| {
+        let path = root.0.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, text).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    write("work/x", "", 0o644);
+    let modules = "lib/node_modules";
+    for (link, package, program) in [
+        ("ng", format!("{modules}/@angular/cli"), "bin/ng.js"),
+        ("deep", format!("{modules}/deep"), "dist/bin/cli.js"),
+        ("plain", format!("{modules}/plain"), "bin/plain"),
+        ("venv-tool", "venvs/tool".to_string(), "bin/tool"),
+    ] {
+        let data = root.0.join(&package).join("data.txt");
+        let script = format!("#!/bin/sh\ncat '{}'\n", data.display());
+        write(&format!("{package}/data.txt"), "its data", 0o644);
+        write(&format!("{package}/{program}"), &script, 0o755);
+        std::fs::create_dir_all(root.0.join("bin")).unwrap();
+        symlink(
+            root.0.join(&package).join(program),
+            root.0.join("bin").join(link),
+        )
+        .unwrap();
+    }
+    write("venvs/tool/pyvenv.cfg", "", 0o644);
+    write("Documents/secret.txt", "secret", 0o644);
+    write("note.txt", "secret", 0o644);
+    symlink(root.0.join("Documents"), root.0.join("bin/docs")).unwrap();
+    symlink(root.0.join("note.txt"), root.0.join("bin/note")).unwrap();
+    let mut path = root.0.join("bin").into_os_string();
+    path.push(":");
+    path.push(std::env::var_os("PATH").unwrap());
+    let status = as_server(NAME, &[("CW_LINKS", root.0.as_ref()), ("PATH", &path)]);
+    assert!(status.success(), "a link lets in too much or too little");
+}
+
+/// What a command could have written on the server's `PATH` (a link, the
+/// folder itself, a `rustup`), in its folder or another command's, lets
+/// nothing in. Run again as the server with such folders on `PATH`.
+#[test]
+fn a_teams_command_on_linux_is_let_into_nothing_by_what_a_command_wrote() {
+    const NAME: &str = "a_teams_command_on_linux_is_let_into_nothing_by_what_a_command_wrote";
+    if let Some(root) = std::env::var_os("CW_WRITTEN") {
+        let root = std::path::PathBuf::from(root);
+        let data = Folder::new("written-data");
+        let run = |folder: &str, command: &str| {
+            let reach = cw_sandbox::Reach {
+                network: false,
+                programs: true,
+                data: data.0.clone(),
+            };
+            let time = Duration::from_secs(20);
+            let stopped = AtomicBool::new(false);
+            let ran =
+                cw_sandbox::run_with(&root.join(folder), command, time, &stopped, reach).unwrap();
+            ran.output.trim().to_string()
+        };
+        let at = |path: &str| root.join(path).display().to_string();
+        for (folder, pkg, docs) in [("work", "a", "docs-a"), ("other", "b", "docs-b")] {
+            let made = run(
+                folder,
+                &format!(
+                    "mkdir bin && printf '#!/bin/sh\necho own' > bin/own-{folder} \
+                     && cp bin/own-{folder} bin/rustup && chmod +x bin/* \
+                     && ln -s '{}' bin/x && ln -s '{}' venv && ln -s '{}' hop && echo made",
+                    at(&format!("lib/node_modules/{pkg}/dist/bin/cli.js")),
+                    at(docs),
+                    at("lib/node_modules/hop/dist/bin/cli.js"),
+                ),
+            );
+            assert_eq!(made, "made");
+        }
+        let reads = |path: &str| run("work", &format!("cat '{}'", at(path))) == "secret";
+        let secrets = ["a", "b", "hop"].map(|pkg| format!("lib/node_modules/{pkg}/data.txt"));
+        let folders = ["docs-a", "docs-b", "rustup"].map(|folder| format!("{folder}/data.txt"));
+        let read: Vec<_> = [secrets, folders]
+            .concat()
+            .into_iter()
+            .filter(|path| reads(path))
+            .collect();
+        assert!(read.is_empty(), "read: {read:?}");
+        assert_eq!(run("work", "own-work"), "own");
+        return;
+    }
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let root = Folder::new("written");
+    let write = |path: &str, text: &str| {
+        let path = root.0.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, text).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    for pkg in ["a", "b", "hop"] {
+        write(&format!("lib/node_modules/{pkg}/data.txt"), "secret");
+        write(&format!("lib/node_modules/{pkg}/dist/bin/cli.js"), "");
+    }
+    for folder in ["docs-a", "docs-b", "rustup", "bin", "work", "other"] {
+        write(&format!("{folder}/data.txt"), "secret");
+    }
+    // The user's own link, by way of one a command writes.
+    symlink(root.0.join("other/hop"), root.0.join("bin/hop")).unwrap();
+    let on_path = ["work/bin", "work/venv", "other/bin", "other/venv", "bin"];
+    let path = on_path.map(|folder| root.0.join(folder).display().to_string());
+    let path = format!("{}:/usr/bin:/bin", path.join(":"));
+    let rustup = root.0.join("rustup");
+    let variables = [
+        ("CW_WRITTEN", root.0.as_os_str()),
+        ("PATH", path.as_ref()),
+        ("RUSTUP_HOME", rustup.as_os_str()),
+    ];
+    let status = as_server(NAME, &variables);
+    assert!(status.success(), "what a command wrote lets another in");
 }
 
 /// The server killed, a command's children end with it. The test runs itself

@@ -214,6 +214,25 @@ fn a_reply_ending_on_a_flag_emoji_is_finished() {
 }
 
 #[test]
+fn a_sentence_that_ends_its_line_closes_what_is_open() {
+    assert_eq!(
+        trim("He looks up from the book. \"Come in. Sit down."),
+        "He looks up from the book. \"Come in. Sit down.\""
+    );
+}
+
+#[test]
+fn a_trademark_or_copyright_sign_is_no_end() {
+    for sign in ["™", "©", "®", "™\u{FE0F}"] {
+        let reply =
+            format!("Sure thing, gladly, just as you asked me. You should buy Acme{sign} because");
+        assert_eq!(trim(&reply), "Sure thing, gladly, just as you asked me.");
+        let reply = format!("Sure thing, gladly, just as you asked me. You should buy Acme{sign}");
+        assert_eq!(trim(&reply), "Sure thing, gladly, just as you asked me.");
+    }
+}
+
+#[test]
 fn asterisks_inside_a_word_open_nothing() {
     assert_eq!(
         trim("What the f**k is that. Then he"),
@@ -232,4 +251,33 @@ fn many_marks_held_open_trim_in_linear_time() {
     let took = started.elapsed();
     assert!(cut.ends_with(&format!("(He ran.{}", ")".repeat(20_000))));
     assert!(took.as_secs_f64() < 2.0, "took {took:?}");
+}
+
+/// Speech over paragraphs opens each with a mark and closes only the last.
+#[test]
+fn speech_over_paragraphs_is_one_speech() {
+    for reply in [
+        "\"I came here long ago.
+
+\"Nobody met me.\"",
+        "\"I came here long ago.
+
+\"Nobody met me.",
+        "„Ich kam vor langer Zeit.
+
+„Niemand holte mich ab.“",
+    ] {
+        assert_eq!(trim(reply), reply);
+    }
+    // Cut, it is closed once.
+    assert_eq!(
+        trim(
+            "\"I came here long ago.
+
+\"Nobody met me. And then I"
+        ),
+        "\"I came here long ago.
+
+\"Nobody met me.\""
+    );
 }

@@ -61,6 +61,8 @@ pub enum StepTool {
     InstallPackages,
     WebSearch,
     ReadWebPage,
+    /// None of these, or a call that could not be read: its target is the name called.
+    Other,
 }
 
 /// A step's grey line.

@@ -6,7 +6,8 @@
 //!   one is connected by the server on a copy of the command's socket, so
 //!   the command cannot change the address after the check.
 //! - Signals: `kill` of a process or group is sent by the server where the
-//!   target is in the command's process group; `tkill`, `tgkill` and
+//!   target is the command's, by its cgroup (`scope.rs`), else there is none
+//!   (`ESRCH`) for a group; `tkill`, `tgkill` and
 //!   `rt_*sigqueueinfo` go on only to the caller's own process.
 //! - A file's mode, times and length (`metadata.rs`).
 //!
@@ -14,6 +15,7 @@
 //! reads the command's memory as its ancestor (Yama's `ptrace_scope` 1): a
 //! process orphaned out of its tree is refused.
 
+use std::collections::HashSet;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::sync::Arc;
@@ -22,11 +24,14 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use super::address::reachable;
 use super::caller::{descriptor, errno, pidfd_open, read_memory, status};
 use super::metadata;
+use super::scope::Scope;
 
 const RECEIVE: libc::c_ulong = 0xC050_2100;
 const SEND: libc::c_ulong = 0xC018_2101;
 const ID_VALID: libc::c_ulong = 0x4008_2102;
 const CONTINUE: u32 = 1;
+/// How often a group's processes are listed for one `SIGKILL` at most.
+const LISTINGS: usize = 32;
 
 /// The most connects judged at once; one beyond is refused (`EAGAIN`).
 const CONNECTS: usize = 64;
@@ -61,6 +66,8 @@ struct Answer {
 pub(super) struct Command {
     /// Its process group, the id of its first process.
     pub(super) group: libc::pid_t,
+    /// Its cgroup, which holds all it started.
+    pub(super) scope: Arc<Scope>,
     /// This computer's own addresses and its name servers, for connects.
     pub(super) own: Vec<IpAddr>,
     pub(super) nameservers: Vec<IpAddr>,
@@ -219,8 +226,26 @@ fn signal(notice: &Notice, command: &Command) -> (Result<i64, i32>, bool) {
     }
 }
 
+/// Sends `signal` to process `pid` by its `pidfd` where it is the command's
+/// and `wanted`. The pidfd holds the process: alive after it was read, what
+/// was read is its.
+fn signal_own(
+    pidfd: &OwnedFd,
+    pid: libc::pid_t,
+    signal: libc::c_int,
+    command: &Command,
+    wanted: &dyn Fn() -> bool,
+) -> Result<i64, i32> {
+    let judged = command.scope.holds(pid) && wanted();
+    send_signal(pidfd, 0)?;
+    match judged {
+        true => send_signal(pidfd, signal),
+        false => Err(libc::EPERM),
+    }
+}
+
 /// `kill(target, signal)` for the command: sent by the server where
-/// `target` is a process of the command's group or the group itself.
+/// `target` is a process of the command's or a group of them.
 fn kill(target: libc::pid_t, signal: libc::c_int, command: &Command) -> Result<i64, i32> {
     match target {
         // The group stays the command's while its first process is not
@@ -232,16 +257,44 @@ fn kill(target: libc::pid_t, signal: libc::c_int, command: &Command) -> Result<i
                 _ => Err(errno()),
             }
         }
+        // Another group's id may be taken anew meanwhile: its processes are
+        // signalled one by one. `SIGKILL` lists them again until none is new,
+        // as one may be forked between the list and its parent's signal; any
+        // other signal does not: what a process forks on it is not its.
+        _ if target < -1 => {
+            let group = target.checked_neg().ok_or(libc::EPERM)?;
+            let listings = match signal {
+                libc::SIGKILL => LISTINGS,
+                _ => 1,
+            };
+            let mut signalled = HashSet::new();
+            for _ in 0..listings {
+                let before = signalled.len();
+                // The list leaves out the group's first process once it ended,
+                // until it is reaped.
+                for pid in command.scope.processes().into_iter().chain([group]) {
+                    let in_group = || group_of(pid) == Some(group);
+                    if signalled.contains(&pid) || !in_group() {
+                        continue;
+                    }
+                    let sent = pidfd_open(pid)
+                        .map(|pidfd| signal_own(&pidfd, pid, signal, command, &in_group));
+                    if let Some(Ok(_)) = sent {
+                        signalled.insert(pid);
+                    }
+                }
+                if signalled.len() == before {
+                    break;
+                }
+            }
+            match signalled.is_empty() {
+                true => Err(libc::ESRCH),
+                false => Ok(0),
+            }
+        }
         _ if target > 0 => {
             let pidfd = pidfd_open(target).ok_or_else(errno)?;
-            // The pidfd holds the process: alive after the group is read,
-            // the group read is its.
-            let group = group_of(target);
-            send_signal(&pidfd, 0)?;
-            match group == Some(command.group) {
-                true => send_signal(&pidfd, signal),
-                false => Err(libc::EPERM),
-            }
+            signal_own(&pidfd, target, signal, command, &|| true)
         }
         _ => Err(libc::EPERM),
     }
@@ -318,6 +371,7 @@ mod tests {
         let listener = Arc::new(OwnedFd::from(std::fs::File::open("/dev/null").unwrap()));
         let command = Arc::new(Command {
             group: 0,
+            scope: Arc::new(Scope::none()),
             own: Vec::new(),
             nameservers: Vec::new(),
             writable: Vec::new(),

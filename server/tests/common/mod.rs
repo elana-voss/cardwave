@@ -28,6 +28,7 @@ pub mod model;
 pub mod pictures;
 pub mod server;
 pub mod streamed;
+pub mod team;
 
 /// The context window the stand-ins of a provider on this machine tell at
 /// `/props`, as llama.cpp's server does; a server that does not answer it

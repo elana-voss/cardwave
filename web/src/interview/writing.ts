@@ -4,7 +4,7 @@
 // this writing alone and is stored nowhere.
 //
 // Trap: the list comes over the network: the button stands off until it is there, and stays off with none. A provider
-// that does not answer is left out of it.
+// that does not answer is left out of it. The greyed button can hold the focus: it passes to what takes its place.
 import { getProviderList, providerModels } from "../api/client";
 import { setOff } from "../off";
 import type { OtherModel } from "../api/generated/OtherModel";
@@ -56,10 +56,16 @@ export function declinedRow(args: { why: string; tried: OtherModel | null; pick:
       if (models.length === 0) return void setOff(off, wording("off-no-other-model"));
       const items: MenuItem[] = models.map(({ label, provider_id, model }) => ({ label, action: () => pick({ provider_id, model }) }));
       const open = el("button", { type: "button", className: "btn btn-secondary" }, wording("interview-try-another"));
+      const had = document.activeElement === off;
       off.replaceWith(el("div", { className: "model-menu" }, menuOn(open, items)));
+      if (had) open.focus();
     },
     // No list: what the button would offer is not known, so it goes, and the other way stands.
-    () => void off.remove(),
+    () => {
+      const had = document.activeElement === off;
+      off.remove();
+      if (had) own.focus();
+    },
   );
   return el("div", { className: "flex f-col g-10" }, el("p", { className: "m0", role: "alert" }, why), row);
 }

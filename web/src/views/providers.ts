@@ -12,6 +12,7 @@
 // The event `provider` and the server heard again read the page anew, `local_models` that list; the lists of
 // models are asked once per page, and again after an Edit, a folder or a model downloaded or removed. Each part of a box is a function of
 // the page's shared state (`Page`), which `providersView` makes.
+// Trap: one `page.attempt` serves thinking and workflow, so each control is off while either is being set.
 import { wording } from "../language/language";
 import { setFieldOff, setOff } from "../off";
 import { account } from "../account";
@@ -117,7 +118,7 @@ interface Page {
 }
 
 /** A kind's line, and its line "Thinking" where it has one. */
-function kindLines(page: Page, provider: EntryView, picked: PickedView): HTMLElement[] {
+export function kindLines(page: Page, provider: EntryView, picked: PickedView): HTMLElement[] {
   const { label } = modelKinds().find((each) => each.kind === picked.kind)!;
   const line = item(label, picked.model, el("span"));
   const shown = thinkingShown(picked.thinking, thinks(page.lists.of(provider.id), picked.model), providerName(provider.name));
@@ -135,7 +136,7 @@ function kindLines(page: Page, provider: EntryView, picked: PickedView): HTMLEle
       }
     });
   const ariaLabel = wording("providers-thinking-of", { label });
-  const disabled = page.turning !== null;
+  const disabled = page.turning !== null || page.finding !== null; // The one `page.attempt` refuses a second pick.
   let control: HTMLElement = el("span");
   if (shown.control === "steps") {
     const steps = selectField(shown.choices, shown.step, (step) => set({ step: step as ThinkingStep }), { ariaLabel });
@@ -152,7 +153,7 @@ function kindLines(page: Page, provider: EntryView, picked: PickedView): HTMLEle
 }
 
 /** A ComfyUI's line "Workflow", with the field of its saved workflows. */
-function workflowLine(page: Page, provider: EntryView, names: string[]): HTMLElement {
+export function workflowLine(page: Page, provider: EntryView, names: string[]): HTMLElement {
   const about = el("span", { className: "meta" }, page.finding === provider.id ? wording("providers-testing-workflow") : wording("providers-workflows-from"));
   const choices = workflowChoices(names, provider.workflow);
   const field = selectField(choices, provider.workflow ?? "", (name) =>
@@ -167,7 +168,7 @@ function workflowLine(page: Page, provider: EntryView, names: string[]): HTMLEle
         page.draw();
       }
     }), { ariaLabel: wording("providers-workflow") });
-  setOff(field.field, page.finding !== null ? wording("off-wait") : null);
+  setOff(field.field, page.finding !== null || page.turning !== null ? wording("off-wait") : null);
   const note = workflowNote(provider.workflow);
   return el("div", { className: "item item-sub workflow" }, el("div", { className: "item-text" }, el("span", { className: "item-label" }, wording("providers-workflow")), about, note && el("span", { className: "meta" }, note)), field.node);
 }

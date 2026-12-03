@@ -7,7 +7,7 @@
 //! later prompt sends older pictures as their descriptions.
 //!
 //! Traps: no probe of whether the helper sees: the description's own call
-//! shows it, and a model that sees none answers `NONE`, which is a failure.
+//! shows it, and a model that sees none answers `NONE` (`none`), which is a failure.
 //! `to_describe` holds a picture while it is described, so starts that meet
 //! ask once, and reads only those pictures' files. `write` is also called
 //! while a request waits.
@@ -155,8 +155,20 @@ const NONE: &str = "NO PICTURE";
 fn cleaned(said: &str) -> Option<String> {
     let words: Vec<&str> = said.split_whitespace().take(WORDS).collect();
     let said = words.join(" ");
-    let none = said.trim_end_matches('.').eq_ignore_ascii_case(NONE);
-    (!said.is_empty() && !none).then_some(said)
+    (!said.is_empty() && !none(&said)).then_some(said)
+}
+
+/// Whether `said` is `NONE`, whatever marks stand around it or reason it goes
+/// on with after a break; words that go straight on are a description.
+fn none(said: &str) -> bool {
+    let mark = |c: char| c.is_whitespace() || "\"'“”„«»*_`".contains(c);
+    let said = said.trim_start_matches(mark);
+    let Some((start, rest)) = said.split_at_checked(NONE.len()) else {
+        return false;
+    };
+    let rest = rest.trim_start_matches(mark);
+    start.eq_ignore_ascii_case(NONE)
+        && (rest.is_empty() || rest.starts_with(['.', '!', ',', ';', ':', '-', '–', '—', '(']))
 }
 
 /// Gives the picture `id` its description, unless it has one: whether it did.
@@ -194,6 +206,22 @@ mod tests {
     fn a_model_that_sees_no_picture_gives_no_description() {
         assert_eq!(cleaned(" NO PICTURE. "), None);
         assert_eq!(cleaned("no picture"), None);
+    }
+
+    #[test]
+    fn no_picture_with_marks_or_a_reason_is_no_description() {
+        for said in [
+            "\"NO PICTURE\"",
+            "**NO PICTURE**",
+            "NO PICTURE!",
+            "\"NO PICTURE.\"",
+            "NO PICTURE - I cannot view images.",
+        ] {
+            assert_eq!(cleaned(said), None, "{said}");
+        }
+        for said in ["No pictures hang here.", "\"NO PICTURE\" on a sign."] {
+            assert_eq!(cleaned(said).as_deref(), Some(said));
+        }
     }
 
     #[test]

@@ -327,8 +327,8 @@ search-setup-not-downloaded = 未ダウンロード
 search-setup-ready = 準備完了
 search-setup-on-this-computer-download = { $name }・このコンピューター上・ダウンロード{ $bytes }
 search-setup-the-librarys-search-then = ライブラリの検索で、言葉だけでなく内容からキャラクターを探せるようになります。
-search-setup-reading-cards-left = ・キャラクターを読み込み中、残り{ $left }
-search-setup-reading-cards-left-2 = キャラクターを読み込み中・残り{ $left }
+search-setup-reading-left = ・読み込み中、残り{ $left }
+search-setup-reading-left-2 = 読み込み中・残り{ $left }
 
 ## find (shell/find.ts)
 

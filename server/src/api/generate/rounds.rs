@@ -206,7 +206,10 @@ pub(super) async fn read_reply(
             Taken::Ended => {}
             Taken::Stopped => return Ok(ReplyEnd::Stopped),
             // Cut by Cardwave where another character's turn begins, it ended there.
-            Taken::Drifted => return Ok(ReplyEnd::Finished(Finish::OnItsOwn)),
+            Taken::Drifted => {
+                came_to_something(content, base, made)?;
+                return Ok(ReplyEnd::Finished(Finish::OnItsOwn));
+            }
         }
         // The first round's prompt is the one built; a stream cut before its usage tells none.
         if round == 0 {
@@ -230,12 +233,8 @@ pub(super) async fn read_reply(
         drop(reply);
         let toolbox = match &job.toolbox {
             Some(toolbox) if !calls.is_empty() && !offered.is_empty() => toolbox,
-            // Not to be taken for a reply that was stopped before its first word.
             _ => {
-                ensure!(
-                    content.len() > base || !made.is_empty(),
-                    Fail::new(Code::NoText)
-                );
+                came_to_something(content, base, made)?;
                 // The model's own limit in the last round cut the reply, wherever its words ended.
                 return Ok(match end {
                     ReplyEnd::AtModelLimit => end,
@@ -258,6 +257,16 @@ pub(super) async fn read_reply(
         }
     }
     unreachable!("the last round is offered no tools")
+}
+
+/// Refuses the end of a reply whose rounds added no words past `base` and no
+/// pictures, not to be taken for one stopped before its first word.
+fn came_to_something(content: &str, base: usize, made: &[(String, Picture)]) -> anyhow::Result<()> {
+    ensure!(
+        content.len() > base || !made.is_empty(),
+        Fail::new(Code::NoText)
+    );
+    Ok(())
 }
 
 /// How a round's request went.

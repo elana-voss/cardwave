@@ -3,7 +3,9 @@
 //! Service answers (WSL, some light desktops), the key is a file (`file.rs`);
 //! once there, that data folder's key stays in the file, so a key is never
 //! looked for in one place while it lives in the other. Windows always has its
-//! store, so there no file stands in (the `cfg`s below).
+//! store, so there no file stands in (the `cfg`s below). Where a database is
+//! there and no file holds its key, a Secret Service that does not answer or is
+//! locked may hold it, so its failure is told as it is.
 
 use std::path::Path;
 
@@ -33,7 +35,9 @@ pub fn load_or_create(service: &str, data_dir: &Path) -> anyhow::Result<DbKey> {
         Ok(hex) => DbKey::from_hex(&hex).context("the stored database key is damaged"),
         Err(keyring::Error::NoEntry) => create(service, data_dir),
         #[cfg(target_os = "linux")]
-        Err(e) if file::takes(&e) => create(service, data_dir),
+        Err(e) if file::takes(&e) && !data_dir.join(FILE_NAME).exists() => {
+            create(service, data_dir)
+        }
         Err(e) => Err(e).context("cannot read the database key from the credential store"),
     }
 }

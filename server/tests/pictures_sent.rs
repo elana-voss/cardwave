@@ -2,15 +2,15 @@
 //! `history.rs`): the newest message's with pictures, every older one as the
 //! app's note of its description; to a chat model that sees none, each as its
 //! description, written by the helper when attached, and nothing asked where
-//! models.dev's list (209, a second stand-in) knows it sees none. No test asks
+//! models.dev's list (209, a kept one) knows it sees none. No test asks
 //! a provider: one `Api` stand-in answers in turn; each picture is described
 //! before the next is sent, so the turns stay in order.
 
 mod common;
 
-use common::api::{Api, JSON, REPLY, says};
+use common::api::{Api, REPLY, says};
 use common::pictures::{answer, chat_at, refused};
-use common::server::{Server, event, start, start_asking};
+use common::server::{Server, event, start};
 use serde_json::{Value, json};
 
 /// Sends `words` with a picture attached, once the stand-in was asked
@@ -131,8 +131,8 @@ async fn a_chat_model_the_list_knows_to_see_none_is_not_asked_whether_it_sees() 
         "reef": { "api": api.url, "models": { "blind-1": reads("text") } },
         "shoal": { "models": { "served-1": reads("text") } },
     });
-    let listing = Api::start(says(200, JSON, &list.to_string())).await;
-    let server = start_asking(Some(listing.url.clone())).await;
+    let server = start().await;
+    std::fs::write(server.dir.join("models.dev.json"), list.to_string()).unwrap();
     let chat = chat_at(&server, &api, Some("helper-model")).await;
     let model = async |model: &str| {
         let provider = json!({ "base_url": api.url, "model": model, "api_key": "sk-test",

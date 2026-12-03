@@ -3,9 +3,9 @@
 // in `.tools` after a reply's (i), its statistics (stats.ts).
 //
 // A message is `article.message`: `.message-head` (`.avatar`, `.speaker`, whose tooltip says its tokens),
-// `.bubble > .text` (narration.ts, under a sent quote, quote.ts; "Quote" takes the selection caught as the menu opens) or a picture with its own menu (pictures.ts), what the user attached over the
+// `.bubble > .text` (narration.ts, under a sent quote, quote.ts; "Quote" takes the selection caught as the menu opens, and is not there off the branch) or a picture with its own menu (pictures.ts), what the user attached over the
 // bubble (`.attached-stack`), and `.actions`. Its menu places itself in the window
-// (`menuOn` with `float`), and stays open as the list is drawn anew (`openMenu`). A click on a reply, not on one of its controls or its words being selected, chooses it
+// (`menuOn` with `float`), and stays open, on its line, as the list is drawn anew (`openMenu`). A click on a reply, not on one of its controls or its words being selected, chooses it
 // (`.chosen`, `choose`), for the side panel's "Used in this reply"; a second click lets it go. The user's round is the persona's, else the account's; a chat
 // without a character has "AI" with the robot round (`aiRound`). A coding task's card (coding.ts)
 // stands in its message's place (`cards`). While something is written a message is only read (`idle`). While the
@@ -24,7 +24,7 @@ import { taskCard } from "./coding";
 import { endingLine } from "../ending";
 import { announce, el, iconButton, typingDots } from "../dom";
 import { isArt } from "../art";
-import { menuOn, type MenuItem } from "../dialogs";
+import { keepOpen, menuOn, type MenuItem } from "../dialogs";
 import { icon, type IconName } from "../icons";
 import { deleteItem } from "../library/library-actions";
 import { narrated } from "../narration";
@@ -37,7 +37,7 @@ import { placeReadingLine } from "./reading-start";
 import { statsButton } from "./stats";
 import { forget, keep, kept } from "../unsaved";
 import { typed } from "./composer";
-import { keepQuote, quotedText, selectedIn, sentQuote } from "./quote";
+import { keepQuote, onBranch, quotedText, selectedIn, sentQuote } from "./quote";
 import { act, branch, failed, idle, reply, show, tell, type Screen } from "./screen";
 import { wording } from "../language/language";
 
@@ -76,11 +76,12 @@ function openMenu(list: HTMLElement): () => void {
   const open = buttons(list).find((button) => button.ariaExpanded === "true");
   const id = open?.closest<HTMLElement>("[data-id]")?.dataset.id;
   if (!open || id === undefined) return () => {};
+  const reopen = keepOpen(open);
   return () => {
     const message = list.querySelector(`[data-id="${id}"]`);
     // A coding task's card is the same node drawn again, its menu still open.
     const again = message && buttons(message).find((button) => button.ariaLabel === open.ariaLabel);
-    if (again && again.ariaExpanded !== "true") again.click();
+    if (again) reopen(again);
   };
 }
 
@@ -266,8 +267,8 @@ function more(s: Screen, message: MessageView, isNewest: boolean): HTMLElement {
     { label: wording("mcp-copy"), shape: "copy", action: () => void copy(s, quotedText(message.content, message.quote)) },
     ...(isNewest ? [] : [{ label: wording("messages-branch-from-here"), shape: "branch" as const, off: still, action: () => branch(s, message.id) }]),
     { label: wording("messages-edit-message"), shape: "edit", action: () => edit(s, message) },
-    // A message of attachments alone shows no words to quote.
-    ...(message.content.trim() ? [{ label: wording("messages-quote"), shape: "reply" as const, action: () => quote(s, message, caughtFor(s, message) ?? shownText(button) ?? message.content) }] : []),
+    // A message of attachments alone shows no words to quote, nor does one off the branch the next message goes on.
+    ...(message.content.trim() && onBranch(s, message.id) ? [{ label: wording("messages-quote"), shape: "reply" as const, action: () => quote(s, message, caughtFor(s, message) ?? shownText(button) ?? message.content) }] : []),
     // The voice reads once it is downloaded, or at once where it is at a provider.
     ...(!(s.voice?.state === "ready" || s.voice?.at_provider) || !spoken(message.content).trim()
       ? []
@@ -280,8 +281,17 @@ function more(s: Screen, message: MessageView, isNewest: boolean): HTMLElement {
   ];
   const button = el("button", { type: "button", className: "btn btn-quiet btn-icon", ariaLabel: wording("messages-message-options") }, icon("more"));
   const take = () => caught.set(s, { id: message.id, words: selectedIn(textOf(button)) });
-  button.addEventListener("pointerdown", take);
-  button.addEventListener("keydown", take);
+  // A press or a key takes the selection before the click, which may take it away; a click alone (a screen reader's) takes it itself.
+  let early = false;
+  button.addEventListener("pointerdown", () => ((early = true), take()));
+  button.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") (early = true), take();
+  });
+  button.addEventListener("click", () => {
+    if (!early) take();
+    early = false;
+  });
+  button.addEventListener("blur", () => (early = false));
   // In Plain the button ends the name's line, and the menu opens back from there.
   return menuOn(button, items, chatLayout() === "plain" ? "end" : true);
 }

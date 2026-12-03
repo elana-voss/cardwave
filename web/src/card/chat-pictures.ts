@@ -16,9 +16,8 @@ import { ago, count, moment } from "../format";
 import { icon, type IconName } from "../icons";
 import { wording } from "../language/language";
 import { setOff } from "../off";
-import { pictureDialog } from "../picture-dialog";
+import { pictureDialog, savePicture } from "../picture-dialog";
 import { showMessage } from "../reveal";
-import { saveFrom } from "../storage";
 
 /** A row's picture is at least this wide, and this far from the next, in pixels (`.box-pics`). */
 const LEAST = 88;
@@ -116,7 +115,7 @@ export function openPicture(home: HTMLElement, pictures: ChatPicture[], at: numb
     el("button", { type: "button", className: "btn btn-quiet btn-icon", ariaLabel: label, title: label, onclick: () => go(by) }, icon(shape));
   const newer = arrow(wording("card-pictures-newer"), "left", -1);
   const older = arrow(wording("card-pictures-older"), "right", 1);
-  const save = () => saveFrom(pictureUrl(pictures[at].message_id), `picture-${pictures[at].message_id}.png`);
+  const save = () => void savePicture(pictures[at].message_id);
   const steps = pictures.length > 1 ? [el("span", { className: "pic-step" }, newer, of, older)] : [];
   const box = pictureDialog(home, shown, save, place);
   const foot = box.querySelector(".dfoot")!;

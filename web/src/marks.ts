@@ -12,7 +12,7 @@
 // - Left open: with `open` (the text still being written) every mark runs to the end; else speech runs to the
 //   paragraph's end (a novel's long speech) and the other signs show as written.
 // Traps: an asterisk inside a word or beside a space marks nothing ("2*3*4", "2 * 3"); runs of more than three show.
-// `units` parts a text into what is read, the same for every place (`paragraphs`, `blocks`), `joined` puts
+// `units` parts a text into what is read, the same for every place (`paragraphs`, `blocks`, a closed fence in one), `joined` puts
 // them together again; `plain` is the text without its marks (read aloud).
 
 /** What a mark sets apart: speech, italics (narration, thoughts), bold, underline. */
@@ -49,11 +49,26 @@ export function paragraphs(text: string): string[] {
 /** A line of a quotation block: ">" at its start, alone or before a space. */
 const QUOTE = /^\s*>(?:\s|$)/;
 
-/** A paragraph as its runs of lines: quotation blocks (their ">" taken off) and the lines between them. */
+/** The place of the line that closes the code fence `lines[at]` opens; `at` itself where it opens none or none closes it. */
+function fenceEnd(lines: string[], at: number): number {
+  const fence = /^\s*(`{3,})[^`]*$/.exec(lines[at])?.[1];
+  if (!fence) return at;
+  // As `TOKEN` closes code: by a run of backticks of its own length.
+  const closes = new RegExp("(?<!`)" + fence + "(?!`)");
+  const end = lines.findIndex((line, later) => later > at && !QUOTE.test(line) && closes.test(line));
+  return end < 0 ? at : end;
+}
+
+/** A paragraph as its runs of lines: quotation blocks (their ">" taken off) and the lines between them, a closed code fence whole. */
 export function blocks(paragraph: string): { quote: boolean; text: string }[] {
   const found: { quote: boolean; text: string }[] = [];
-  for (const line of paragraph.split("\n")) {
-    const quote = QUOTE.test(line);
+  const lines = paragraph.split("\n");
+  /** Up to which line the lines are a fence's. */
+  let code = -1;
+  for (const [at, line] of lines.entries()) {
+    const end = at > code ? fenceEnd(lines, at) : at;
+    if (end > at) code = end;
+    const quote = at > code && QUOTE.test(line);
     const text = quote ? line.replace(/^\s*> ?/, "") : line;
     const last = found.at(-1);
     if (last?.quote === quote) last.text += `\n${text}`;
@@ -101,8 +116,13 @@ const NOT_IN_ADDRESS = `\\s<>"*\`“”„‟«»「」『』。、，．！？�
 const URL = "(?:[^()\\s]|\\([^()\\s]*\\))+";
 /** A link's title after its address, which is not shown. */
 const TITLE = '(?:\\s+"[^"]*")?';
-/** A link's words: a picture within them, brackets in pairs, anything but a bracket. */
-const LINK_WORDS = `(?:!\\[[^\\]]*\\]\\(${URL}${TITLE}\\)|\\[[^\\]]*\\]|[^\\[\\]])+`;
+/** A picture within a link's words. */
+const PICTURE = `!\\[[^\\]]*\\]\\(${URL}${TITLE}\\)`;
+/**
+ * A link's words: a picture within them, brackets in pairs, anything but a bracket. A picture is read as one alone,
+ * never also as its signs: read two ways, a link that fails would be tried 2^n ways for its n pictures.
+ */
+const LINK_WORDS = `(?:${PICTURE}|\\[[^\\]]*\\]|(?!${PICTURE})[^\\[\\]])+`;
 /** A part of an address alone, and its last: brackets only in pairs, a sentence's sign never at its end. */
 const UNIT = `(?:[^${NOT_IN_ADDRESS}()]|\\([^${NOT_IN_ADDRESS}()]*\\))`;
 const END = `(?:[^${NOT_IN_ADDRESS}().,;:!?\\]']|\\([^${NOT_IN_ADDRESS}()]*\\))`;

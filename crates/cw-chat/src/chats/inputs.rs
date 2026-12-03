@@ -258,8 +258,9 @@ fn chat_messages(
     let messages = path
         .into_iter()
         .map(|m| {
-            let said = crate::images::told(&m.content)
-                .unwrap_or_else(|| crate::chats::quote::with_quote(&m));
+            let told = crate::images::told(&m.content);
+            let own = (m.quote.is_some() && told.is_none()).then(|| m.content.clone());
+            let said = told.unwrap_or_else(|| crate::chats::quote::with_quote(&m));
             let content = match m.speaker_id.and_then(|id| names.get(&id)) {
                 Some(name) => format!("{name}: {said}"),
                 None => said,
@@ -269,6 +270,7 @@ fn chat_messages(
                 id: m.id.to_string(),
                 role: m.role,
                 content,
+                own,
                 token_count: m.token_count,
                 complete: m.complete,
             }

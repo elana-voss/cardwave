@@ -767,7 +767,11 @@ async fn a_reply_keeps_its_tool_calls() {
             line("write_file", "plan.txt", "not_allowed"),
             line("make_tool", "lamp_tool", "done"),
             // Only the outer call of a tool the model wrote.
-            line("lamp_tool", "", "done"),
+            {
+                let mut own = line("lamp_tool", "", "done");
+                own["written"] = json!(true);
+                own
+            },
         ]
     );
     let kept = calls.to_string();

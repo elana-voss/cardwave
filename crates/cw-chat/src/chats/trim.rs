@@ -7,9 +7,11 @@
 //! it. A cut keeping less than `KEEP_SHARE` and fewer than `KEEP_CHARS`
 //! characters is not made. Every app language: its quotation marks paired by
 //! position, never by sign (German „…“, Russian «…», Swedish ”…”); lengths in
-//! characters; the marks are read once per reply (`closers_back`).
+//! characters; the marks are read once per reply (`closers_back`). A quotation
+//! mark that begins a line of a speech still open goes on with it.
 //! Traps: a quotation mark right after a digit (6", 5'10") opens nothing; an
 //! asterisk that begins a list point or stands inside a word is no emphasis;
+//! ©, ® and ™ are pictographs but no emoji that ends a text;
 //! a list point or table row not ended by its line goes whole; a backtick
 //! fence with another backtick on its line is inline code.
 
@@ -84,8 +86,17 @@ static EMOJI: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
-fn emoji(c: char) -> bool {
-    EMOJI.is_match(c.encode_utf8(&mut [0; 4]))
+/// The pictographs that are signs of a name and end nothing.
+const SIGNS: &[char] = &['©', '®', '™'];
+
+/// Whether the character at `at` ends an emoji: a sign's variation selector
+/// is the sign's.
+fn emoji(chars: &[char], at: usize) -> bool {
+    let sign = match chars[at] {
+        '\u{FE0F}' if at > 0 => chars[at - 1],
+        c => c,
+    };
+    !SIGNS.contains(&sign) && EMOJI.is_match(chars[at].encode_utf8(&mut [0; 4]))
 }
 
 /// `text` from byte `from` on without its unfinished end: up to its last
@@ -118,7 +129,11 @@ pub fn trimmed(text: &str, from: usize) -> Cow<'_, str> {
     let after: Vec<usize> = candidates.iter().map(|&(end, _)| end).collect();
     let closing = closers_back(&chars, &code, &after);
     for (&(end, may_close), closers) in candidates.iter().rev().zip(closing) {
-        let Some(closers) = closers else {
+        let Some(Closers {
+            closing: closers,
+            goes_on,
+        }) = closers
+        else {
             continue;
         };
         if !may_close && !closers.is_empty() {
@@ -129,6 +144,10 @@ pub fn trimmed(text: &str, from: usize) -> Cow<'_, str> {
             .collect::<String>()
             .trim_end()
             .to_string();
+        // Nothing is cut: a speech over paragraphs left open stays as it came.
+        if goes_on && cut == whole {
+            return Cow::Borrowed(text);
+        }
         cut.push_str(&closers);
         if cut == whole {
             return Cow::Borrowed(text);
@@ -300,7 +319,7 @@ fn finished_ends(
                             end += 1;
                         }
                         ends.push((end, true));
-                    } else if emoji(chars[i])
+                    } else if emoji(chars, i)
                         && chars.get(i + 1).is_none_or(|&next| next.is_whitespace())
                     {
                         ends.push((i + 1, true));
@@ -315,7 +334,8 @@ fn finished_ends(
             _ => {}
         }
     }
-    ends.sort();
+    // A sentence's end that also ends its line is the sentence's.
+    ends.sort_by_key(|&(end, may_close)| (end, !may_close));
     ends.dedup_by_key(|(end, _)| *end);
     ends
 }
@@ -327,7 +347,7 @@ fn clean(chars: &[char], roles: &[Role], at: usize) -> bool {
     let c = chars[at];
     match c == '*' || QUOTES.contains(&c) {
         true => roles[at] == Role::Closes,
-        false => TERMINALS.contains(&c) || CLOSERS.contains(&c) || emoji(c),
+        false => TERMINALS.contains(&c) || CLOSERS.contains(&c) || emoji(chars, at),
     }
 }
 
@@ -346,6 +366,8 @@ struct Open {
     /// Whether the same sign closes it (a quotation mark, asterisks), so that
     /// it cannot nest in itself.
     same: Option<String>,
+    /// A speech opened again at the start of a later line.
+    goes_on: bool,
 }
 
 /// Each character's role, read from the start as Markdown reads: an asterisk
@@ -376,6 +398,8 @@ fn run_at(chars: &[char], code: &[bool], at: usize) -> usize {
 /// What a mark changed in what is open, so that it can be undone.
 enum Change {
     Opened,
+    /// The speech held there goes on; whether it had before.
+    WentOn(usize, bool),
     Closed(usize, Open),
 }
 
@@ -415,6 +439,13 @@ fn mark(
             });
             let digit = before.is_some_and(|c| c.is_ascii_digit());
             match (word_before, word_after, last) {
+                // The speech of an earlier line goes on (each of its paragraphs is opened).
+                (false, true, Some(held))
+                    if c != '*' && line_start && open[held].same.as_ref() == Some(&sign) =>
+                {
+                    let before = std::mem::replace(&mut open[held].goes_on, true);
+                    (Role::Opens, Some(Change::WentOn(held, before)))
+                }
                 (true, _, Some(held)) => {
                     let closed = open.remove(held);
                     (Role::Closes, Some(Change::Closed(held, closed)))
@@ -426,6 +457,7 @@ fn mark(
                     open.push(Open {
                         closer: closer_of(c, &sign),
                         same: Some(sign.clone()),
+                        goes_on: false,
                     });
                     (Role::Opens, Some(Change::Opened))
                 }
@@ -439,6 +471,7 @@ fn mark(
                 open.push(Open {
                     closer: closer.to_string(),
                     same: None,
+                    goes_on: false,
                 });
                 (Role::Opens, Some(Change::Opened))
             }
@@ -477,6 +510,13 @@ fn closer_of(c: char, sign: &str) -> String {
     }
 }
 
+/// What closes all that is open where a text ends.
+struct Closers {
+    closing: String,
+    /// Whether a speech over several lines is among it ([`Open::goes_on`]).
+    goes_on: bool,
+}
+
 /// What closes all that the text up to each of `ends` (ascending) holds
 /// open, innermost first, as [`read_marks`] would read the text cut there,
 /// given from the last end back and built only when asked for; `None` where
@@ -487,7 +527,7 @@ fn closers_back<'a>(
     chars: &'a [char],
     code: &'a [bool],
     ends: &'a [usize],
-) -> impl Iterator<Item = Option<String>> + 'a {
+) -> impl Iterator<Item = Option<Closers>> + 'a {
     let mut open: Vec<Open> = Vec::new();
     let mut changes: Vec<Change> = Vec::new();
     let mut at = 0;
@@ -507,6 +547,7 @@ fn closers_back<'a>(
         while changes.len() > made {
             match changes.pop() {
                 Some(Change::Opened) => drop(open.pop()),
+                Some(Change::WentOn(held, before)) => open[held].goes_on = before,
                 Some(Change::Closed(held, closed)) => open.insert(held, closed),
                 None => {}
             }
@@ -522,12 +563,15 @@ fn closers_back<'a>(
 
 /// What closes all that is `open`, innermost first; `None` where the same
 /// mark is open twice.
-fn closers(open: &[Open]) -> Option<String> {
+fn closers(open: &[Open]) -> Option<Closers> {
     let twice = open.iter().enumerate().any(|(i, held)| {
         held.same.is_some() && open[i + 1..].iter().any(|other| other.same == held.same)
     });
     if twice {
         return None;
     }
-    Some(open.iter().rev().map(|held| held.closer.as_str()).collect())
+    Some(Closers {
+        closing: open.iter().rev().map(|held| held.closer.as_str()).collect(),
+        goes_on: open.iter().any(|held| held.goes_on),
+    })
 }

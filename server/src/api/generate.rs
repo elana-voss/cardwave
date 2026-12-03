@@ -14,7 +14,7 @@
 //! provider's count of its first round's prompt (`chats::save_reported`),
 //! whose ratio to the estimate fits the chat's next prompts (`chats::window`).
 //! `draft` (`POST /api/chats/{id}/draft`) is the message field's text alone,
-//! asked once, unmarked; a draft and a continued reply take a `direction`.
+//! asked once, unmarked, trimmed only where the provider said it was cut off; a draft and a continued reply take a `direction`.
 //! A chat model that sees no picture gets each as its description
 //! (`attachments::blind`, asked only of a chat with pictures).
 //! Trap: the provider's window is settled first (`AppState::settled`).
@@ -40,7 +40,7 @@ use cw_library::settings;
 use cw_prompt::builder::BuiltPrompt;
 use cw_prompt::{PromptMessage, Role};
 use cw_provider::kinds::{self, Kind};
-use cw_provider::{self as provider, Provider, Refusal};
+use cw_provider::{self as provider, Finish, Provider, Refusal};
 use cw_store::Db;
 use serde::{Deserialize, Serialize};
 use tokio::sync::oneshot;
@@ -711,8 +711,9 @@ async fn draft(
         text.push_str(&piece);
     }
     let cleaned = reply::cleaned(&text, &name, improve.as_deref());
-    let ended = ReplyEnd::Finished(reply.ending().finish);
-    let content = trim::kept(&cleaned, 0, ended.trims()).into_owned();
+    // An end the provider did not name trims nothing: the text is the user's, who may end without a mark.
+    let cut = reply.ending().finish == Finish::CutOff;
+    let content = trim::kept(&cleaned, 0, cut).into_owned();
     if content.is_empty() {
         return Err(Fail::new(Code::NoText).into());
     }

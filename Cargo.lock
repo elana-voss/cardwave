@@ -660,7 +660,7 @@ dependencies = [
 
 [[package]]
 name = "cardwave-desktop"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "anyhow",
  "cardwave-server",
@@ -681,7 +681,7 @@ dependencies = [
 
 [[package]]
 name = "cardwave-server"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -1156,7 +1156,7 @@ checksum = "914a755b7c2d4af2bdcff7ce1739e2db9a1b81a9b07123d8015786ae03c0980d"
 
 [[package]]
 name = "cw-accounts"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "anyhow",
  "argon2",
@@ -1172,7 +1172,7 @@ dependencies = [
 
 [[package]]
 name = "cw-ccv4"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -1191,7 +1191,7 @@ dependencies = [
 
 [[package]]
 name = "cw-chat"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -1223,7 +1223,7 @@ dependencies = [
 
 [[package]]
 name = "cw-coding"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "anyhow",
  "cw-core",
@@ -1249,7 +1249,7 @@ dependencies = [
 
 [[package]]
 name = "cw-core"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1263,7 +1263,7 @@ dependencies = [
 
 [[package]]
 name = "cw-dictation"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "anyhow",
  "cw-core",
@@ -1273,7 +1273,7 @@ dependencies = [
 
 [[package]]
 name = "cw-faces"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "anyhow",
  "image",
@@ -1287,7 +1287,7 @@ dependencies = [
 
 [[package]]
 name = "cw-find"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "anyhow",
  "cw-ccv4",
@@ -1307,7 +1307,7 @@ dependencies = [
 
 [[package]]
 name = "cw-key"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "anyhow",
  "cw-core",
@@ -1319,7 +1319,7 @@ dependencies = [
 
 [[package]]
 name = "cw-library"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -1348,7 +1348,7 @@ dependencies = [
 
 [[package]]
 name = "cw-modelfiles"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "anyhow",
  "cw-core",
@@ -1363,7 +1363,7 @@ dependencies = [
 
 [[package]]
 name = "cw-platform"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1382,7 +1382,7 @@ dependencies = [
 
 [[package]]
 name = "cw-prompt"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "chrono",
  "cw-core",
@@ -1396,7 +1396,7 @@ dependencies = [
 
 [[package]]
 name = "cw-provider"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -1419,7 +1419,7 @@ dependencies = [
 
 [[package]]
 name = "cw-sandbox"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "anyhow",
  "cw-core",
@@ -1433,7 +1433,7 @@ dependencies = [
 
 [[package]]
 name = "cw-search"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "anyhow",
  "cw-ccv4",
@@ -1445,7 +1445,7 @@ dependencies = [
 
 [[package]]
 name = "cw-store"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "anyhow",
  "cw-accounts",
@@ -1470,7 +1470,7 @@ dependencies = [
 
 [[package]]
 name = "cw-voice"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "anyhow",
  "cw-core",
@@ -1487,7 +1487,7 @@ dependencies = [
 
 [[package]]
 name = "cw-whisper"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "anyhow",
  "cw-core",

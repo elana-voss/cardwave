@@ -56,11 +56,20 @@ impl Http {
         &self.refusals
     }
 
-    /// models.dev's list ([`models_dev::ModelsDev::index`]); an empty one where
-    /// the client reads none.
-    pub async fn index(&self) -> Arc<models_dev::Index> {
+    /// models.dev's list without waiting for a new one ([`models_dev::ModelsDev::index`]),
+    /// as anything a reply waits for asks; an empty one where the client reads none.
+    pub fn index(&self) -> Arc<models_dev::Index> {
         match &self.models_dev {
-            Some(models_dev) => models_dev.index(&self.client).await,
+            Some(models_dev) => models_dev.index(&self.client),
+            None => Arc::default(),
+        }
+    }
+
+    /// models.dev's list, a new one waited for where it is due
+    /// ([`models_dev::ModelsDev::newest`]); an empty one where the client reads none.
+    pub async fn newest(&self) -> Arc<models_dev::Index> {
+        match &self.models_dev {
+            Some(models_dev) => models_dev.newest(&self.client).await,
             None => Arc::default(),
         }
     }

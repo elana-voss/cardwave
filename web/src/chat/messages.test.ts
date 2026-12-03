@@ -44,6 +44,22 @@ test("a message's menu stays open as the list is drawn anew, as an event of the 
   s.list.remove();
 });
 
+test("a message's menu drawn anew keeps the line the user went down to", () => {
+  const s = newScreen(1);
+  s.view = { chat: { id: 1, trashed: false }, model: null, characters: [], messages: [message(1, { role: "user" }), message(2, { role: "assistant" })] } as unknown as ChatView;
+  document.body.append(s.list);
+  drawMessages(s);
+  const options = () => [...s.list.querySelectorAll<HTMLButtonElement>(`[data-id="2"] button`)].find((button) => button.ariaLabel === wording("messages-message-options"))!;
+  options().click();
+  const lines = () => [...options().parentElement!.querySelectorAll<HTMLButtonElement>('[role="menu"] button')];
+  lines().at(-1)!.focus();
+  const held = document.activeElement!.textContent;
+  expect(held).not.toBe(lines()[0].textContent);
+  drawMessages(s);
+  expect(document.activeElement!.textContent).toBe(held);
+  s.list.remove();
+});
+
 test("a reply cut off at the model's limit says so under it, also with a picture after it", () => {
   const s = newScreen(1);
   const line = (id: number, ending: MessageView["ending"], picture = false) => message(id, { ending, picture });
@@ -131,5 +147,39 @@ test("the words selected as a message's menu opened are quoted also after the li
   const lines = [...s.list.querySelectorAll<HTMLElement>('[data-id="2"] [role=menuitem]')];
   lines.find((line) => line.textContent?.trim().startsWith(wording("messages-quote")))!.click();
   expect(s.quote?.words).toBe("tide");
+  s.list.remove();
+});
+
+test("a message after the branch point has no Quote in its menu", () => {
+  const s = newScreen(1);
+  s.view = { chat: { id: 1, trashed: false }, model: null, characters: [], messages: [message(1, { content: "One" }), message(2, { content: "Two" }), message(3, { content: "Three" })] } as unknown as ChatView;
+  s.branchAt = 1;
+  document.body.append(s.list);
+  drawMessages(s);
+  const quotes = (id: number) => [...s.list.querySelectorAll<HTMLElement>(`[data-id="${id}"] [role=menuitem]`)].some((line) => line.textContent?.trim().startsWith(wording("messages-quote")));
+  expect([quotes(1), quotes(2), quotes(3)]).toEqual([true, false, false]);
+  s.list.remove();
+});
+
+test("a menu opened by a click alone quotes the words selected then, not those caught at an earlier opening", () => {
+  const s = newScreen(1);
+  s.view = { chat: { id: 1, trashed: false }, model: null, characters: [], messages: [message(1, { content: "Hi" }), message(2, { content: "The **tide** turns at noon." })] } as unknown as ChatView;
+  document.body.append(s.list);
+  drawMessages(s);
+  const options = () => [...s.list.querySelectorAll<HTMLButtonElement>('[data-id="2"] button')].find((button) => button.ariaLabel === wording("messages-message-options"))!;
+  const selection = window.getSelection()!;
+  const range = document.createRange();
+  range.selectNodeContents(s.list.querySelector('[data-id="2"] .bubble .text strong')!);
+  selection.removeAllRanges();
+  selection.addRange(range);
+  options().dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+  options().click();
+  selection.removeAllRanges();
+  // Closed, then opened by a click with no press or key before it.
+  options().click();
+  options().click();
+  const lines = [...s.list.querySelectorAll<HTMLElement>('[data-id="2"] [role=menuitem]')];
+  lines.find((line) => line.textContent?.trim().startsWith(wording("messages-quote")))!.click();
+  expect(s.quote?.words).toBe("The tide turns at noon.");
   s.list.remove();
 });

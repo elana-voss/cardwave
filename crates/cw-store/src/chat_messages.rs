@@ -396,7 +396,8 @@ impl Storage for Db {
                 return Ok(Err(anyhow!(Fail::said(Code::NotPossible, "the reply has no text to continue").with("what", "continue_no_text"))));
             }
             tx.execute(
-                "update messages set complete = 0 where id = ?1",
+                "update messages set complete = 0,
+                   continued_from = length(cast(content as blob)) where id = ?1",
                 [newest.id],
             )?;
             tx.commit()?;
@@ -528,7 +529,12 @@ impl Storage for Db {
     ) -> anyhow::Result<()> {
         self.with(|conn| {
             conn.execute(
-                "update messages set model = ?3, provider = ?4
+                // A count of another model's, kept on a reply now continued, is not this one's.
+                "update messages set model = ?3, provider = ?4,
+                   context_reported = iif(model is null or (model = ?3 and provider is ?4),
+                     context_reported, null),
+                   context_ratio = iif(model is null or (model = ?3 and provider is ?4),
+                     context_ratio, null)
                  where id = ?1 and chat_id in (select id from chats where user_id = ?2)",
                 params![message_id, user, model, provider],
             )

@@ -2,7 +2,8 @@
 //! the message whole (`take_words`; the provider keeps to the chat's length),
 //! joined to the text before (`joint`), saved and pushed to the pages every
 //! `PUSH_EVERY` with the newest sentence of the model's thinking (`Pushed`),
-//! only when it changed, and when the first word came ("Reply statistics").
+//! only when it changed, when the first word came ("Reply statistics"), and
+//! whether anything came.
 
 use std::pin::Pin;
 use std::time::Duration;
@@ -49,6 +50,8 @@ pub(super) struct Pushed {
     line: String,
     /// Whether any thinking came (`kinds::saw_thinking`).
     pub(super) thought: bool,
+    /// Whether the provider answered with anything (`kinds::set_gone`).
+    pub(super) came: bool,
     /// When the reply's first word came ("Reply statistics").
     pub(super) first_word: Option<Instant>,
 }
@@ -64,6 +67,7 @@ impl Pushed {
             told: true,
             line: String::new(),
             thought: false,
+            came: false,
             first_word: None,
         }
     }
@@ -179,7 +183,9 @@ pub(super) async fn take_words(
                 pushed.due = Instant::now() + PUSH_EVERY;
             }
             piece = reply.next_piece() => {
-                let Some(piece) = piece? else {
+                let piece = piece?;
+                pushed.came = true;
+                let Some(piece) = piece else {
                     return Ok(Taken::Ended);
                 };
                 pushed.think(&piece.thinking);

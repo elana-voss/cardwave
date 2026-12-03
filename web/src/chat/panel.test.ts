@@ -41,6 +41,11 @@ test("a reply's tool calls, there only where it has some, without what it saved 
   expect(usedFacts(reply({}))).toEqual([]);
 });
 
+test("a written tool's call goes by its own name, also where a built-in tool has the same", () => {
+  const facts = usedFacts(reply({ calls: [{ tool: "suggest_npc_name", what: "", end: "done", written: true }] }));
+  expect(facts[0]?.lines).toEqual([{ text: "suggest_npc_name" }]);
+});
+
 test("the last reply is the one before the pictures it made, not a picture of its own", () => {
   const words = reply({ id: 1 });
   const pictures = [reply({ id: 2, picture: true }), reply({ id: 3, picture: true })];

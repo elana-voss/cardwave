@@ -589,3 +589,39 @@ fn the_vectors_of_cards_and_texts_stay_when_their_tables_are_made_anew() {
     conn.execute_batch("delete from cards").unwrap();
     assert!(tables.iter().all(|table| rows(&conn, table).is_empty()));
 }
+
+/// A deleted chat's waiting quote goes with it too, also one whose chat was
+/// deleted before the step that says so; another chat's stays.
+#[test]
+fn the_waiting_quote_of_a_chat_deleted_goes_with_it() {
+    register_vec();
+    let mut conn = Connection::open_in_memory().unwrap();
+    let before = steps::all()
+        .position(|step| step.contains("drop trigger unsaved_of_chat"))
+        .unwrap_or(steps::all().count());
+    for step in steps::all().take(before) {
+        conn.execute_batch(step).unwrap();
+    }
+    conn.pragma_update(None, "user_version", before as u32)
+        .unwrap();
+    conn.execute_batch(
+        "insert into users (id, name, created_at) values (1, 'erin', 0);
+         insert into chats (id, user_id, title, created_at, updated_at) values
+            (1, 1, 'Gone', 0, 0), (12, 1, 'Here', 0, 0);
+         insert into unsaved (user_id, field, text, updated_at) values
+            (1, 'chat.1.quote', 'a', 0), (1, 'chat.2.quote', 'of one long gone', 0),
+            (1, 'chat.12', 'kept', 0), (1, 'chat.12.quote', 'kept', 0), (1, 'interview', 'kept', 0);",
+    )
+    .unwrap();
+    migrate(&mut conn).unwrap();
+    conn.execute_batch("delete from chats where id = 1;")
+        .unwrap();
+    let left: Vec<String> = conn
+        .prepare("select field from unsaved order by field")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(left, ["chat.12", "chat.12.quote", "interview"]);
+}

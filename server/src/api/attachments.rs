@@ -154,7 +154,7 @@ async fn sees(state: &AppState, provider: &provider::Provider) -> anyhow::Result
     if seen(state, provider) {
         return Ok(true);
     }
-    let index = state.http.index().await;
+    let index = state.http.index();
     if index.sees_none(&provider.base_url, &provider.model) {
         return Ok(false);
     }

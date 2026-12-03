@@ -1,3 +1,19 @@
+# 0.4.1
+
+Câu trả lời bắt đầu sớm hơn và kết thúc đúng như cần, và lệnh trong tác vụ lập trình được cách ly chặt hơn.
+
+- Câu trả lời không còn phải chờ tải danh sách mô hình, điều từng có thể làm chậm câu trả lời đầu tiên trong ngày.
+- Câu trả lời bị cắt ở giới hạn độ dài không còn mất phần cuối lời thoại hay câu trọn vẹn cuối cùng. Nếu viết tiếp mà không có gì thêm, câu trả lời giữ nguyên.
+- Trong Cài đặt, Tìm kiếm cho biết còn bao nhiêu mục phải đọc cho đến khi đọc hết, và chỉ khi đó mới báo sẵn sàng.
+- "Trích dẫn" lấy đoạn chữ bạn đã chọn, và trích dẫn đang chờ sẽ mất cùng cuộc trò chuyện của nó.
+- Trong tác vụ lập trình, bước có câu trả lời bị cắt, không đọc được hoặc bị từ chối không còn được tính là xong.
+- Những gì lệnh của một tác vụ lập trình ghi ra không còn mở thư mục nào cho lệnh của dự án khác.
+- Trên Linux, dừng một lệnh của tác vụ lập trình sẽ kết thúc mọi thứ nó đã khởi chạy, và chương trình của các gói npm có scope chạy được.
+- Trang web được đọc với các ô bảng tách rời, thụt lề của mã và đúng tiêu đề.
+- Khi nhà cung cấp từ chối tắt suy nghĩ, mức bạn đã chọn vẫn được giữ.
+- Trên Linux, Cardwave cho bạn biết khi không truy cập được kho mật khẩu của máy tính.
+- Đã sửa nhiều lỗi nhỏ.
+
 # 0.4.0
 
 Câu trả lời được đọc to bằng hai giọng, máy tính báo cho bạn khi câu trả lời đã xong, và tìm kiếm tìm được từ trong các cuộc trò chuyện của bạn.
