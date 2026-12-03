@@ -284,6 +284,50 @@ fn a_folder_spelled_in_another_case_is_not_copied_anew() {
     assert_eq!(held.unwrap(), "kept", "copied anew");
 }
 
+/// An administrator's Git Bash (MSYS) hands its children SeBackupPrivilege, with
+/// which a directory read passes an icacls deny. Taken from this process, a deny
+/// binds it as it binds any user's. Only these two are disabled; a process that
+/// lacks them is fine.
+fn without_backup_rights() {
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows_sys::Win32::Security::{
+        AdjustTokenPrivileges, LookupPrivilegeValueW, TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES,
+    };
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    let mut token: HANDLE = std::ptr::null_mut();
+    // SAFETY: plain Win32 calls on this process's own token, closed below; each
+    // buffer outlives its call. ERROR_NOT_ALL_ASSIGNED (a privilege not held) is no failure.
+    unsafe {
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES, &mut token) == 0 {
+            panic!("the process's token: {}", std::io::Error::last_os_error());
+        }
+        for name in ["SeBackupPrivilege", "SeRestorePrivilege"] {
+            let wide: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
+            let mut privileges: TOKEN_PRIVILEGES = std::mem::zeroed();
+            privileges.PrivilegeCount = 1;
+            privileges.Privileges[0].Attributes = 0; // SE_PRIVILEGE_DISABLED
+            if LookupPrivilegeValueW(
+                std::ptr::null(),
+                wide.as_ptr(),
+                &mut privileges.Privileges[0].Luid,
+            ) == 0
+            {
+                panic!("{name}: {}", std::io::Error::last_os_error());
+            }
+            let done = AdjustTokenPrivileges(
+                token,
+                0,
+                &privileges,
+                0,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            );
+            assert!(done != 0, "{name}: {}", std::io::Error::last_os_error());
+        }
+        CloseHandle(token);
+    }
+}
+
 fn upper(folder: &Path) -> String {
     let name = folder.file_name().unwrap();
     name.to_string_lossy().to_uppercase()
@@ -293,6 +337,7 @@ fn upper(folder: &Path) -> String {
 /// until its own files change, however it is spelled.
 #[test]
 fn a_folder_that_may_not_be_read_is_remembered() {
+    without_backup_rights();
     let folder = std::env::temp_dir().join(format!("cardwave-denied-{}", std::process::id()));
     let deep = folder.join(r"lib\deep");
     let icacls = |rest: [&str; 2]| {
@@ -578,6 +623,7 @@ fn a_rustup_in_a_containers_own_folder_opens_nothing() {
 /// folder without links.
 #[test]
 fn a_hidden_link_opens_nothing() {
+    without_backup_rights();
     let root = std::env::temp_dir().join(format!("cardwave-hidden-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let [data, project, private] = ["data", "project", r"private\bin"].map(|name| root.join(name));
