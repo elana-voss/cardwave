@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
+import type { Kind } from "../api/generated/Kind";
 import type { ProvidersView } from "../api/generated/ProvidersView";
 import type { ThinkingStep } from "../api/generated/ThinkingStep";
+import type { ThinkingSwitch } from "../api/generated/ThinkingSwitch";
+import { picked } from "../test-support";
 import { chatUnchosen, keyHint, thinkingShown, whereOf, workflowChoices, workflowNote } from "./providers";
 
 const entry = (base_url: string, key_end: string | null, has_key: boolean) => ({ id: 1, name: "x", own_name: null, base_url, has_key, key_end, workflow: null, folder: null });
@@ -20,7 +23,7 @@ describe("the page Providers", () => {
   });
 
   it("has a line Thinking with the switch under a model without levels that thinks, or whose thinking was turned off", () => {
-    const shown = (state: string, thinker: boolean) => thinkingShown({ control: "switch", state }, thinker, "OpenRouter");
+    const shown = (state: ThinkingSwitch, thinker: boolean) => thinkingShown({ control: "switch", state }, thinker, "OpenRouter");
     expect(shown("on", true)).toEqual({ says: "The model thinks before it replies", control: "switch", on: true });
     expect(shown("on", false)).toBeNull();
     expect(shown("off", false)).toEqual({ says: "The model replies without thinking first", control: "switch", on: false });
@@ -54,7 +57,7 @@ describe("the page Providers", () => {
   });
 
   it("sends on to first run's models after a provider is added while no chat model is chosen", () => {
-    const view = (kinds: string[]) => ({ providers: [], kinds: kinds.map((kind) => ({ kind, provider_id: 1, model: "m", thinking: { control: "switch" as const, state: "on" }, gone: false })), own: [] }) as unknown as ProvidersView;
+    const view = (kinds: string[]) => ({ providers: [], kinds: kinds.map((kind) => picked(kind as Kind, 1, "m")), own: [] }) as unknown as ProvidersView;
     expect(chatUnchosen(view(["images"]))).toBe(true);
     expect(chatUnchosen(view(["chat", "images"]))).toBe(false);
   });

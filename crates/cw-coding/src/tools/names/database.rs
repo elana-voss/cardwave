@@ -1,16 +1,17 @@
 //! The names tool's database: `name_database.json.gz` beside this file, the
-//! extension's `data/name_database.tagged.json` packed (8 MB, 0.16 MB packed),
-//! read once on first use (`names`). Each entry is a name with its tags; a tag
+//! extension's `data/name_database.tagged.json` (0.5.0, ccb8f62) without its
+//! spaces, packed (4.6 MB, 0.16 MB packed), read once on first use (`names`). Each entry is a name with its tags; a tag
 //! is one value or a list, and a filter matches an entry where any value it
 //! wants is among the entry's (`Entry::fits`). First names carry every tag,
-//! surnames no intelligence or age and a gender only where they have one.
+//! surnames no intelligence or age and a gender only where they have one. A
+//! gender is one value or, for a first name of several sexes, a list.
 //! The twelve tags are named once, in `TAGS` (with what the model is told of
 //! each and where it is dropped); `Entry`'s fields and `Entry::values` follow
 //! it, which a test checks.
 
 use std::sync::LazyLock;
 
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 
 /// The packed database.
 const PACKED: &[u8] = include_bytes!("name_database.json.gz");
@@ -56,17 +57,17 @@ pub(crate) const TAGS: [Tag; 12] = [
     tag("era", "Period the name evokes.", Some(6)),
     tag(
         "role",
-        "Narrative function (hero, villain, mentor, ...).",
+        "Narrative function (hero, villain, mentor, ...). Pass only when the story calls for a name that sounds so; otherwise leave it out.",
         Some(4),
     ),
     tag(
         "intelligence",
-        "How cerebral the name sounds: blunt / plain / average / thoughtful / bookish.",
+        "How cerebral the name sounds: blunt / plain / average / thoughtful / bookish. Pass only when the story calls for a name that sounds so; otherwise leave it out.",
         Some(2),
     ),
     tag(
         "allure",
-        "How attractive the name sounds: harsh / unremarkable / pleasant / pretty / striking.",
+        "How attractive the name sounds: harsh / unremarkable / pleasant / pretty / striking. Pass only when the story calls for a name that sounds so; otherwise leave it out.",
         Some(1),
     ),
     tag(
@@ -81,7 +82,7 @@ pub(crate) const TAGS: [Tag; 12] = [
     ),
     tag(
         "themes",
-        "Zero or more decorative tags (overlap match).",
+        "Zero or more decorative tags (overlap match). Pass only when the story calls for a name that sounds so; otherwise leave it out.",
         Some(0),
     ),
 ];
@@ -100,8 +101,9 @@ pub(crate) fn drop_order() -> Vec<&'static str> {
 #[derive(Debug, Clone, Default, Deserialize)]
 pub(crate) struct Entry {
     pub name: String,
-    #[serde(default)]
-    pub gender: Option<String>,
+    /// None for most surnames, several for a first name of several sexes.
+    #[serde(default, deserialize_with = "one_or_several")]
+    pub gender: Vec<String>,
     pub language_ethnicity: String,
     #[serde(default)]
     pub mythology: Option<String>,
@@ -130,7 +132,7 @@ impl Entry {
     /// checks): none for a tag it lacks or an unknown one.
     pub(crate) fn values(&self, field: &str) -> &[String] {
         match field {
-            "gender" => self.gender.as_slice(),
+            "gender" => &self.gender,
             "language_ethnicity" => std::slice::from_ref(&self.language_ethnicity),
             "mythology" => self.mythology.as_slice(),
             "race" => self.race.as_slice(),
@@ -156,6 +158,21 @@ impl Entry {
     pub(crate) fn key(&self) -> String {
         format!("{}/{}", self.language_ethnicity, self.name)
     }
+}
+
+/// A tag's value or list of values, or none.
+fn one_or_several<'de, D: Deserializer<'de>>(read: D) -> Result<Vec<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Values {
+        One(String),
+        Several(Vec<String>),
+    }
+    Ok(match Option::deserialize(read)? {
+        Some(Values::One(value)) => vec![value],
+        Some(Values::Several(values)) => values,
+        None => Vec::new(),
+    })
 }
 
 /// The first names and the surnames.
@@ -197,10 +214,21 @@ mod tests {
     #[test]
     fn the_database_reads_with_its_cultures() {
         let names = names();
-        assert!(names.first_names.len() > 9_000 && names.last_names.len() > 6_000);
+        assert!(names.first_names.len() == 9_960 && names.last_names.len() == 6_208);
         let cultures = names.values_of("language_ethnicity");
         assert!(cultures.contains(&"finnish") && cultures.contains(&"fantasyElvish"));
-        assert!(names.first_names.iter().all(|entry| entry.gender.is_some()));
+        assert!(names.first_names.iter().all(|e| !e.gender.is_empty()));
+        let several: Vec<_> = names
+            .first_names
+            .iter()
+            .filter(|e| e.gender.len() > 1)
+            .collect();
+        assert!(
+            several
+                .iter()
+                .all(|e| e.gender == ["female", "male", "ambiguous"])
+        );
+        assert_eq!(several.len(), 36);
     }
 
     /// Each tag of `TAGS` is read by `Entry::values`, where an unknown name gives none.
@@ -210,7 +238,7 @@ mod tests {
         let list = |name: &str| vec![name.to_string()];
         let entry = Entry {
             name: String::new(),
-            gender: one("gender"),
+            gender: list("gender"),
             language_ethnicity: "language_ethnicity".to_string(),
             mythology: one("mythology"),
             race: one("race"),

@@ -10,6 +10,7 @@
 // Each part is drawn anew only when what it shows changed (`titleFor`, `modeFor`, `optionsFor`), so that a menu
 // that is open stays open; the title is not drawn anew while it is written in.
 import { avatarUrl, changeChat, chatAgain, renameChat, setChatMode } from "../api/client";
+import { setOff } from "../off";
 import { inPlace } from "../in-place";
 import { announce, el, reason, titled } from "../dom";
 import { chatName, chatTitle } from "../chat-title";
@@ -157,7 +158,7 @@ function drawMode(s: Screen, h: Header): void {
   if (modeNow === h.modeFor) return;
   h.modeFor = modeNow;
   const byHand = modes.find((mode) => chat.mode !== null && sameMode(mode, chat.mode));
-  const pill = el("button", { type: "button", className: "btn btn-quiet btn-fit mode-pill", disabled: chat.trashed }, modeLabel(chat, modes), icon("down", 14));
+  const pill = setOff(el("button", { type: "button", className: "btn btn-quiet btn-fit mode-pill" }, modeLabel(chat, modes), icon("down", 14)), chat.trashed ? wording("panel-in-trash-locked") : null);
   const lines: MenuItem[] = [
     { label: wording("header-automatic"), sub: wording("header-automatic-sub"), group: wording("card-modes-mode"), chosen: !byHand, action: () => void chooseMode(s, null) },
     ...modes.map((mode) => ({ label: mode, chosen: mode === byHand, action: () => void chooseMode(s, mode) })),

@@ -49,6 +49,8 @@ composer-message-improved = 消息已润色。
 composer-message-written-for-you = 已帮你写好消息。
 composer-message-2 = 给 { $whom } 发消息
 composer-replies = { $name } 回复
+composer-remove-the-quote = 移除引用
+composer-write-a-message-to-go = 写一条消息与引用一起发送
 
 ## dictate (chat/dictate.ts)
 
@@ -85,6 +87,7 @@ messages-message-and-the-after = 已删除这条消息及其后的 { $after }。
 messages-message-deleted = 消息已删除。
 messages-branch-from-here = 从这里换个走向
 messages-edit-message = 编辑消息
+messages-quote = 引用
 messages-stop-reading = 停止朗读
 messages-read-aloud = 朗读
 messages-message-options = 消息选项
@@ -141,6 +144,8 @@ panel-left-out = 此聊天中不使用
 panel-in-trash-2 = 在废纸篓中
 panel-used-in-last-reply = 用于上一条回复
 panel-used-in-this-reply = 用于这条回复
+panel-memorized-from-last-reply = 从上一条回复记住的
+panel-memorized-from-this-reply = 从这条回复记住的
 panel-tools-used = 使用的工具
 panel-call-not-allowed = 未允许
 panel-call-failed = 失败
@@ -158,7 +163,6 @@ panel-tool-make-picture = 生成图片
 panel-tool-make-tool = 创建工具
 panel-tool-cardwave = Cardwave
 panel-tool-cardwave-help = Cardwave 帮助
-panel-saved-to-memory = 已存入记忆
 panel-this-character-has-no = 这个角色没有图片。
 panel-show-portrait = 显示角色图片
 panel-add-lorebook-to-chat = 为此聊天添加世界书
@@ -207,6 +211,7 @@ title-new-chat = 新聊天
 chat-open-in-cardwave = 在 Cardwave 中打开
 chat-compact-chat = 和桌面伙伴聊天
 chat-read-replies-aloud = 朗读回复
+chat-reading-start = 更早的消息不再发送给 AI
 chat-no-voice = 尚未设置语音：请在 设置 › 语音 中选择一个
 chat-the-card-has-no = 这张卡没有可以聊天的角色。请用“换个角色”选另一个。
 chat-message = 给 { $name } 发消息
@@ -330,6 +335,7 @@ search-setup-reading-cards-left-2 = 正在读取角色 · 还剩 { $left } 个
 ## find (shell/find.ts)
 
 find-pages = 页面
+find-messages = 消息
 find-page = 页面
 
 ## search-panel (shell/search-panel.ts)
@@ -337,8 +343,7 @@ find-page = 页面
 search-panel-nothing-found-for = 没有找到“{ $asked }”的结果。
 search-panel-show-all = 显示全部 { $count } 项
 search-panel-open-in-a-new = 在新标签页中打开
-search-panel-what = 角色、聊天、世界书、记忆、文档和页面
-search-panel-not-messages = 不会搜索消息内容；试试搜索聊天的角色。
+search-panel-what = 角色、聊天及其消息、世界书、记忆、文档和页面
 
 ## advanced (views/advanced.ts)
 
@@ -365,6 +370,23 @@ chats-couldnt-load = 无法加载你的聊天。
 chats-chat-character-or-card = 查找聊天或角色
 chats-with = 与 { $others }
 chats-from = 在角色中名为 { $join }
+chats-select = 选择
+chats-select-chats = 选择聊天
+chats-selected = { $count ->
+   *[other] 已选择 { $count } 项
+}
+chats-select-all = 全选
+chats-select-none = 全不选
+chats-select-first = 请先选择一个聊天
+chats-done-archived = { $count ->
+   *[other] { $count } 个聊天已归档。
+}
+chats-done-unarchived = { $count ->
+   *[other] { $count } 个聊天已取消归档。
+}
+chats-done-trashed = { $count ->
+   *[other] { $count } 个聊天已移到废纸篓。
+}
 
 ## coding-task (views/coding-task.ts)
 

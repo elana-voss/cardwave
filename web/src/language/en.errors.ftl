@@ -28,6 +28,7 @@ error-owner-only = Only this computer's account can { $action ->
     [lock_Cardwave] lock Cardwave
    *[other] do that
 }.
+error-firewall-declined = Windows did not get your permission.
 error-no-password-to-lock = Cardwave locks only while a password is on.
 error-remote-sign-in-off = This account cannot sign in from another device. Turn that on in Account › Sharing.
 error-no-password-on = No password is on.
@@ -91,7 +92,7 @@ error-provider-refused = { $refusal ->
    *[other] The provider refused this: { $reason }
 }
 error-model-declined = { $model } declined to write this. Change the message, or pick another model.
-error-model-sees-no-pictures = { $model } cannot see pictures, so it takes none. Pick a model that sees pictures to send them.
+error-model-sees-no-pictures = { $model } cannot see pictures, and the Helper model could not describe this one. Pick a chat or Helper model that sees pictures.
 error-card-trashed = The character is in the Trash; restore it first.
 error-lorebook-trashed = The lorebook “{ $name }” is in the Trash; restore it to use it.
 error-own-lorebook-flags = A character's own lorebook goes with the character: it cannot be starred, archived, moved to the Trash or used in every chat on its own.
@@ -149,6 +150,7 @@ error-needed = { $what ->
     [message_to_improve] There is no message to improve.
     [model_name] The model must be named.
     [models_folder] Choose a folder of models first.
+    [output_limit] Cardwave does not know how much { $model } writes at once. Try again in a moment.
     [password] A password cannot be empty.
     [preset_name] The preset needs a name.
     [rewrite_given] Something needed is missing. Try again.

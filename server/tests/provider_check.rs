@@ -265,3 +265,37 @@ async fn a_model_has_a_while_for_its_first_word_and_no_longer() {
         assert!(took >= brief && took < Duration::from_secs(8), "{took:?}");
     }
 }
+
+#[tokio::test]
+async fn claude_at_anthropic_is_asked_in_its_messages_form_with_its_listed_output_limit() {
+    // Anthropic's list, read for the model's output limit, and its Messages place,
+    // answered in place of api.anthropic.com; what its reply says is read from 200c on.
+    let listed = json!({ "data": [{ "id": "claude-tide-1", "max_tokens": 64000 }] });
+    let api = Api::start_routed(vec![
+        ("/v1/models", says(200, JSON, &listed.to_string())),
+        ("/v1/messages", says(200, STREAM, DONE)),
+    ])
+    .await;
+    provider::stand_in::host("api.anthropic.com", &api.url);
+    let server = start().await;
+    let asked = json!({ "base_url": "https://api.anthropic.com/v1", "model": "claude-tide-1", "api_key": "sk-ant-1" });
+    test(&server, asked).await;
+
+    let asked = api.asked();
+    let messages = asked
+        .iter()
+        .find(|asked| asked.path.ends_with("/v1/messages"))
+        .unwrap_or_else(|| panic!("the Messages place was not asked: {asked:?}"));
+    assert_eq!(messages.method, Method::POST);
+    assert_eq!(messages.key.as_deref(), Some("Bearer sk-ant-1"));
+    let version = messages
+        .heard
+        .iter()
+        .find(|(name, _)| name == "anthropic-version");
+    assert_eq!(version.map(|(_, value)| value.as_str()), Some("2026-10-21"));
+    let body: Value = serde_json::from_str(&messages.body).unwrap();
+    assert_eq!(
+        (&body["model"], &body["max_tokens"], &body["stream"]),
+        (&json!("claude-tide-1"), &json!(64000), &json!(true))
+    );
+}

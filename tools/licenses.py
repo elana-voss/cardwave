@@ -1,7 +1,8 @@
 """Writes web/public/licenses.json, what the page "About Cardwave" lists (web/src/views/about.ts).
 
 Libraries: the crates the desktop app is built of (cargo metadata for Windows, the normal dependencies from
-cardwave-desktop down, and -src crates; not those only built with or tested), the npm packages the UI bundles (web/package.json's
+cardwave-desktop down, and -src crates; not those only built with or tested; trap: metadata's graph joins the
+features of the tests' dependencies in, so a crate is kept only where `cargo tree -e normal` builds it too), the npm packages the UI bundles (web/package.json's
 "dependencies" and theirs), and the programs that come with the app or are downloaded by it (`PROGRAMS`). Each
 with the license texts it ships: the files named LICENSE, COPYING, NOTICE and the like at its top, and in a
 crate ending in -sys or -src also those two folders down (the C library it builds, such as SQLCipher's and
@@ -33,7 +34,7 @@ SOURCES = {
     "onnxruntime-notices.txt": "onnxruntime/ThirdPartyNotices.txt of the wheel crates/cw-voice/src/lib.rs downloads (`RUNTIME`)",
     "meshoptimizer.txt": "LICENSE.md of the npm package meshoptimizer 0.22.0 (the decoder three.js ships is of 0.22)",
     "yunet.txt": "https://raw.githubusercontent.com/opencv/opencv_zoo/main/models/face_detection_yunet/LICENSE",
-    "npc-names.txt": "LICENSE and THIRD_PARTY_LICENSES.md of SillyTavern-Extension-NPCNames 0.4.0 (2e4fd2f, its code as at 5ff9fb2), then spdx-LGPL-2.1-or-later",
+    "npc-names.txt": "LICENSE and THIRD_PARTY_LICENSES.md of SillyTavern-Extension-NPCNames 0.5.0 (ccb8f62), then spdx-LGPL-2.1-or-later",
     "spdx-*.txt": "https://raw.githubusercontent.com/spdx/license-list-data/main/text/<id>.txt",
 }
 
@@ -118,6 +119,15 @@ def rust() -> tuple:
     return ("Rust standard library", version, "MIT OR Apache-2.0", standard("MIT OR Apache-2.0", "Rust standard library"))
 
 
+def built_for_windows() -> set[tuple[str, str]]:
+    """Each (name, version) the desktop app builds for Windows, its features as a build of it resolves them."""
+    tree = subprocess.run(
+        ["cargo", "tree", "-p", "cardwave-desktop", "-e", "normal", "--target", "x86_64-pc-windows-msvc",
+         "--prefix", "none", "-f", "{p}"],
+        cwd=ROOT, capture_output=True, check=True, text=True, encoding="utf-8").stdout
+    return {(line.split()[0], line.split()[1].removeprefix("v")) for line in tree.splitlines() if line.strip()}
+
+
 def crates(texts: Texts) -> list[dict]:
     meta = json.loads(subprocess.run(
         ["cargo", "metadata", "--format-version", "1", "--filter-platform", "x86_64-pc-windows-msvc"],
@@ -135,6 +145,8 @@ def crates(texts: Texts) -> list[dict]:
                 seen.add(dep["pkg"])
                 if normal:
                     todo.append(dep["pkg"])
+    built = built_for_windows()
+    seen = {i for i in seen if (packages[i]["name"], packages[i]["version"]) in built or packages[i]["name"].endswith("-src")}
     rows = []
     # In a fixed order, so that the texts keep their places from run to run (a set's order changes with each run).
     for package in (packages[i] for i in sorted(seen - members)):

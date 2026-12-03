@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { unpickKind } from "../api/client";
 import type { ProvidersView } from "../api/generated/ProvidersView";
+import { picked } from "../test-support";
 import { offeredFor, pickKind, providerName, says, type Catalogs } from "./kinds";
 
 vi.mock("../api/client", async (real) => ({ ...(await real<object>()), unpickKind: vi.fn() }));
@@ -24,7 +25,7 @@ describe("the kinds of model", () => {
   it("offers this computer's model first for Search, ticked until a provider's is taken, and taking it takes the kind back", async () => {
     const view: ProvidersView = {
       providers: [{ id: 4, name: "OpenAI", own_name: null, base_url: "https://api.openai.com/v1", has_key: true, key_end: "4f2a", workflow: null, folder: null }],
-      kinds: [{ kind: "search", provider_id: 4, model: "embed-1", thinking: { control: "switch" as const, state: "on" }, gone: false }],
+      kinds: [picked("search", 4, "embed-1")],
       own: [{ kind: "search", model: "bge-m3" }],
     };
     const lists: Catalogs = {
@@ -48,7 +49,7 @@ describe("the kinds of model", () => {
   it("says a kind's model with its provider, and nothing for a kind without one", () => {
     const view: ProvidersView = {
       providers: [{ id: 4, name: "OpenRouter", own_name: null, base_url: "https://openrouter.ai/api/v1", has_key: true, key_end: "4f2a", workflow: null, folder: null }],
-      kinds: [{ kind: "chat", provider_id: 4, model: "tide-1", thinking: { control: "switch" as const, state: "on" }, gone: false }],
+      kinds: [picked("chat", 4, "tide-1")],
       own: [],
     };
     expect(says(view, "chat")).toBe("tide-1 · OpenRouter");

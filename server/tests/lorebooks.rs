@@ -928,18 +928,7 @@ fn a_reply_notes_the_entries_of_the_library_it_was_given_by_their_lorebook() {
         format!(".{tenth}.lore.lorebook-reef"),
         "lore.nothing".to_string(),
     ];
-    chats::save_used(
-        db,
-        me,
-        message,
-        &inputs,
-        &given,
-        (
-            chats::ContextUse { used: 1, size: 2 },
-            chats::Sent::default(),
-        ),
-    )
-    .unwrap();
+    chats::save_used(db, me, message, &inputs, &given, common::fitted()).unwrap();
     let lore = |source, reference: &str, name: &str| Lore {
         source,
         reference: reference.into(),

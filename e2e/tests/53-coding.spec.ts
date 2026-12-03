@@ -5,7 +5,7 @@ import type { APIRequestContext } from "@playwright/test";
 import { expect, test } from "../test";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
 import { NOW, picture, stopClock } from "../pictures";
-import { setSettings } from "../stored";
+import { setSettings, chatWith } from "../stored";
 
 // The coding team: Settings › Advanced › "Coding team" sets the team, and the team goes by "Tools for the AI"; "+" ›
 // "Start a coding task" in a chat starts one, whose card follows it there, asks before the worker writes ("Ask
@@ -37,12 +37,7 @@ async function chat(request: APIRequestContext): Promise<{ roleplay: number; pla
   const data = { title: "North Light", tags: [], creator: "", name: "Mira", greetings: ["You came in the storm."], description: "A lighthouse keeper.", personality: "", scenario: "", example_dialogue: "", creator_notes: "" };
   const made = await request.post("/api/cards/new", { data });
   expect(made.status(), await made.text()).toBe(201);
-  const card = await (await request.get(`/api/cards/${(await made.json()).card_id}`)).json();
-  const started = await request.post("/api/chats", { data: { characters: [{ version_id: card.card.version_id, character: card.characters[0].id }] } });
-  expect(started.status(), await started.text()).toBe(201);
-  const plain = await request.post("/api/chats", { data: { characters: [] } });
-  expect(plain.status(), await plain.text()).toBe(201);
-  return { roleplay: (await started.json()).chat.id, plain: (await plain.json()).chat.id };
+  return { roleplay: await chatWith(request, (await made.json()).card_id), plain: await chatWith(request, []) };
 }
 
 test("a coding task is set up, started in a chat, allowed to write, and undone from its page", async ({ page, request }) => {

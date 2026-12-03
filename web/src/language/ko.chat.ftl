@@ -49,6 +49,8 @@ composer-message-improved = 메시지를 다듬었어요.
 composer-message-written-for-you = 메시지를 대신 썼어요.
 composer-message-2 = { $whom }에게 메시지
 composer-replies = { $name } 캐릭터가 답장
+composer-remove-the-quote = 인용 삭제
+composer-write-a-message-to-go = 인용과 함께 보낼 메시지를 쓰세요
 
 ## dictate (chat/dictate.ts)
 
@@ -85,6 +87,7 @@ messages-message-and-the-after = 메시지와 그 뒤의 { $after }을(를) 지�
 messages-message-deleted = 메시지를 삭제했어요.
 messages-branch-from-here = 여기서부터 다르게 해 보기
 messages-edit-message = 메시지 편집
+messages-quote = 인용
 messages-stop-reading = 읽어 주기 중지
 messages-read-aloud = 읽어 주기
 messages-message-options = 메시지 옵션
@@ -141,6 +144,8 @@ panel-left-out = 이 채팅에서는 쓰지 않음
 panel-in-trash-2 = 휴지통에 있음
 panel-used-in-last-reply = 마지막 답장에 사용됨
 panel-used-in-this-reply = 이 답장에 사용됨
+panel-memorized-from-last-reply = 마지막 답장에서 기억함
+panel-memorized-from-this-reply = 이 답장에서 기억함
 panel-tools-used = 사용한 도구
 panel-call-not-allowed = 허용되지 않음
 panel-call-failed = 실패
@@ -158,7 +163,6 @@ panel-tool-make-picture = 그림 만들기
 panel-tool-make-tool = 도구 만들기
 panel-tool-cardwave = Cardwave
 panel-tool-cardwave-help = Cardwave 도움말
-panel-saved-to-memory = 기억에 저장됨
 panel-this-character-has-no = 이 캐릭터에는 이미지가 없어요.
 panel-show-portrait = 캐릭터 이미지 보기
 panel-add-lorebook-to-chat = 이 채팅에 로어북 추가
@@ -207,6 +211,7 @@ title-new-chat = 새 채팅
 chat-open-in-cardwave = Cardwave에서 열기
 chat-compact-chat = 컴패니언과 채팅
 chat-read-replies-aloud = 답장 읽어 주기
+chat-reading-start = 이전 메시지는 더 이상 AI에 전송되지 않습니다
 chat-no-voice = 설정된 음성이 없습니다. 설정 › 음성에서 선택하세요
 chat-the-card-has-no = 이 카드에는 채팅할 캐릭터가 없어요. '캐릭터 바꾸기'로 다른 캐릭터를 고르세요.
 chat-message = { $name }에게 메시지
@@ -330,6 +335,7 @@ search-setup-reading-cards-left-2 = 캐릭터 읽는 중 · { $left }개 남음
 ## find (shell/find.ts)
 
 find-pages = 페이지
+find-messages = 메시지
 find-page = 페이지
 
 ## search-panel (shell/search-panel.ts)
@@ -337,8 +343,7 @@ find-page = 페이지
 search-panel-nothing-found-for = “{ $asked }” 검색 결과가 없어요.
 search-panel-show-all = { $count }개 모두 보기
 search-panel-open-in-a-new = 새 탭에서 열기
-search-panel-what = 캐릭터, 채팅, 로어북, 기억, 문서, 페이지
-search-panel-not-messages = 메시지 내용은 검색하지 않아요. 채팅의 캐릭터로 찾아 보세요.
+search-panel-what = 캐릭터, 채팅과 메시지, 로어북, 기억, 문서, 페이지
 
 ## advanced (views/advanced.ts)
 
@@ -365,6 +370,23 @@ chats-couldnt-load = 채팅을 불러오지 못했어요.
 chats-chat-character-or-card = 채팅 또는 캐릭터 찾기
 chats-with = 함께하는 캐릭터: { $others }
 chats-from = 캐릭터에서의 이름: { $join }
+chats-select = 선택
+chats-select-chats = 채팅 선택
+chats-selected = { $count ->
+   *[other] { $count }개 선택됨
+}
+chats-select-all = 모두 선택
+chats-select-none = 모두 해제
+chats-select-first = 먼저 채팅을 선택하세요
+chats-done-archived = { $count ->
+   *[other] 채팅 { $count }개를 보관했어요.
+}
+chats-done-unarchived = { $count ->
+   *[other] 채팅 { $count }개의 보관을 해제했어요.
+}
+chats-done-trashed = { $count ->
+   *[other] 채팅 { $count }개를 휴지통으로 옮겼어요.
+}
 
 ## coding-task (views/coding-task.ts)
 

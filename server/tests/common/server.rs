@@ -8,9 +8,10 @@
 //! models.dev's list there), `start_searching`/`start_voicing` (the search
 //! model or voice is a stand-in), `start_offering` (This computer offers the
 //! test's models to download, else none), `start_storing` (the key in the credential
-//! store under the test's own service). The home network listens on loopback.
-//! A test may open the database a second time (`Db::open` on
-//! `server.options()`) to plant what the API cannot. `Device` is a browser
+//! store under the test's own service), `start_behind` (a firewall). The home network listens on loopback.
+//! A test opens the database a second time (`db()`; `plant` runs a change
+//! on it) to plant what the API cannot; it names no SQLite crate, which this
+//! module re-exports as `params`, `Connection`, `SqlResult`. `Device` is a browser
 //! that keeps its cookie, at the home network's address (`phone`) or the
 //! server's; `device` signs one in to a new account. `restore` sends a backup back. `until` polls a probe
 //! until it holds, failing after `WAIT`; `client` is the only HTTP client of
@@ -18,6 +19,7 @@
 
 use std::future::Future;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
@@ -26,12 +28,15 @@ use cw_core::ErrorBody;
 use cw_dictation as dictation;
 use cw_key::{DbKey, Place};
 use cw_library::faces::Opener;
+use cw_platform::firewall::Firewall;
 use cw_provider::embedder::Setup;
 use cw_provider::fit::Offered;
 use cw_voice as voice;
 use futures_util::StreamExt;
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use reqwest::Method;
+#[allow(unused_imports)] // each test binary uses some of them
+pub use rusqlite::{Connection, Result as SqlResult, params};
 use serde_json::{Value, json};
 use tokio::net::TcpStream;
 use tokio::sync::oneshot;
@@ -95,6 +100,8 @@ pub struct Server {
     dictation: Option<dictation::Setup>,
     /// The models This computer offers to download: by default none.
     offered: Vec<Offered>,
+    /// The home network's firewall: by default none.
+    firewall: Option<Arc<dyn Firewall>>,
     stop: Option<oneshot::Sender<()>>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
@@ -138,6 +145,14 @@ pub async fn start_looking(faces: Opener) -> Server {
     let key = Place::Given(DbKey::generate().unwrap());
     let mut server = built(scratch(), key, None, None, None, Vec::new(), None);
     server.faces = Some(faces);
+    listening(server).await
+}
+
+/// [`start`], with the home network behind `firewall`.
+pub async fn start_behind(firewall: Arc<dyn Firewall>) -> Server {
+    let key = Place::Given(DbKey::generate().unwrap());
+    let mut server = built(scratch(), key, None, None, None, Vec::new(), None);
+    server.firewall = Some(firewall);
     listening(server).await
 }
 
@@ -225,6 +240,7 @@ fn built(
         voice,
         dictation,
         offered,
+        firewall: None,
         stop: None,
         thread: None,
     }
@@ -252,8 +268,21 @@ async fn listening(mut server: Server) -> Server {
 /// The event socket, as a page holds it.
 pub type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
-/// The next event the server pushes.
+/// The next event the server pushes, a chat's `activity` (a reply begun or
+/// ended, told to the lists of chats) passed by; `chat_activity.rs` reads those
+/// by [`any_event`].
 pub async fn event(socket: &mut Socket) -> Value {
+    loop {
+        let event = any_event(socket).await;
+        if event["type"] != "activity" {
+            return event;
+        }
+    }
+}
+
+/// The next event the server pushes, whatever it is.
+#[allow(dead_code)] // Only some test programs read every event.
+pub async fn any_event(socket: &mut Socket) -> Value {
     let message = timeout(WAIT, socket.next())
         .await
         .expect("no event came")
@@ -263,6 +292,21 @@ pub async fn event(socket: &mut Socket) -> Value {
 }
 
 impl Server {
+    /// Runs `change` on the database of the running server, through a connection of its own.
+    pub fn plant(&self, change: impl FnOnce(&Connection) -> SqlResult<usize>) {
+        self.db().with(|conn| change(conn)).unwrap();
+    }
+
+    /// The server's database opened a second time, to plant or read what the API cannot.
+    pub fn db(&self) -> cw_store::Db {
+        let options = self.options();
+        cw_store::Db::open(
+            &options.data_dir.join(cw_key::FILE_NAME),
+            options.key.given().unwrap(),
+        )
+        .unwrap()
+    }
+
     /// What a server on this one's data folder is started with.
     pub fn options(&self) -> Options {
         Options {
@@ -285,7 +329,10 @@ impl Server {
                 .clone()
                 .unwrap_or_else(dictation::Setup::turbo),
             local_models: self.offered.clone(),
-            network: Network::loopback(),
+            network: Network {
+                firewall: self.firewall.clone(),
+                ..Network::loopback()
+            },
             watch_every: std::time::Duration::from_millis(50),
             documents: Some(self.dir.join("Documents")),
             account_name: "local".into(),
@@ -499,12 +546,7 @@ impl Server {
     pub async fn upload_whole(&self, file: Vec<u8>) -> (u16, Value) {
         let (status, imported) = self.upload("/api/cards", file.clone()).await;
         if status == 201 {
-            let options = self.options();
-            let db = cw_store::Db::open(
-                &options.data_dir.join(cw_key::FILE_NAME),
-                options.key.given().unwrap(),
-            )
-            .unwrap();
+            let db = self.db();
             super::plant_whole(&db, imported["version_id"].as_i64().unwrap(), &file);
         }
         (status, imported)

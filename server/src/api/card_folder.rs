@@ -37,7 +37,8 @@ use ts_rs::TS;
 
 use super::cards::MAX_CARD_FILE;
 use super::{ApiResult, Owner};
-use crate::{AppState, AtWork};
+use crate::AppState;
+use crate::state::AtWork;
 
 /// How often the pages are told how far an import has come.
 const TELL_EVERY: Duration = Duration::from_secs(1);

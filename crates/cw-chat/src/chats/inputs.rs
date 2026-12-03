@@ -243,8 +243,8 @@ fn snapshot_at(db: &dyn Storage, chat_id: i64, after: Option<i64>) -> anyhow::Re
 }
 
 /// The messages up to `after` as the prompt has them, another character's
-/// with its name (`names`) before it, each with the pictures attached to it,
-/// and when each was written.
+/// with its name (`names`) before it, each with the pictures attached to it
+/// and their descriptions (no file read: `attachments::read_pictures`), and when each was written.
 fn chat_messages(
     db: &dyn crate::chats::Storage,
     chat_id: i64,
@@ -258,18 +258,19 @@ fn chat_messages(
     let messages = path
         .into_iter()
         .map(|m| {
-            let said = crate::images::told(&m.content).unwrap_or(m.content);
+            let said = crate::images::told(&m.content)
+                .unwrap_or_else(|| crate::chats::quote::with_quote(&m));
             let content = match m.speaker_id.and_then(|id| names.get(&id)) {
                 Some(name) => format!("{name}: {said}"),
                 None => said,
             };
             ChatMessage {
+                pictures: pictures.remove(&m.id).unwrap_or_default(),
                 id: m.id.to_string(),
                 role: m.role,
                 content,
                 token_count: m.token_count,
                 complete: m.complete,
-                pictures: pictures.remove(&m.id).unwrap_or_default(),
             }
         })
         .collect();

@@ -1,3 +1,23 @@
+# 0.4.0
+
+Antworten werden mit zwei Stimmen vorgelesen, dein Computer sagt dir, wenn eine Antwort fertig ist, und die Suche findet die Wörter in deinen Chats.
+
+- Vorlesen nutzt jetzt zwei Stimmen: was eine Figur sagt, in ihrer eigenen Stimme, den Rest in der Standardstimme. Eine Figur ohne Stimme bekommt von selbst eine passende; eine andere wählst du auf der Seite Stimmen unter „Stimmen der Charaktere“.
+- Während du in einem anderen Programm bist, sagt dir dein Computer, wenn eine Antwort fertig oder fehlgeschlagen ist oder ein Werkzeug auf deine Erlaubnis wartet. „Benachrichtigungen“ in den Einstellungen schaltet das aus.
+- Die Chatliste zeigt drei graue Punkte an einem Chat, dessen Antwort gerade geschrieben wird, und einen blauen Punkt, bis du die neue Antwort geöffnet hast.
+- Die Suche (Strg+K) findet jetzt auch Wörter in den Nachrichten deiner Chats, unter „Nachrichten“.
+- Auf der Seite Chats archiviert „Auswählen“ mehrere Chats auf einmal oder verschiebt sie in den Papierkorb.
+- Neu im Menü einer Nachricht: „Zitieren“ übernimmt sie in deine nächste Nachricht.
+- Die Seite einer Figur zeigt die Bilder aller ihrer Chats, mit einem Filter nach Chat. Ein Bild öffnet sich groß, mit Pfeilen und einem Link zu seinem Chat.
+- Neu im Menü einer Figur: „Diesen Charakter spielen“ macht sie zu einer deiner Personas.
+- Unter „In dieser Antwort verwendet“ listet die Seitenleiste des Chats jetzt auch die Erinnerungen, die eine Antwort verwendet hat, und darunter, was aus ihr gemerkt wurde.
+- Ein Chatmodell, das keine Bilder sehen kann, bekommt jetzt von jedem eine Beschreibung, und in einem längeren Chat werden ältere Bilder als kurze Beschreibungen gesendet, was Tokens spart. Die Einrichtung wählt ein Hilfsmodell, das Bilder sieht, wo dein Anbieter ein günstiges hat.
+- Claude mit deinem eigenen Anthropic-Schlüssel hat jetzt Denkstufen, Prompt-Caching und Werkzeuge, und seine Wörter erscheinen, während sie geschrieben werden.
+- Die Tokens einer Antwort sind jetzt die eigene Zählung deines Anbieters, und der Chat richtet seine älteren Nachrichten danach. In einem langen Chat mit offener Seitenleiste zeigt die Zeile „Frühere Nachrichten werden nicht mehr an die KI gesendet“, ab wo die KI liest.
+- Konto › Freigabe zeigt einen QR-Code zum Scannen mit dem Handy und sagt, wenn die Windows-Firewall andere Geräte blockiert: „In diesem Netzwerk erlauben“ lässt sie herein.
+- „Namen für neue Figuren“ hat eine größere Liste, vergibt nie einen Namen, den es im Chat schon gibt, und lässt die Namen weg, die du unter „Ausgeschlossene Namen“ in Einstellungen › Erweitert einträgst.
+- Jede ausgegraute Schaltfläche und Menüzeile sagt, warum sie ausgegraut ist, und „Kopieren“ in Über Cardwave kopiert die Version.
+
 # 0.3.3
 
 Cardwave weiß jetzt, wie viel jede KI auf einmal liest, und du wählst, wie viel sie nachdenkt, und färbst deine Chats.

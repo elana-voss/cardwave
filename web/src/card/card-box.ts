@@ -1,4 +1,4 @@
-// The box on a card's page: the card's chats, its lorebooks, its expressions (card-expressions.ts) and its 3D figure
+// The box on a card's page: the card's chats, their pictures (chat-pictures.ts), its lorebooks, its expressions (card-expressions.ts) and its 3D figure
 // (card-figure.ts), each a part whose first lines show until its chevron opens the rest (`part`). An empty part is
 // left out, and the box with all of them; the card menu's "Add a lorebook", "Add expressions" and "Add a 3D figure"
 // (`addLines`) show the part and press its "+" (`addTo`), and it stays while the page is open. A lorebook the card
@@ -15,6 +15,7 @@ import { icon } from "../icons";
 import type { MenuItem } from "../dialogs";
 import { addLorebookMenu, lorebookRow } from "../library/library-actions";
 import { expressionsPart } from "./card-expressions";
+import { picturesPart } from "./chat-pictures";
 import { figurePart } from "./card-figure";
 import { lorebookAddress } from "./lore-own";
 import { wording } from "../language/language";
@@ -30,6 +31,7 @@ export function drawBox(c: Card, focus?: string): void {
   c.box.replaceChildren(
     ...[
       chatsPart(c),
+      picturesPart(c.node, c.pictures),
       lorebooksPart(c),
       shows(c, "expressions", expressions.rows) && part(c, "expressions", wording("card-box-expressions"), expressions.rows, expressions.tools, wording("card-box-expressions-none")),
       shows(c, "figures", figure.rows) && part(c, "figures", wording("card-box-3d-figure"), figure.rows, figure.tools, wording("card-box-none-the-companion-shows")),

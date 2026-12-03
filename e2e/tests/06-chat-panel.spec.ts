@@ -1,11 +1,12 @@
 import type { APIRequestContext, Page } from "@playwright/test";
-import { button, composer, expect, linesOf, pickFrom, test } from "../test";
+import { button, chatPanelPart, composer, expect, linesOf, pickFrom, test } from "../test";
 import { cardFile, ccv4File } from "../card";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
-import { setSettings } from "../stored";
+import { setSettings, chatWith } from "../stored";
 
 // The chat's side panel: who the user is in the chat (a persona chosen, and a new one made there), and the
-// chat's lorebooks as switches, of which one switched off stays out of the replies; and a reply's statistics.
+// chat's lorebooks as switches, of which one switched off stays out of the replies; a reply's statistics; and the
+// line where the AI's reading begins, shown while the panel is.
 //
 // One database for the file. Every test starts a chat of its own, with one of the two cards made here. A part
 // of the side panel that is hidden is in the page still, so the parts shown are asked for with
@@ -86,16 +87,13 @@ const panel = (page: Page) => page.getByRole("complementary", { name: "Chat deta
 const persona = (page: Page) => panel(page).getByLabel("Persona", { exact: true });
 const lorebook = (page: Page, name: string) => panel(page).getByRole("switch", { name, exact: true });
 /** A part of the panel, by its name. */
-const part = (page: Page, name: string) => panel(page).locator(".panel-part", { has: page.getByText(name, { exact: true }) });
-const used = (page: Page) => part(page, "Used in last reply").locator(".item.used");
-const lorebookLines = (page: Page) => part(page, "Lorebooks").locator(".item");
+const used = (page: Page) => chatPanelPart(page, "Used in last reply").locator(".item.used");
+const lorebookLines = (page: Page) => chatPanelPart(page, "Lorebooks").locator(".item");
 
 /** Starts a chat with one of the two characters and returns its id. */
 async function start(request: APIRequestContext, who: "wren" | "moss"): Promise<number> {
   const character = who === "wren" ? "wren" : "moss-fenwick";
-  const response = await request.post("/api/chats", { data: { characters: [{ version_id: versions[who], character }] } });
-  expect(response.status(), await response.text()).toBe(201);
-  return (await response.json()).chat.id;
+  return chatWith(request, [{ version_id: versions[who], character }]);
 }
 
 async function open(page: Page, chat: number): Promise<void> {
@@ -287,9 +285,9 @@ test("a click chooses a reply, whose part of the side panel shows what it was gi
   await say(page, "Again");
   await expect(used(page)).toHaveText(["Entry of The FenThe Grey Heron"]);
   // The panel counts no tokens: those are the reply's statistics'.
-  await expect(part(page, "Used in last reply").getByText(/tokens/)).toHaveCount(0);
+  await expect(chatPanelPart(page, "Used in last reply").getByText(/tokens/)).toHaveCount(0);
   // Its grey line says how to see another reply's, and goes while one is chosen; a lorebook's switch says what it does.
-  const hint = part(page, "Used in last reply").getByText("Click a reply to see what it used.");
+  const hint = chatPanelPart(page, "Used in last reply").getByText("Click a reply to see what it used.");
   await expect(hint).toBeVisible();
   await expect(lorebook(page, "Trade")).toHaveAttribute("title", "Use in this chat");
 
@@ -298,12 +296,12 @@ test("a click chooses a reply, whose part of the side panel shows what it was gi
   await first.locator(".text").click();
   await expect(first).toHaveClass(/chosen/);
   await expect(panel(page).getByText("Click a reply to see what it used.")).toBeHidden();
-  await expect(part(page, "Used in this reply").locator(".item.used")).toHaveText(["Entry of The FenThe Grey Heron", "Entry of TradeEel season"]);
+  await expect(chatPanelPart(page, "Used in this reply").locator(".item.used")).toHaveText(["Entry of The FenThe Grey Heron", "Entry of TradeEel season"]);
   await first.locator(".text").click();
   await expect(page.locator(".message.chosen")).toHaveCount(0);
   await expect(used(page)).toHaveText(["Entry of The FenThe Grey Heron"]);
   await first.locator(".text").click();
-  await expect(part(page, "Used in this reply")).toBeVisible();
+  await expect(chatPanelPart(page, "Used in this reply")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator(".message.chosen")).toHaveCount(0);
   await expect(used(page)).toHaveText(["Entry of The FenThe Grey Heron"]);
@@ -316,7 +314,7 @@ test("the dice a reply rolled are listed once it has ended, and still after the 
   provider.calls("dice", { count: 2, sides: 6 });
   provider.next(["Seven it is."]);
   await say(page, "Roll for me");
-  const tools = part(page, "Used in last reply").locator(".item", { hasText: "Tools used" });
+  const tools = chatPanelPart(page, "Used in last reply").locator(".item", { hasText: "Tools used" });
   await expect(tools).toContainText(/Dice · 2d6: \d \+ \d = \d+/);
   await expect(messages(page).filter({ hasText: "2d6" })).toHaveCount(0);
 
@@ -342,6 +340,28 @@ test("in a narrow window the side panel lies over the messages only: its Close, 
   await page.keyboard.press("Escape");
   await expect(panel(page)).toBeHidden();
   await expect(toggle).toBeFocused();
+});
+
+test("in a chat longer than the context, a line over the oldest message the reply's prompt held shows while the panel does", async ({ page, request }) => {
+  const sampling = async (more: object) =>
+    expect((await request.put("/api/provider", { data: { base_url: provider.url, model: "test-model", api_key: "sk-test", sampling: more } })).status()).toBe(200);
+  await sampling({ context_size: 2000 });
+  const chat = await start(request, "moss");
+  const words = "The tide comes in over the old stones of the causeway. ".repeat(27);
+  for (let i = 0; i < 6; i++) expect((await request.post(`/api/chats/${chat}/messages`, { data: { content: words } })).status()).toBe(201);
+  await open(page, chat);
+  const line = page.getByRole("note").filter({ hasText: "Earlier messages are no longer sent to the AI" });
+  await expect(line).toHaveCount(0);
+  await say(page, words);
+  await expect(line).toBeVisible();
+  // It stands over a message after the greeting, which was left out.
+  const above = await line.evaluate((node) => [...node.parentElement!.children].indexOf(node));
+  expect(above).toBeGreaterThan(1);
+  await button(page, "Hide side panel").click();
+  await expect(line).toHaveCount(0);
+  await button(page, "Show side panel").click();
+  await expect(line).toBeVisible();
+  await sampling({});
 });
 
 // The two layouts.

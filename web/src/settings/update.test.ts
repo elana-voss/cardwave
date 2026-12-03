@@ -2,6 +2,7 @@
 // themselves, and those checks at start and once a day, which say only a newer version, in the notice; "Update and
 // restart" installs it. A browser has neither line nor check (the desktop app and the settings stand-ins).
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { isOff } from "../off";
 import { getSettings } from "../api/client";
 import { desktop, inDesktop } from "../desktop";
 import { toast } from "../dom";
@@ -73,10 +74,10 @@ describe("the check at once", () => {
     vi.mocked(desktop).mockImplementation(() => new Promise((done) => (answer = done)));
     const home = document.createElement("div");
     const button = (await check(home), home.querySelector<HTMLButtonElement>(".item button")!);
-    expect([button.textContent, button.disabled]).toEqual(["Checking…", true]);
+    expect([button.textContent, isOff(button)]).toEqual(["Checking…", true]);
     answer({ current: "0.1.0", latest: null, notes: null });
     await settled();
-    expect([button.textContent, button.disabled]).toEqual(["Check", false]);
+    expect([button.textContent, isOff(button)]).toEqual(["Check", false]);
   });
 
   test("a browser has neither line", () => {

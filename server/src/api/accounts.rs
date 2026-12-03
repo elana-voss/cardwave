@@ -14,10 +14,13 @@
 //! `/api/network` (this computer's account alone) says and sets whether other
 //! devices reach the server (`users::reached`) and the address they open, found
 //! by cw-platform's `net` (`this_computer`), and the Tailscale address a device
-//! opens from anywhere where Tailscale is up (`in_tailscale`). An account's
+//! opens from anywhere where Tailscale is up (`in_tailscale`); a page of this
+//! computer also whether its firewall blocks them (cw-platform's `firewall`),
+//! which `POST /api/network/firewall` asks its user to allow. An account's
 //! delete waits for its work under way (`AppState::busy`).
 
 use std::net::{IpAddr, SocketAddr};
+use std::sync::{Arc, Mutex};
 
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, FromRequestParts, Path, State};
@@ -31,11 +34,12 @@ use cw_accounts::users::{self, Listed};
 use cw_core::NotFound;
 use cw_core::{Code, Fail};
 use cw_core::{Events, PageEvent};
+use cw_platform::firewall::{Door, Firewall};
 use cw_store::Db;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::{ApiResult, Caller, Owner, User, cookie};
+use super::{ApiResult, Caller, Owner, User, cookie, owner_only};
 use crate::{AppState, Remote, peer};
 
 /// The account a page acts for.
@@ -93,6 +97,7 @@ pub(super) fn routes() -> Router<AppState> {
                 .layer(DefaultBodyLimit::max(PICTURE_LIMIT)),
         )
         .route("/api/network", get(network).put(set_network))
+        .route("/api/network/firewall", post(allow_in_firewall))
 }
 
 /// Whether the page is to sign in, and to which accounts it can.
@@ -157,6 +162,8 @@ pub(crate) struct NetworkState {
     /// Where a device signed in to the same Tailscale opens Cardwave from
     /// anywhere, while it reaches it; none where Tailscale is not up here.
     pub anywhere: Option<String>,
+    /// Whether the firewall blocks other devices there, as far as it is told; never told another device's page.
+    pub blocked: bool,
 }
 
 /// Other devices reach the server, or no longer.
@@ -398,51 +405,106 @@ async fn remove_picture(
     picture_set(state, user, None).await
 }
 
-/// The state of the home network's listener at `at`.
-fn network_state(at: Option<SocketAddr>) -> NetworkState {
+/// The state of the home network's listener at `at`, with what `firewall` tells.
+fn network_state(at: Option<SocketAddr>, firewall: Option<&dyn Firewall>) -> NetworkState {
     network_state_by(
         at,
         cw_platform::net::this_computer,
         cw_platform::net::in_tailscale,
+        |doors, port| firewall.is_some_and(|firewall| firewall.blocks(doors, port)),
     )
 }
 
 /// The same, with this computer's address in the home network and in Tailscale as `home` and `tailscale` find
-/// them, asked only where the listener is on every address.
+/// them, asked only where the listener is on every address, and whether devices that come by those are `blocked`.
 fn network_state_by(
     at: Option<SocketAddr>,
     home: impl Fn() -> Option<IpAddr>,
     tailscale: impl Fn() -> Option<IpAddr>,
+    blocked: impl Fn(&[Door], u16) -> bool,
 ) -> NetworkState {
-    let address = at.and_then(|at| {
-        let host = match at.ip().is_unspecified() {
-            true => home()?,
-            false => at.ip(),
+    let Some(at) = at else {
+        return NetworkState {
+            on: false,
+            address: None,
+            anywhere: None,
+            blocked: false,
         };
-        Some(format!("http://{}/", SocketAddr::new(host, at.port())))
-    });
+    };
+    let (home, tailscale) = match at.ip().is_unspecified() {
+        true => (home(), tailscale()),
+        false => (Some(at.ip()), None),
+    };
+    let doors: Vec<Door> = [(home, true), (tailscale, false)]
+        .into_iter()
+        .filter_map(|(at, subnet)| Some(Door { at: at?, subnet }))
+        .collect();
     // Shown by number: the origin guard lets in no MagicDNS name.
-    let anywhere = at.filter(|at| at.ip().is_unspecified()).and_then(|at| {
-        Some(format!(
-            "http://{}/",
-            SocketAddr::new(tailscale()?, at.port())
-        ))
-    });
+    let address = |host| format!("http://{}/", SocketAddr::new(host, at.port()));
     NetworkState {
-        on: at.is_some(),
-        address,
-        anywhere,
+        on: true,
+        address: home.map(address),
+        anywhere: tailscale.map(address),
+        blocked: blocked(&doors, at.port()),
     }
 }
 
-async fn network(State(state): State<AppState>, Owner(_): Owner) -> ApiResult<Json<NetworkState>> {
-    let at = state.gate().and_then(|gate| gate.listening());
-    Ok(Json(network_state(at)))
+/// [`network_state`] as `caller`'s page is told it, read off the runtime: the firewall takes its time.
+async fn told_network(
+    at: Option<SocketAddr>,
+    firewall: Option<Arc<dyn Firewall>>,
+    caller: &Caller,
+) -> ApiResult<Json<NetworkState>> {
+    let firewall = firewall.filter(|_| !caller.remote);
+    let state = tokio::task::spawn_blocking(move || network_state(at, firewall.as_deref())).await?;
+    Ok(Json(state))
+}
+
+async fn network(
+    State(state): State<AppState>,
+    Owner(_): Owner,
+    caller: Caller,
+) -> ApiResult<Json<NetworkState>> {
+    let gate = state.gate();
+    let at = gate.as_ref().and_then(|gate| gate.listening());
+    told_network(at, gate.and_then(|gate| gate.firewall()), &caller).await
+}
+
+/// Lets other devices in, with the permission this computer asks its user for; nothing is asked where they are not
+/// blocked (a second press), nor for another device, whose user does not see this computer's prompt.
+async fn allow_in_firewall(
+    State(state): State<AppState>,
+    Owner(_): Owner,
+    caller: Caller,
+) -> ApiResult<Json<NetworkState>> {
+    /// Held while the user is asked: one prompt at a time.
+    static ASKING: Mutex<()> = Mutex::new(());
+    if caller.remote {
+        Err(owner_only("do that"))?;
+    }
+    let gate = state.gate().ok_or(Fail::new(Code::Stopping))?;
+    let firewall = gate.firewall();
+    if let Some(firewall) = firewall.clone() {
+        let at = gate.listening();
+        let allowed = tokio::task::spawn_blocking(move || {
+            let _asking = cw_core::lock(&ASKING);
+            match network_state(at, Some(firewall.as_ref())).blocked {
+                true => firewall.allow(),
+                false => Ok(true),
+            }
+        })
+        .await??;
+        if !allowed {
+            Err(Fail::new(Code::FirewallDeclined))?;
+        }
+    }
+    told_network(gate.listening(), firewall, &caller).await
 }
 
 async fn set_network(
     State(state): State<AppState>,
     Owner(_): Owner,
+    caller: Caller,
     Json(set): Json<SetNetwork>,
 ) -> ApiResult<Json<NetworkState>> {
     let gate = state.gate().ok_or(Fail::new(Code::Stopping))?;
@@ -453,7 +515,7 @@ async fn set_network(
         let _ = gate.listen(!set.on);
         return Err(failure);
     }
-    Ok(Json(network_state(at)))
+    told_network(at, gate.firewall(), &caller).await
 }
 
 async fn account(State(state): State<AppState>, User(user): User) -> ApiResult<Json<Account>> {
@@ -510,21 +572,30 @@ mod tests {
     fn the_address_from_anywhere_is_the_tailscale_one_with_the_listeners_port() {
         let ip = |text: &str| Some(text.parse::<IpAddr>().unwrap());
         let every: SocketAddr = "0.0.0.0:8477".parse().unwrap();
-        let state = network_state_by(Some(every), || ip("192.168.1.20"), || ip("100.64.0.7"));
+        // The firewall is asked of both ways in, Tailscale's not of this computer's own network.
+        let asked = |doors: &[Door], port| {
+            let doors: Vec<_> = doors
+                .iter()
+                .map(|door| (Some(door.at), door.subnet))
+                .collect();
+            let both = [(ip("192.168.1.20"), true), (ip("100.64.0.7"), false)];
+            doors == both && port == 8477
+        };
+        let (home, tailscale) = (|| ip("192.168.1.20"), || ip("100.64.0.7"));
+        let state = network_state_by(Some(every), home, tailscale, asked);
+        assert!(state.blocked);
         assert_eq!(state.address.as_deref(), Some("http://192.168.1.20:8477/"));
         assert_eq!(state.anywhere.as_deref(), Some("http://100.64.0.7:8477/"));
         let one: SocketAddr = "192.168.1.20:8477".parse().unwrap();
         assert_eq!(
-            network_state_by(Some(one), || None, || ip("100.64.0.7")).anywhere,
+            network_state_by(Some(one), || None, tailscale, |_, _| false).anywhere,
             None
         );
         assert_eq!(
-            network_state_by(Some(every), || ip("192.168.1.20"), || None).anywhere,
+            network_state_by(Some(every), home, || None, |_, _| false).anywhere,
             None
         );
-        assert_eq!(
-            network_state_by(None, || ip("192.168.1.20"), || ip("100.64.0.7")).anywhere,
-            None
-        );
+        let off = network_state_by(None, home, tailscale, |_, _| true);
+        assert_eq!((off.anywhere, off.blocked), (None, false));
     }
 }

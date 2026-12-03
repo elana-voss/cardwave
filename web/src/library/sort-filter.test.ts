@@ -5,6 +5,7 @@
 // `filter` gives the panel a list's choice and holds each asking for the tags until the test answers it;
 // `sorter` is the panel of a list without tags, "Sort".
 import { afterEach, expect, test, vi } from "vitest";
+import { isOff } from "../off";
 import type { TagCount } from "../api/generated/TagCount";
 import { el } from "../dom";
 import { sortFilter } from "./sort-filter";
@@ -71,7 +72,7 @@ function filter(asked = { sort: "recent", tags: [] as string[] }) {
     pill: (name: string) => pills().find((pill) => named(pill) === name)!,
     shown: () => pills().filter((pill) => !pill.hidden).map(named),
     pressed: () => pills().filter((pill) => pill.ariaPressed === "true").map(named),
-    greyed: () => pills().filter((pill) => pill.disabled).map(named),
+    greyed: () => pills().filter((pill) => isOff(pill)).map(named),
     finder: () => part(1).querySelector<HTMLElement>(".search")!,
     field: () => part(1).querySelector<HTMLInputElement>(".search input")!,
     nothing: () => part(1).querySelector<HTMLElement>("p.hint")!,
@@ -114,14 +115,14 @@ test("the panel has the orders with the list's pressed, and asks for the tags wi
   // Until the tags have come there is no pill, nothing is said of tags, and there is nothing to clear.
   expect(panel.pills()).toEqual([]);
   expect(panel.nothing().hidden).toBe(true);
-  expect(panel.clear().disabled).toBe(true);
+  expect(isOff(panel.clear())).toBe(true);
 
   await panel.asking().answer([tag("sea", 2, true), tag("reeds", 1), tag("peak", 0), tag("gone", 0, true)]);
   expect(panel.shown()).toEqual(["sea", "reeds", "peak", "gone"]);
   expect(panel.pressed()).toEqual(["sea", "gone"]);
   // A tag chosen that no card has any more can still be given up.
   expect(panel.greyed()).toEqual(["peak"]);
-  expect(panel.clear().disabled).toBe(false);
+  expect(isOff(panel.clear())).toBe(false);
   expect(panel.nothing().hidden).toBe(true);
 });
 
@@ -175,7 +176,7 @@ test("a tag pressed says so at once, and the tags are asked for anew with the ch
   panel.pill("sea").click();
   // Before the server has said which tags are left.
   expect(panel.pressed()).toEqual(["sea"]);
-  expect(panel.clear().disabled).toBe(false);
+  expect(isOff(panel.clear())).toBe(false);
   expect(panel.asking().tags).toEqual(["sea"]);
   await panel.asking().answer([tag("sea", 1, true), tag("reeds"), tag("peak", 0)]);
   expect(panel.greyed()).toEqual(["peak"]);
@@ -196,7 +197,7 @@ test("Clear all unpresses every tag and leaves the order; with nothing left to c
   panel.clear().click();
   expect(panel.pressed()).toEqual([]);
   expect(panel.asking().tags).toEqual([]);
-  expect(panel.clear().disabled).toBe(true);
+  expect(isOff(panel.clear())).toBe(true);
   expect(document.activeElement).toBe(panel.apply());
   await panel.asking().answer([tag("sea"), tag("reeds"), tag("peak")]);
   expect(panel.greyed()).toEqual([]);
@@ -308,7 +309,7 @@ test("a tag pressed while the tags cannot be read is chosen all the same: its pi
   await panel.asking().fail(new Error("the tags are away"));
   expect(panel.alert()).toBe("The tags are away");
   expect(panel.pressed()).toEqual(["reeds"]);
-  expect(panel.clear().disabled).toBe(false);
+  expect(isOff(panel.clear())).toBe(false);
   panel.apply().click();
   expect(panel.asked.tags).toEqual(["reeds"]);
   expect(panel.button.ariaLabel).toBe("Sort and filter: 1 tag chosen");
@@ -326,7 +327,7 @@ test("a tag is given up by the name its pill has, also where the server writes i
   panel.pill("Nightwatch").click();
   expect(panel.asking().tags).toEqual([]);
   expect(panel.pressed()).toEqual([]);
-  expect(panel.clear().disabled).toBe(true);
+  expect(isOff(panel.clear())).toBe(true);
 });
 
 test("a tag chosen under the name the server gives it is the one applied", async () => {
@@ -369,7 +370,7 @@ test("with a field to find tags in, the focus goes there from a tag that cannot 
   await panel.asking().answer(many(9).map((one) => (one.tag === "tag-3" ? tag("tag-3", 1, true) : one)));
   panel.pill("tag-3").click();
   await panel.asking().answer(many(9).map((one) => (one.tag === "tag-3" ? tag("tag-3", 0) : one)));
-  expect(panel.pill("tag-3").disabled).toBe(true);
+  expect(isOff(panel.pill("tag-3"))).toBe(true);
   expect(document.activeElement).toBe(panel.field());
 
   const last = filter();
@@ -432,10 +433,10 @@ test("in Sort, Clear all goes back to the list's own order, and cannot be presse
   const panel = sorter("name");
   expect(panel.button.classList.contains("on")).toBe(true);
   panel.button.click();
-  expect(panel.clear().disabled).toBe(false);
+  expect(isOff(panel.clear())).toBe(false);
   panel.clear().click();
   expect(panel.pressed()).toEqual(["Recently added"]);
-  expect(panel.clear().disabled).toBe(true);
+  expect(isOff(panel.clear())).toBe(true);
   expect(document.activeElement).toBe(panel.apply());
   // It counts with Apply, as an order pressed does.
   expect(panel.asked.sort).toBe("name");
@@ -445,7 +446,7 @@ test("in Sort, Clear all goes back to the list's own order, and cannot be presse
   expect(panel.button.ariaLabel).toBe("Sort");
   // An order pressed can be cleared again.
   panel.button.click();
-  expect(panel.clear().disabled).toBe(true);
+  expect(isOff(panel.clear())).toBe(true);
   panel.orders()[1].click();
-  expect(panel.clear().disabled).toBe(false);
+  expect(isOff(panel.clear())).toBe(false);
 });

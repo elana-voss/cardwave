@@ -3,6 +3,7 @@
 // for again until "Try again"; that only the downloads chosen show; what can be chosen, and what the button says of
 // it (`toDownload`, `downloadText`). The server is a stand-in (`../api/client`).
 import { expect, test, vi } from "vitest";
+import { isOff } from "../off";
 import { changeSettings, downloadSearchModel, downloadVoice, getSearchModel, getSettings, getVoice } from "../api/client";
 import type { ServerEvent } from "../api/generated/ServerEvent";
 import { clearNotice } from "../dom";
@@ -184,7 +185,7 @@ test("only the downloads step 4 chose show, and the app opens once they are ther
   const open = [...step.node.querySelectorAll("button")].find((button) => button.textContent === "Open Cardwave")!;
   const lines = [...step.node.querySelectorAll<HTMLElement>(".download-line")];
   await vi.waitFor(() => expect(lines.map((line) => line.hidden)).toEqual([false, true]));
-  expect(open.disabled).toBe(false);
+  expect(isOff(open)).toBe(false);
   expect(downloadVoice).not.toHaveBeenCalled();
   step.node.remove();
 });
@@ -208,7 +209,7 @@ async function openedWhileDownloading(now: () => [VoiceModel, SearchModel]) {
   document.body.append(step.node);
   step.read();
   const open = [...step.node.querySelectorAll("button")].find((button) => button.textContent === "Open Cardwave")!;
-  await vi.waitFor(() => expect(open.disabled).toBe(false));
+  await vi.waitFor(() => expect(isOff(open)).toBe(false));
   open.click();
   await vi.waitFor(() => expect(opened).toHaveBeenCalled());
   step.node.remove();

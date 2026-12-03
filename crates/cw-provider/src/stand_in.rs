@@ -1,7 +1,7 @@
 //! For the tests only: a test's own server asked in place of a provider's
 //! public host, so that no test asks a live provider. `https://host/path` is
-//! asked as `<stand-in>/host/path` ([`address`], the form the places' search
-//! asks its stand-in in too). [`every_host`] takes every `https` host (the
+//! asked as `<stand-in>/host/path` (`cw_platform::http::stand_in_address`,
+//! the form the places' search and the web tool ask their stand-in in too). [`every_host`] takes every `https` host (the
 //! browser tests' server, from `CARDWAVE_PROVIDER_PLACES` in a debug build);
 //! [`host`] one host (a server test that has OpenRouter's list answered).
 //! [`send`](crate::send) moves each request ([`moved`]) after the provider's
@@ -11,12 +11,12 @@
 //! binary names a host once, for all its tests. A release build moves no
 //! request, whatever was named, and with none named a request goes where it
 //! was made for. The places' search and the web tool ask through their own
-//! clients, with their test's stand-in, at the same [`address`].
+//! clients, with their test's stand-in, at the same address.
 
 use std::sync::Mutex;
 
 use cw_core::lock;
-use cw_platform::http::{Request, Url};
+use cw_platform::http::{Request, Url, stand_in_address};
 
 /// Which hosts go where: `None` every `https` host.
 static STAND_INS: Mutex<Vec<(Option<String>, String)>> = Mutex::new(Vec::new());
@@ -36,13 +36,6 @@ fn keep(host: Option<String>, at: &str) {
     let mut stand_ins = lock(&STAND_INS);
     stand_ins.retain(|(kept, _)| *kept != host);
     stand_ins.push((host, at));
-}
-
-/// `address` (`https://host/path`, or `http://`) as the stand-in at `at` is asked it.
-pub fn address(at: &str, address: &str) -> String {
-    let at = at.trim_end_matches('/');
-    let unschemed = address.split_once("://").map_or(address, |(_, rest)| rest);
-    format!("{at}/{unschemed}")
 }
 
 /// `request` sent to the stand-in for its host, where there is one.
@@ -76,12 +69,12 @@ fn taken_by(stand_ins: &[(Option<String>, String)], url: &Url) -> Option<String>
         .iter()
         .find(|(kept, _)| kept.as_deref() == Some(host))
         .or_else(|| stand_ins.iter().find(|(kept, _)| kept.is_none()))?;
-    Some(address(at, url.as_str()))
+    Some(stand_in_address(at, url.as_str()))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{address, taken_by};
+    use super::taken_by;
     use cw_platform::http::Url;
 
     fn url(text: &str) -> Url {
@@ -113,14 +106,6 @@ mod tests {
         assert_eq!(
             taken_by(&every, &url("https://api.openai.com/v1")).as_deref(),
             Some("http://127.0.0.1:8/api.openai.com/v1")
-        );
-    }
-
-    #[test]
-    fn an_address_keeps_its_host_path_and_query_under_the_stand_in() {
-        assert_eq!(
-            address("http://a/", "http://b.org/p?q=1"),
-            "http://a/b.org/p?q=1"
         );
     }
 }

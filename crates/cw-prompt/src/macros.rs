@@ -1,7 +1,7 @@
 //! SillyTavern-compatible `{{...}}` macros: `{{char}}`, `{{user}}`, `{{getvar::x}}`,
 //! the `{{.x}}` / `{{$x}}` variable shorthand, `{{if}}` blocks and so on. One
 //! left-to-right pass, so a variable written on the left is visible to a read on the
-//! right and the dropped branch of an `{{if}}` never runs. `render_noting` also
+//! right and the dropped branch of an `{{if}}` never runs. `render` also
 //! tells whether the text read the clock or drew by chance without a seed.
 
 use std::borrow::Cow;
@@ -75,12 +75,6 @@ pub struct MacroContext<'a> {
     pub seed: Option<u64>,
 }
 
-/// Replaces every macro in `text`. Unknown macros and unbalanced braces are left
-/// as they are.
-pub fn render(text: &str, ctx: &mut MacroContext<'_>) -> String {
-    render_noting(text, ctx).text
-}
-
 /// A text with its macros replaced, and whether a render of it drew anew: read
 /// the clock (`{{time}}`, `{{date}}`) or drew by chance without a seed
 /// (`{{random}}`, `{{roll}}`, a `{{pick}}` not kept), so the next render may differ.
@@ -89,8 +83,9 @@ pub struct Rendered {
     pub drawn_anew: bool,
 }
 
-/// [`render`], telling whether the text drew anew ([`Rendered`]).
-pub fn render_noting(text: &str, ctx: &mut MacroContext<'_>) -> Rendered {
+/// Replaces every macro in `text`, telling whether the text drew anew
+/// ([`Rendered`]). Unknown macros and unbalanced braces are left as they are.
+pub fn render(text: &str, ctx: &mut MacroContext<'_>) -> Rendered {
     if !text.contains("{{") {
         return Rendered {
             text: text.to_string(),

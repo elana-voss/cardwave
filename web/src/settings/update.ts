@@ -7,6 +7,7 @@
 // is on, quietly: only a newer version is said, in the notice at the window's foot with "Update and restart",
 // never in a window. Installing says so in the notice; the app then ends and its installer starts it anew.
 import { wording } from "../language/language";
+import { setOff } from "../off";
 import { getSettings } from "../api/client";
 import { announce, el, item, noticeBox, oneAtATime, reason, toast } from "../dom";
 import { dialog } from "../dialogs";
@@ -94,10 +95,10 @@ export function updateLines(home: () => HTMLElement): { notice: HTMLElement; lin
   if (!inDesktop()) return null;
   const button = el("button", { type: "button", className: "btn btn-secondary on-box" }, wording("update-check"));
   button.onclick = async () => {
-    button.disabled = true;
+    setOff(button, wording("off-wait"));
     button.textContent = wording("update-checking");
     const what = await checkUpdate().then(said, failed);
-    button.disabled = false;
+    setOff(button, null);
     button.textContent = wording("update-check");
     showUpdate(home(), what);
   };

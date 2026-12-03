@@ -1,7 +1,7 @@
 //! Cards described by the worker model (`provider::for_work`): Circe's
-//! classifier picks a card's terms from a fixed vocabulary (`VOCABULARY`), and a
+//! classifier picks a card's terms from a fixed vocabulary (`describe/vocabulary.rs`), and a
 //! second call writes its library title, logline and three-sentence summary
-//! (option C). `facts` are what a card's page shows without a model.
+//! (option C). `describe/facts.rs` is what a card's page shows without a model.
 //!
 //! The prompts are `describe/classify.txt` and `describe/write.txt`. A card goes
 //! to both whole, every greeting too, as SillyTavern's JSON (`card_text`); one
@@ -18,14 +18,13 @@
 //! user wrote (`summary_edited`) stays, also when described again. The worker is
 //! `api/describe.rs`.
 
-use std::sync::LazyLock;
-
 use anyhow::{Context, ensure};
-use cw_ccv4::{Document, mapping, tag_key};
+use cw_ccv4::tag_key;
 use cw_core::{Code, ErrorBody, Fail};
-use cw_prompt::{PromptMessage, Role, tokens};
+use cw_prompt::{PromptMessage, Role};
 use cw_provider::Http;
 use cw_provider::{Provider, answer, object};
+use cw_voice::Gender;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use ts_rs::TS;
@@ -33,9 +32,15 @@ use ts_rs::TS;
 use crate::failures::{self, Failures};
 use crate::posters::{self, Mood};
 
+mod copies;
+mod facts;
 mod sent;
+mod vocabulary;
+use copies::copies_a_greeting;
+pub use facts::{Facts, facts};
 pub(crate) use sent::{asked_and_read, sent};
 pub use sent::{card_json, card_text, fits};
+use vocabulary::{classify, known};
 
 pub const CLASSIFY: &str = include_str!("describe/classify.txt");
 pub const WRITE: &str = include_str!("describe/write.txt");
@@ -43,266 +48,6 @@ pub const WRITE: &str = include_str!("describe/write.txt");
 /// The longest title and logline kept, in characters.
 const TITLE_LIMIT: usize = 80;
 const LINE_LIMIT: usize = 300;
-/// A description longer than this, in tokens, is called long on the card's page.
-const LONG_DESCRIPTION: usize = 1_500;
-
-/// The classifier's vocabulary, its one list: `classify.txt` has each group
-/// where it names it (`{engine}`), and `Facets::tidied` keeps of an answer only
-/// the terms of the group a field is of (`known`: "frame" is every `frame-…`
-/// group). A term is an entry's first word; what follows is said to the model
-/// with it, an engine on a line of its own.
-const VOCABULARY: &[(&str, &[&str])] = &[
-    (
-        "gender",
-        &[
-            "female",
-            "male",
-            "nonbinary",
-            "trans-female",
-            "trans-male",
-            "futanari",
-            "femboy",
-            "nonhuman-ungendered",
-            "user-defined",
-        ],
-    ),
-    (
-        "age",
-        &[
-            "young-adult (18-24)",
-            "adult (25-39)",
-            "mature (40-59)",
-            "older (60+)",
-        ],
-    ),
-    (
-        "pairing",
-        &["for-male-user", "for-female-user", "for-any-user"],
-    ),
-    (
-        "engine",
-        &[
-            "romance: attraction and relationship progression is the payload.",
-            "smut: erotic content is the payload; the scenario exists to enable sex.",
-            "power-struggle: control is contested or exercised (dominance, submission, ownership). Sex serving the power dynamic => power-struggle, not smut.",
-            "corruption: gradual directional transformation (innocence to depravity, training); power-struggle is static control, corruption is change.",
-            "rivalry: competition with non-violent stakes (pride, not blood).",
-            "conflict: hostile stakes — enemy, war, captor-hunts-you, violence.",
-            "psychological: manipulation, obsession, gaslighting, mind games; yandere's home. No open hostility needed.",
-            "mystery: something hidden the chat works to uncover.",
-            "survival: scarcity, danger, escape; the world threatens.",
-            "adventure: exploration, quests, forward motion; the world invites.",
-            "comfort: caretaking, reassurance, healing; emotional safety is the product.",
-            "slice-of-life: low-stakes everyday coexistence; no caretaking mandate.",
-            "drama: interpersonal fallout (betrayal, grief, divorce); the payload is the fallout, not the falling.",
-            "worship: stable devotion asymmetry — char adores/serves user or demands adoration; nothing is contested.",
-            "sandbox: world/setting/system card; the user supplies direction.",
-            "utility: non-roleplay function (assistant, tutor, text game engine).",
-        ],
-    ),
-    (
-        "frame-hierarchy",
-        &[
-            "boss",
-            "subordinate",
-            "teacher",
-            "student",
-            "master",
-            "servant",
-            "servant-domestic",
-            "captor",
-            "captive",
-            "owner",
-            "pet",
-            "bodyguard",
-            "monarch",
-            "knight",
-        ],
-    ),
-    (
-        "frame-intimacy",
-        &[
-            "spouse",
-            "partner",
-            "ex",
-            "crush",
-            "admirer",
-            "betrothed",
-            "stranger",
-            "sugar-benefactor",
-            "sex-worker",
-        ],
-    ),
-    (
-        "frame-kinship",
-        &["step-family", "in-law", "guardian", "ward", "found-family"],
-    ),
-    (
-        "frame-social",
-        &[
-            "friend",
-            "childhood-friend",
-            "roommate",
-            "neighbor",
-            "coworker",
-            "classmate",
-            "rival",
-            "enemy",
-            "bully",
-            "stalker",
-            "client",
-            "customer",
-            "caretaker-medical",
-            "patient",
-            "landlord",
-            "tenant",
-            "celebrity",
-            "fan",
-        ],
-    ),
-    (
-        "frame-otherworldly",
-        &[
-            "deity", "demon", "angel", "monster", "spirit", "vampire", "shifter", "ai", "alien",
-            "summon",
-        ],
-    ),
-    (
-        "frame-structural",
-        &[
-            "narrator (storyteller/GM voice, not a single character)",
-            "ensemble (multiple defined characters)",
-            "scenario (the product is a premise/situation, not a persona — \"scenario card\", \"setting card\", \"CYOA\"; if one persistent character anchors the premise, use that character's frame)",
-            "self-insert-target (user plays the defined character)",
-            "none (utility cards without a relationship)",
-        ],
-    ),
-    ("rating", &["sfw", "suggestive", "nsfw", "nsfw-extreme"]),
-    (
-        "flag-consent",
-        &[
-            "noncon",
-            "dubcon",
-            "cnc",
-            "somnophilia",
-            "mind-control",
-            "free-use",
-        ],
-    ),
-    (
-        "flag-power",
-        &[
-            "bdsm",
-            "femdom",
-            "maledom",
-            "pet-play",
-            "humiliation",
-            "degradation",
-            "praise",
-            "orgasm-control",
-            "chastity",
-            "cbt",
-            "spanking/impact",
-        ],
-    ),
-    (
-        "flag-body",
-        &[
-            "size-difference",
-            "breeding",
-            "pregnancy",
-            "lactation",
-            "oviposition",
-            "tentacles",
-            "monster-sex",
-            "group",
-            "exhibitionism",
-            "voyeurism",
-            "feet",
-            "watersports",
-            "transformation",
-            "futa-content",
-            "incest-themes",
-        ],
-    ),
-    (
-        "flag-relational",
-        &["netorare", "netori", "netorase", "age-gap", "yandere"],
-    ),
-    (
-        "flag-dark",
-        &[
-            "violence",
-            "gore",
-            "torture",
-            "death",
-            "abuse-themes",
-            "self-harm-themes",
-            "substance-use",
-            "body-horror",
-            "psychological-abuse",
-        ],
-    ),
-    (
-        "archetype",
-        &[
-            "hot-cold",
-            "stoic",
-            "shy",
-            "openly-loving",
-            "yandere",
-            "grump",
-            "sunny",
-            "brooding",
-            "dangerous-seducer",
-            "entitled-royal",
-            "refined-aristocrat",
-            "teasing-sadist",
-            "provocative-brat",
-            "lovable-fool",
-            "gentle-giant",
-            "next-door",
-            "rebel",
-            "nerd",
-            "caretaker",
-            "trickster",
-            "animal-eared",
-            "gyaru",
-            "tomboy",
-            "clingy",
-            "maternal",
-        ],
-    ),
-];
-
-/// The term an entry of the vocabulary stands for: its first word.
-fn term(entry: &str) -> &str {
-    entry.split([' ', ':']).next().unwrap_or_default()
-}
-
-/// Whether `word` is of the vocabulary's `group`, or of a group `group-…`.
-fn known(group: &str, word: &str) -> bool {
-    VOCABULARY
-        .iter()
-        .filter(|(name, _)| name.split('-').next() == Some(group))
-        .any(|(_, entries)| entries.iter().any(|entry| term(entry) == word))
-}
-
-/// The classifier's prompt: `classify.txt` with the vocabulary's groups in their places.
-fn classify() -> &'static str {
-    static PROMPT: LazyLock<String> = LazyLock::new(|| {
-        VOCABULARY
-            .iter()
-            .fold(CLASSIFY.to_string(), |prompt, (name, entries)| {
-                let lines = entries.iter().any(|entry| entry.contains(':'));
-                prompt.replace(
-                    &format!("{{{name}}}"),
-                    &entries.join(if lines { "\n  " } else { ", " }),
-                )
-            })
-    });
-    &PROMPT
-}
 
 /// How far the describing of a user's cards has come.
 #[derive(Debug, Serialize, TS)]
@@ -317,88 +62,6 @@ pub struct Describing {
     pub failed: usize,
     /// Why the last of those failed, as the UI words it.
     pub failure: Option<ErrorBody>,
-}
-
-/// What the card's page says of a character without a model: the facts by
-/// which a card is judged (the plan's quality checks).
-#[derive(Debug, Default, Serialize, TS)]
-#[ts(export)]
-pub struct Facts {
-    pub example_dialogue: bool,
-    /// How many greetings a chat can open with.
-    pub greetings: usize,
-    /// Whether the first greeting writes what the user says or does: a line
-    /// that begins `{{user}}:`, or `{{user}}` before a word that ends in -s or
-    /// -ed ("{{user}} walks in").
-    pub(crate) speaks_for_user: bool,
-    /// An estimate of the tokens of the character's texts that go with every
-    /// message: the system prompt, description, personality, scenario, example
-    /// dialogue and the instructions after the chat.
-    pub(crate) permanent_tokens: usize,
-    /// Whether the description alone is over 1,500 tokens.
-    pub(crate) long_description: bool,
-}
-
-/// The facts of the character `id` of `document`.
-pub fn facts(document: &Document, id: &str) -> Facts {
-    let Some(texts) = mapping::character(document, id) else {
-        return Facts::default();
-    };
-    let greetings = document.greetings(id, false);
-    let permanent = [
-        &texts.system_prompt,
-        &texts.description,
-        &texts.personality,
-        &texts.scenario,
-        &texts.mes_example,
-        &texts.post_history_instructions,
-    ];
-    Facts {
-        example_dialogue: !texts.mes_example.trim().is_empty(),
-        speaks_for_user: greetings
-            .first()
-            .is_some_and(|first| speaks_for_user(first)),
-        greetings: greetings.len(),
-        permanent_tokens: permanent.iter().map(|text| tokens::estimate(text)).sum(),
-        long_description: tokens::estimate(&texts.description) > LONG_DESCRIPTION,
-    }
-}
-
-/// Words after `{{user}}` that end in -s or -ed and say what is, not what the user does.
-const NOT_DONE: &[&str] = &[
-    "was",
-    "has",
-    "does",
-    "his",
-    "its",
-    "this",
-    "yes",
-    "across",
-    "always",
-    "perhaps",
-    "unless",
-    "towards",
-    "besides",
-    "sometimes",
-];
-
-fn speaks_for_user(greeting: &str) -> bool {
-    let lower = greeting.to_lowercase();
-    if lower
-        .lines()
-        .any(|line| line.trim_start().starts_with("{{user}}:"))
-    {
-        return true;
-    }
-    lower.split("{{user}}").skip(1).any(|after| {
-        let Some(rest) = after.strip_prefix(' ') else {
-            return false;
-        };
-        let word: String = rest.chars().take_while(|c| c.is_alphabetic()).collect();
-        word.len() > 2
-            && (word.ends_with('s') || word.ends_with("ed"))
-            && !NOT_DONE.contains(&word.as_str())
-    })
 }
 
 /// What the classifier answered, as far as it is read.
@@ -574,65 +237,6 @@ pub enum Outcome {
     },
     /// The classifier's verdict "reject", with its reason.
     Refused(String),
-}
-
-/// What `{{user}}` may read as in a logline that copies a greeting.
-const USER_AS: [&str; 3] = ["you", "user", "the user"];
-
-/// `greeting` with `{{char}}` as `name` and `{{user}}` as `user`, whatever their case.
-fn named(greeting: &str, name: &str, user: &str) -> String {
-    let is = |rest: &str, mark: &str| {
-        rest.get(..mark.len())
-            .is_some_and(|it| it.eq_ignore_ascii_case(mark))
-    };
-    let mut out = String::new();
-    let mut at = 0;
-    while at < greeting.len() {
-        let rest = &greeting[at..];
-        if is(rest, "{{char}}") {
-            out.push_str(name);
-            at += "{{char}}".len();
-        } else if is(rest, "{{user}}") {
-            out.push_str(user);
-            at += "{{user}}".len();
-        } else {
-            let c = rest.chars().next().unwrap_or(' ');
-            out.push(c);
-            at += c.len_utf8();
-        }
-    }
-    out
-}
-
-/// Whether `logline` is a greeting of `card` (`card_text`), or its start where
-/// the logline was cut: by its words alone, whatever their case and marks, its
-/// `{{char}}` as the character's name and `{{user}}` as any of [`USER_AS`].
-fn copies_a_greeting(card: &str, logline: &str) -> bool {
-    let words = |text: &str| -> String {
-        text.split(|c: char| !c.is_alphanumeric())
-            .filter(|word| !word.is_empty())
-            .collect::<Vec<_>>()
-            .join(" ")
-            .to_lowercase()
-    };
-    let logline = words(logline);
-    let Ok(card) = serde_json::from_str::<Value>(card) else {
-        return false;
-    };
-    let characters = card["characters"].as_array().cloned().unwrap_or_default();
-    !logline.is_empty()
-        && characters.iter().any(|character| {
-            let others = character["alternate_greetings"].as_array().cloned();
-            let name = character["name"].as_str().unwrap_or_default();
-            std::iter::once(character["first_mes"].clone())
-                .chain(others.unwrap_or_default())
-                .filter_map(|greeting| greeting.as_str().map(str::to_string))
-                .any(|greeting| {
-                    USER_AS
-                        .iter()
-                        .any(|user| words(&named(&greeting, name, user)).starts_with(&logline))
-                })
-        })
 }
 
 /// Asks the provider's model to classify the card and, unless it refuses the
@@ -859,6 +463,22 @@ pub fn of_card(db: &dyn Storage, card_id: i64) -> anyhow::Result<(String, Vec<St
     }))
 }
 
+/// The gender every character of the described card has, where it is female or male;
+/// none where they differ, are anything else, or the card is not described.
+pub fn one_gender(db: &dyn Storage, card_id: i64) -> anyhow::Result<Option<Gender>> {
+    let facets = db.description(card_id)?.map(|(_, facets)| facets);
+    let facets: Facets = facets
+        .and_then(|facets| serde_json::from_str(&facets).ok())
+        .unwrap_or_default();
+    let all = |gender| facets.characters.iter().all(|one| one.gender == gender);
+    Ok(match facets.characters.is_empty() {
+        true => None,
+        false if all("female") => Some(Gender::Female),
+        false if all("male") => Some(Gender::Male),
+        false => None,
+    })
+}
+
 /// Gives the described card `card_id` the summary `summary`, as the user
 /// wrote it on the card's page; it stays when the card is described again.
 /// Refused: an empty summary, and a card not described, which has none.
@@ -885,60 +505,4 @@ pub(crate) fn own_after(own: &[String], before: &[String], after: &[String]) -> 
         .filter(|tag| has(own, tag) || !has(before, tag))
         .cloned()
         .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_greeting_speaks_for_the_user_only_where_a_verb_follows_the_macro() {
-        assert!(speaks_for_user("{{user}} nods and sits."));
-        assert!(speaks_for_user("{{user}} walks in."));
-        for greeting in [
-            "She spots {{user}} across the room.",
-            "{{user}} always sat here.",
-            "{{user}} perhaps knows.",
-            "Unless {{user}} unless the rain stops.",
-        ] {
-            assert!(!speaks_for_user(greeting), "{greeting}");
-        }
-    }
-
-    /// Every group of the vocabulary has its place in the classifier's prompt, and no place is left unfilled.
-    #[test]
-    fn the_classifier_is_told_every_term_it_may_answer() {
-        let prompt = classify();
-        for (name, entries) in VOCABULARY {
-            assert!(!prompt.contains(&format!("{{{name}}}")), "{name}");
-            assert!(entries.iter().all(|entry| prompt.contains(entry)), "{name}");
-        }
-        let marks = CLASSIFY.matches('{').count() - prompt.matches('{').count();
-        assert_eq!(marks, VOCABULARY.len());
-        assert!(known("frame", "self-insert-target") && known("flag", "spanking/impact"));
-        assert!(known("age", "older") && !known("age", "unspecified") && !known("frame", "frame"));
-    }
-
-    #[test]
-    fn a_logline_that_copies_a_greeting_is_no_logline() {
-        let card = r#"{"characters": [{"first_mes": "*She looks up.* Course plotted. Coffee is in the galley, captain.", "alternate_greetings": ["Morning."]}]}"#;
-        assert!(copies_a_greeting(
-            card,
-            "She looks up. Course plotted. Coffee is in the galley, captain."
-        ));
-        assert!(copies_a_greeting(card, "Morning"));
-        assert!(!copies_a_greeting(
-            card,
-            "A ship's navigator who keeps the coffee hot."
-        ));
-    }
-
-    #[test]
-    fn a_greeting_is_compared_with_its_names_in_place() {
-        let card =
-            r#"{"characters": [{"name": "Mira", "first_mes": "{{char}} hands {{User}} a cup."}]}"#;
-        assert!(copies_a_greeting(card, "Mira hands you a cup."));
-        assert!(copies_a_greeting(card, "Mira hands the user a cup."));
-        assert!(!copies_a_greeting(card, "Mira hands nobody a cup."));
-    }
 }

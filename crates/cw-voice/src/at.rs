@@ -11,7 +11,8 @@
 //! Kokoro-FastAPI answers `GET <base>/audio/voices` (`{"voices": [...]}`),
 //! Together `GET <base>/voices` (`{"data": [{"model", "voices"}]}`). Any other
 //! is asked both ways; one listing none is asked without a voice. The voice sent
-//! (`pick`) is the first asked that it lists, else its first.
+//! (`pick`) is the first asked that it lists; a character without one gets one
+//! by itself, as on this computer; else its first.
 
 use anyhow::{Context, bail};
 use cw_core::{Code, Fail};
@@ -19,6 +20,8 @@ use cw_platform::http::{Client, Response};
 use cw_provider::{self as provider, Provider};
 use futures_util::{Stream, StreamExt};
 use serde_json::json;
+
+use crate::own::automatic;
 
 /// What a provider's voice's id starts with among the account's voices.
 pub const PREFIX: &str = "at:";
@@ -116,16 +119,31 @@ pub async fn voices(http: &Client, provider: &Provider) -> anyhow::Result<Vec<St
     Ok(Vec::new())
 }
 
-/// The voice to send of those `listed`: the first of `asked` (ids: `PREFIX`
-/// and the name) that is listed, else the first listed; none where none is.
-pub fn pick<'a>(listed: &'a [String], asked: &[Option<&str>]) -> Option<&'a str> {
-    asked
-        .iter()
-        .flatten()
-        .filter_map(|id| id.strip_prefix(PREFIX))
-        .find_map(|name| listed.iter().find(|voice| *voice == name))
-        .or(listed.first())
-        .map(String::as_str)
+/// The voice to send of those `listed` (ids are `PREFIX` and the name): the
+/// first listed of `asked`, the one set for the card and, where a card is
+/// named, the one it gets by itself (`automatic`), else the default: the
+/// `account`'s where listed, else the first listed. None where none is listed.
+pub fn pick<'a>(
+    listed: &'a [String],
+    asked: Option<&str>,
+    character: Option<(i64, Option<&str>)>,
+    account: Option<&str>,
+) -> Option<&'a str> {
+    let find = |id: Option<&str>| {
+        let name = id?.strip_prefix(PREFIX)?;
+        listed
+            .iter()
+            .map(String::as_str)
+            .find(|voice| *voice == name)
+    };
+    let default = find(account).or(listed.first().map(String::as_str))?;
+    let of_character = |(card, set): (i64, Option<&str>)| {
+        let others = listed.iter().map(String::as_str);
+        let others = others.filter(|voice| *voice != default).collect();
+        find(set).or_else(|| automatic(others, card, &[]))
+    };
+    let voice = find(asked).or_else(|| character.and_then(of_character));
+    Some(voice.unwrap_or(default))
 }
 
 /// The most characters asked at once: OpenAI's speech takes 4,096.
@@ -284,12 +302,30 @@ mod tests {
     #[test]
     fn the_voice_sent_is_the_first_asked_that_is_listed_else_the_first_listed() {
         let listed = ["nova".to_string(), "echo".to_string()];
-        let asked = [None, Some("marius"), Some("at:echo")];
-        assert_eq!(pick(&listed, &asked), Some("echo"));
+        assert_eq!(pick(&listed, None, None, Some("at:echo")), Some("echo"));
+        let set = Some((1, Some("at:nova")));
+        assert_eq!(pick(&listed, Some("marius"), set, None), Some("nova"));
+        assert_eq!(pick(&listed, Some("at:echo"), set, None), Some("echo"));
         assert_eq!(
-            pick(&listed, &[Some("at:gone"), Some("alba")]),
+            pick(&listed, Some("at:gone"), None, Some("alba")),
             Some("nova")
         );
-        assert_eq!(pick(&[], &[Some("at:echo")]), None);
+        assert_eq!(pick(&[], None, set, Some("at:echo")), None);
+    }
+
+    #[test]
+    fn a_character_without_a_voice_gets_one_of_the_others_the_default_only_where_it_is_alone() {
+        let listed = ["nova", "echo", "sage"].map(str::to_string);
+        for card in 1..9 {
+            let voice = |set, account| pick(&listed, None, Some((card, set)), account);
+            let first = if card % 2 == 0 { "echo" } else { "sage" };
+            assert_eq!(voice(None, None), Some(first));
+            // One that is gone, or this computer's, counts as none.
+            assert_eq!(voice(Some("at:gone"), None), Some(first));
+            assert_eq!(voice(Some("marius"), None), Some(first));
+            assert_ne!(voice(None, Some("at:sage")), Some("sage"));
+            let alone = &listed[..1];
+            assert_eq!(pick(alone, None, Some((card, None)), None), Some("nova"));
+        }
     }
 }

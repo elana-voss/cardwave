@@ -1,11 +1,9 @@
-//! `ask` against the pretend model, and against a small server of fixed answers
-//! where what was sent or the count of requests is the point.
-
-use std::io::{Read, Write};
-use std::net::TcpListener;
-use std::sync::{Arc, Mutex};
+//! `ask` against the pretend model, and against a stand-in server of fixed
+//! answers where what was sent or the count of requests is the point. Trap:
+//! a request past the script gets the stand-in's 404.
 
 use serde_json::{Value, json};
+use wiremock::{Mock, MockServer, ResponseTemplate, matchers::any};
 
 use super::*;
 use crate::{client, pretend};
@@ -47,52 +45,42 @@ fn said(content: &str, finish: &str) -> (u16, Value) {
     (200, json!({ "choices": [choice] }))
 }
 
-/// A server that answers each request with the next of `answers`, and what it was asked.
-fn scripted(answers: Vec<(u16, Value)>) -> (String, Arc<Mutex<Vec<Value>>>) {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = format!("http://{}/v1", listener.local_addr().unwrap());
-    let asked = Arc::new(Mutex::new(Vec::new()));
-    let kept = asked.clone();
-    std::thread::spawn(move || {
-        for (status, answer) in answers {
-            let (mut socket, _) = listener.accept().unwrap();
-            let (mut read, mut end) = (Vec::new(), None);
-            let mut length = 0;
-            while end.is_none_or(|end| read.len() < end + length) {
-                let mut more = [0; 4096];
-                let got = socket.read(&mut more).unwrap();
-                read.extend_from_slice(&more[..got]);
-                if end.is_none()
-                    && let Some(at) = read.windows(4).position(|w| w == b"\r\n\r\n")
-                {
-                    end = Some(at + 4);
-                    let head = String::from_utf8_lossy(&read[..at]).to_lowercase();
-                    let field = head.split("content-length: ").nth(1).unwrap();
-                    length = field.lines().next().unwrap().trim().parse().unwrap();
-                }
-            }
-            let body = &read[end.unwrap()..];
-            kept.lock()
-                .unwrap()
-                .push(serde_json::from_slice(body).unwrap());
-            let answer = answer.to_string();
-            let sent = format!(
-                "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{answer}",
-                answer.len()
-            );
-            socket.write_all(sent.as_bytes()).unwrap();
-        }
-    });
-    (address, asked)
+/// A server that answers each request with the next of `answers`.
+async fn scripted(answers: Vec<(u16, Value)>) -> MockServer {
+    let server = MockServer::start().await;
+    // Of mocks alike, the first mounted that has answers left answers.
+    for (status, answer) in answers {
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(status).set_body_json(answer))
+            .up_to_n_times(1)
+            .mount(&server)
+            .await;
+    }
+    server
+}
+
+/// The address of `server` as an OpenAI-form provider's.
+fn address(server: &MockServer) -> String {
+    format!("{}/v1", server.uri())
+}
+
+/// The bodies `server` was sent, in order.
+async fn asked(server: &MockServer) -> Vec<Value> {
+    let requests = server.received_requests().await.unwrap();
+    requests.iter().map(|r| r.body_json().unwrap()).collect()
 }
 
 /// What `answers` come to, with what was asked.
 async fn run(answers: Vec<(u16, Value)>, limit: u32) -> (anyhow::Result<Value>, Vec<Value>) {
-    let (address, asked) = scripted(answers);
+    let server = scripted(answers).await;
     let http = client().unwrap();
-    let got = ask(&http, &provider(&address, false), &question("Hi.", limit)).await;
-    let asked = asked.lock().unwrap().clone();
-    (got, asked)
+    let got = ask(
+        &http,
+        &provider(&address(&server), false),
+        &question("Hi.", limit),
+    )
+    .await;
+    (got, asked(&server).await)
 }
 
 fn code(failure: &anyhow::Error) -> Code {
@@ -106,14 +94,16 @@ fn system(asked: &Value) -> &str {
 
 #[tokio::test]
 async fn a_question_may_name_its_own_temperature() {
-    let (address, asked) = scripted(vec![said(FITTING, "stop")]);
+    let server = scripted(vec![said(FITTING, "stop")]).await;
     let http = client().unwrap();
     let cold = Question {
         temperature: Some(0.0),
         ..question("Hi.", LIMIT)
     };
-    ask(&http, &provider(&address, false), &cold).await.unwrap();
-    assert_eq!(asked.lock().unwrap()[0]["temperature"], 0.0);
+    ask(&http, &provider(&address(&server), false), &cold)
+        .await
+        .unwrap();
+    assert_eq!(asked(&server).await[0]["temperature"], 0.0);
 }
 
 #[tokio::test]

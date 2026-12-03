@@ -12,7 +12,8 @@
 //! (`content-language`). One text at a time; one whose page has gone is not
 //! begun, a dropped answer stops at the next piece; a failure before the first
 //! sound is the answer, after it breaks off. The model loads at the first
-//! reading and is let go `IDLE` after (about 1.5 GB). At a provider: `voice::at`.
+//! reading and is let go `IDLE` after (about 1.5 GB). The voice: `own::voice_of`;
+//! at a provider: `voice::at`.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -28,12 +29,13 @@ use axum::{Json, Router};
 use cw_core::NotFound;
 use cw_core::{Code, ErrorBody, Fail};
 use cw_core::{Events, PageEvent};
-use cw_library::settings;
+use cw_library::settings::{self, Settings};
+use cw_library::{cards, describe};
 use cw_modelfiles::{self as fetching, Begun, DownloadState, Fetches};
 use cw_platform::http::Client;
 use cw_provider::Provider;
 use cw_provider::kinds::{self, Kind};
-use cw_voice::own::{self, Chosen};
+use cw_voice::own::{self, Character, Chosen};
 use cw_voice::{self as voice, Part, Setup, Speak, Stretch};
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
@@ -418,8 +420,8 @@ async fn remove_language(
     state_of(&state, user).await.map(Json)
 }
 
-/// A text to read aloud, in the voice `voice`, else in the voice of the card
-/// `card` (the character's whose message it is), else in the account's.
+/// A text to read aloud, in the voice `voice`, else in that of the card `card`
+/// (the character's who speaks it), else, as narration, in the account's.
 #[derive(Deserialize, TS)]
 #[ts(export, optional_fields)]
 pub(crate) struct SpeakText {
@@ -439,6 +441,11 @@ fn samples(sound: &[f32]) -> Bytes {
     cw_voice::pcm16(sound).into()
 }
 
+/// How fast the account has texts read.
+fn speed_of(settings: &Settings) -> f64 {
+    f64::from(settings.voice_speed) / 100.0
+}
+
 async fn speak(
     State(state): State<AppState>,
     User(user): User,
@@ -451,29 +458,37 @@ async fn speak(
     let (settings, at, card) = state
         .run(move |db| {
             let at = kinds::provider_of(db, user, Kind::Voice)?;
-            // This computer's voice reads the card's in `voice_of`.
-            let card = match (asked.card, &at) {
-                (Some(card), Some(_)) => own::card_voice(db, user, card)?,
-                _ => None,
+            let settings = settings::get(db, user)?;
+            let Some(card) = asked.card else {
+                return Ok((settings, at, None));
             };
-            Ok((settings::get(db, user)?, at, card))
+            // A card that is not the user's counts as none.
+            if cards::title(db, user, card)?.is_none() {
+                return Ok((settings, at, None));
+            }
+            Ok((settings, at, Some(card)))
         })
         .await?;
-    let speed = f64::from(settings.voice_speed) / 100.0;
     if let Some(provider) = at {
-        let voices = [
-            asked.voice.as_deref(),
-            card.as_deref(),
-            settings.voice.as_deref(),
-        ];
-        return speak_at(&state, &provider, &text, speed, voices, settings.language).await;
+        return speak_at(&state, user, &provider, &asked, card, settings).await;
     }
     if !state.voice.ready() {
         Err(Fail::new(Code::VoiceNotDownloaded))?;
     }
-    let (voice, card, account) = (asked.voice, asked.card, settings.voice.clone());
+    let (language, code) = {
+        let voice = &state.voice;
+        let (language, _, code) = voice.setup.reads_in(&voice.folder, &settings.language);
+        (language.to_string(), code.to_string())
+    };
+    let (voice, account, read_in) = (asked.voice, settings.voice.clone(), code.clone());
     let chosen = state
-        .run(move |db| own::voice_of(db, user, voice.as_deref(), card, account.as_deref()))
+        .run(move |db| {
+            let character = card.map(|card| {
+                describe::one_gender(db, card).map(|gender| Character { card, gender })
+            });
+            let (voice, account) = (voice.as_deref(), account.as_deref());
+            own::voice_of(db, user, voice, character.transpose()?, account, &read_in)
+        })
         .await?;
     let recording = match &chosen {
         Chosen::Shipped(shipped) => {
@@ -482,11 +497,7 @@ async fn speak(
         }
         Chosen::Own { recording, .. } => recording.clone(),
     };
-    let (language, code) = {
-        let voice = &state.voice;
-        let (language, _, code) = voice.setup.reads_in(&voice.folder, &settings.language);
-        (language.to_string(), code.to_string())
-    };
+    let speed = speed_of(&settings);
     let (sender, mut pieces) = tokio::sync::mpsc::channel::<Piece>(4);
     let reading = Reading {
         voice: chosen.id().to_string(),
@@ -520,21 +531,29 @@ async fn speak(
     Ok(sound(code, Body::from_stream(body)))
 }
 
-/// Reads `text` at `provider`, in the first of `voices` it lists, else its own.
+/// Reads `asked` at `provider`, in the voice `voice::at::pick` takes; `card`
+/// is the user's whose character speaks.
 async fn speak_at(
     state: &AppState,
+    user: i64,
     provider: &Provider,
-    text: &str,
-    speed: f64,
-    voices: [Option<&str>; 3],
-    language: String,
+    asked: &SpeakText,
+    card: Option<i64>,
+    settings: Settings,
 ) -> ApiResult<Response> {
+    let set = match card {
+        Some(card) => state.run(move |db| own::card_voice(db, user, card)).await?,
+        None => None,
+    };
     let http = &state.voice.http;
     let listed = voice::at::voices(http, provider).await?;
-    let voice = voice::at::pick(&listed, &voices).map(str::to_string);
-    let sound = voice::at::read(http, provider, text, speed, voice).await?;
+    let (picked, account) = (asked.voice.as_deref(), settings.voice.as_deref());
+    let character = card.map(|card| (card, set.as_deref()));
+    let voice = voice::at::pick(&listed, picked, character, account).map(str::to_string);
+    let text = asked.text.trim();
+    let sound = voice::at::read(http, provider, text, speed_of(&settings), voice).await?;
     let body = Body::from_stream(sound.map(|piece| piece.map(Bytes::from)));
-    Ok(self::sound(language, body))
+    Ok(self::sound(settings.language, body))
 }
 
 /// The answer of a reading: its samples, `body`, in the language `code`.

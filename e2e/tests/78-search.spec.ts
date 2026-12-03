@@ -4,7 +4,7 @@ import { picture, SIZES, stopClock, THEMES } from "../pictures";
 
 // Search Cardwave (board "Tabs · search"): Ctrl+K or the magnifier opens the panel, which searches as typed and
 // shows the hits by group; a click opens a hit in the tab in view, Ctrl+Enter and "Open in a new tab" in a new
-// one; a lorebook's entry opens the lorebook on it, a setting its page scrolled to it; Escape closes, and it
+// one; a lorebook's entry opens the lorebook on it, a setting its page scrolled to it, a message its chat scrolled to it; Escape closes, and it
 // opens again with its words. The file's server has no search model, so the words alone find. The settings'
 // labels are web/src/setting-labels.ts's, which the pages draw from; the voices' names are the server's.
 
@@ -40,7 +40,7 @@ test("Ctrl+K finds characters, chats, lorebooks' entries and personas by their w
   await page.keyboard.press("Control+k");
   await expect(field(page)).toBeFocused();
   // Nothing typed, a line says what it searches.
-  await expect(panel(page).getByText("Characters, chats, lorebooks, memories, documents and pages")).toBeVisible();
+  await expect(panel(page).getByText("Characters, chats and their messages, lorebooks, memories, documents and pages")).toBeVisible();
   await field(page).fill("mira");
   await expect(panel(page).getByRole("group")).toHaveText([/^Characters/, /^Lorebooks/, /^Chats/, /^Personas/]);
   await expect(hit(page, "North Light")).toContainText("as Mira · sea · storm");
@@ -73,7 +73,6 @@ test("Ctrl+K finds characters, chats, lorebooks' entries and personas by their w
   await page.keyboard.press("Control+k");
   await field(page).fill("pineapple");
   await expect(panel(page).getByText("Nothing found for “pineapple”.")).toBeVisible();
-  await expect(panel(page).getByText("The words of messages are not searched; try the chat’s character.")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(panel(page)).toBeHidden();
 });
@@ -143,3 +142,60 @@ for (const [width, height] of SIZES) {
     });
   }
 }
+
+// After the picture, whose rail would show its chat.
+test("a message is found by its words and opens its chat scrolled to it, from another page and in the chat", async ({ page, request }) => {
+  const chat = await request.post("/api/chats", { data: { characters: [], model: null } });
+  expect(chat.status(), await chat.text()).toBe(201);
+  const { id } = (await chat.json()).chat;
+  for (let n = 0; n < 40; n++) {
+    const content = n === 4 ? "Five of them kept the zeppelin aloft." : n === 30 ? "The zeppelin is gone." : `Line ${n}. ${"The tide comes in. ".repeat(20)}`;
+    const sent = await request.post(`/api/chats/${id}/messages`, { data: { content } });
+    expect(sent.status(), await sent.text()).toBe(201);
+  }
+  await page.goto("/#/library");
+  await page.keyboard.press("Control+k");
+  await field(page).fill("zeppelin");
+  const messages = panel(page).getByRole("group", { name: "Messages" });
+  await expect(messages.locator(".hit")).toHaveCount(2);
+  // The newest first.
+  await expect(messages.locator(".hit")).toContainText(["The zeppelin is gone.", "Five of them kept the zeppelin aloft."]);
+  const early = page.locator("article.msg", { hasText: "Five of them kept" });
+  await messages.locator(".hit").nth(1).click();
+  await expect(page).toHaveURL(new RegExp(`#/chats/${id}$`));
+  await expect(early).toBeInViewport();
+  await expect(early).toHaveClass(/found/);
+  // Still there when the mark goes: nothing scrolled the chat to its end after it.
+  await expect(early).not.toHaveClass(/found/);
+  await expect(early).toBeInViewport();
+  // In the chat already: the other message, then the first again.
+  await page.keyboard.press("Control+k");
+  await messages.locator(".hit").nth(0).click();
+  await expect(page.locator("article.msg", { hasText: "The zeppelin is gone." })).toBeInViewport();
+  await expect(early).not.toBeInViewport();
+  // From another tab, the chat's own left at its end, whose place is held.
+  await page.locator("article.msg").last().scrollIntoViewIfNeeded();
+  await page.keyboard.press("Control+k");
+  await field(page).fill("captain rell");
+  await hit(page, "Captain Rell").hover();
+  await page.keyboard.press("Control+Enter");
+  await expect(tabTitles(page)).toHaveCount(2);
+  await page.keyboard.press("Control+k");
+  await field(page).fill("zeppelin");
+  await messages.locator(".hit").nth(1).click();
+  await expect(page).toHaveURL(new RegExp(`#/chats/${id}$`));
+  await expect(tabTitles(page)).toHaveCount(2);
+  await expect(early).toBeInViewport();
+  await expect(early).not.toHaveClass(/found/);
+  await expect(early).toBeInViewport();
+  // After a start with another tab in view: the chat's page is made anew, where it was left is not put back over the message.
+  await page.locator("article.msg").last().scrollIntoViewIfNeeded();
+  await tabTitles(page).filter({ hasText: "Personas" }).click();
+  await page.reload();
+  await page.keyboard.press("Control+k");
+  await field(page).fill("zeppelin");
+  await messages.locator(".hit").nth(1).click();
+  await expect(early).toHaveClass(/found/);
+  await expect(early).not.toHaveClass(/found/);
+  await expect(early).toBeInViewport();
+});

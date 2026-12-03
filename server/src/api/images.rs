@@ -7,18 +7,20 @@
 //! has a picture made for the chat and answers with its message, 201, once it
 //! is there: the worker model writes its words (424 without a provider), the
 //! image model makes it, which may take minutes on a ComfyUI, and nothing is
-//! kept of one that failed. `GET /api/messages/{id}/picture` is the picture;
+//! kept of one that failed. `GET /api/messages/{id}/picture` is the picture,
+//! with `?size=320x320` made small for a list (`images::small`), which the browser
+//! keeps where its address names the picture's time too (`&at=`);
 //! `POST` there makes it anew of the words given ("Make again"), which the
 //! worker model writes out as typed words are, as another version of the message.
 //! The message says the words typed, the image model gets the worker model's.
 
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use cw_chat::chats::{self, MessageView};
-use cw_chat::images::{self, ImageModelView};
+use cw_chat::images::{self, ImageModelView, SmallSize};
 use cw_core::{Code, Fail};
 use cw_provider as provider;
 use cw_provider::models::{ListModels, ListedModels};
@@ -148,13 +150,42 @@ async fn remake(
     Ok((StatusCode::CREATED, Json(message)))
 }
 
+/// How a chat's picture is asked for, in its address: `?size=320x320&at=1764000000000`.
+#[derive(Deserialize, TS)]
+#[ts(export, optional_fields)]
+pub(crate) struct PictureQuery {
+    /// The size a list draws it in; the whole picture when left out.
+    pub size: Option<SmallSize>,
+    /// When the picture was made (a small copy's alone): its message's number may
+    /// come again, and with the time the browser may keep the small copy.
+    pub at: Option<i64>,
+}
+
+/// The picture of the message `id`: the whole one, or made small for a list.
 async fn picture(
     State(state): State<AppState>,
     User(user): User,
     Path(id): Path<i64>,
+    Query(asked): Query<PictureQuery>,
 ) -> ApiResult<Response> {
-    let picture = state.run(move |db| images::picture(db, user, id)).await?;
-    Ok(super::fresh_file(picture.mime, picture.data))
+    let PictureQuery { size, at } = asked;
+    let picture = state
+        .run(move |db| {
+            let picture = images::picture(db, user, id)?;
+            Ok(match size {
+                Some(size) => images::small(picture, size),
+                None => picture,
+            })
+        })
+        .await?;
+    Ok(match (size, at) {
+        (Some(_), Some(_)) => super::stored_file(
+            picture.mime,
+            picture.data,
+            "private, max-age=31536000, immutable",
+        ),
+        _ => super::fresh_file(picture.mime, picture.data),
+    })
 }
 
 // This file's routes as tools (`tools::app`), which build.rs lists.

@@ -1,9 +1,12 @@
 //! Prompt caching for Claude models: Anthropic caches a prompt's start only
-//! where the request marks it (`cache_control`), which OpenRouter and NanoGPT
-//! pass on (`own.toml`'s `own_api`); OpenAI, DeepSeek and Gemini cache by
-//! themselves, and Anthropic's own OpenAI form takes no mark. [`marks`] tells
-//! whether a request is marked, [`mark`] puts the marks on its messages where
-//! the prompt's builder says its steady start ends (`BuiltPrompt::cache_at`).
+//! where the request marks it (`cache_control`), in its own Messages form
+//! (`anthropic`) and as OpenRouter and NanoGPT pass it on (`own.toml`'s
+//! `own_api`); OpenAI, DeepSeek and Gemini cache by themselves. [`marks`] tells
+//! whether a provider's requests are marked, as a [`Marking`], the only maker
+//! of a request's [`Marks`]: a caller hands the places, never the marks, so
+//! none reaches a provider that takes none. [`mark`] puts them on a request's
+//! messages where the prompt's builder says its steady start ends
+//! (`BuiltPrompt::cache_at`).
 //! A cache lasts 5 minutes from its last use (the owner's choice over 1 hour).
 //! Trap: NanoGPT bills a marked request outside a subscription, so a NanoGPT
 //! key is marked only once its usage says no subscription is active; that
@@ -24,20 +27,54 @@ const BELIEVED: Duration = Duration::from_secs(60 * 60);
 /// each reply, and a key is not left unmarked long.
 const UNREAD: Duration = Duration::from_secs(60);
 
-/// Whether the request of `provider` carries cache marks: to a Claude model
-/// through OpenRouter, or through NanoGPT for a key without an active
-/// subscription; never where that could not be read.
-pub async fn marks(http: &Http, provider: &Provider) -> bool {
+/// Whether the requests of `provider` carry cache marks: to a Claude model
+/// at Anthropic or through OpenRouter, or through NanoGPT for a key without an active
+/// subscription; never where that could not be read. Asked once per reply, so
+/// each of its rounds is marked alike.
+pub async fn marks(http: &Http, provider: &Provider) -> Marking {
     if !is_claude(&provider.model) {
-        return false;
+        return Marking(false);
     }
-    match list::own_api(&provider.base_url) {
-        Some(OwnApi::OpenRouter) => true,
+    Marking(match list::own_api(&provider.base_url) {
+        Some(OwnApi::OpenRouter | OwnApi::Anthropic) => true,
         Some(OwnApi::NanoGpt) => {
             let subscribed = http.subscriptions.active(http, provider).await;
             subscribed == Some(false)
         }
         None => false,
+    })
+}
+
+/// The answer of [`marks`]: whether a provider's requests carry cache marks.
+/// Only [`marks`] makes one that does; the default carries none.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Marking(bool);
+
+impl Marking {
+    /// Whether the requests carry marks.
+    pub fn carried(self) -> bool {
+        self.0
+    }
+
+    /// A request's marks at `places` (`BuiltPrompt::cache_at`): those places
+    /// where the requests carry marks, none where they do not.
+    pub fn at(self, places: &[usize]) -> Marks<'_> {
+        Marks(if self.0 { places } else { &[] })
+    }
+}
+
+/// The messages a request marks as ending the prompt's steady start, made by
+/// [`Marking::at`] alone; [`Marks::NONE`] is a request without.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Marks<'a>(pub(crate) &'a [usize]);
+
+impl Marks<'_> {
+    /// No marks.
+    pub const NONE: Marks<'static> = Marks(&[]);
+
+    /// Whether a message is marked.
+    pub fn carried(self) -> bool {
+        !self.0.is_empty()
     }
 }
 
@@ -51,8 +88,8 @@ fn is_claude(model: &str) -> bool {
 /// its content becomes a list of parts, as a message with pictures has, and
 /// its last text part carries the mark. A message without text stays as it
 /// is: Anthropic refuses an empty text part.
-pub(crate) fn mark(messages: &mut Value, at: &[usize]) {
-    for &index in at {
+pub(crate) fn mark(messages: &mut Value, at: Marks) {
+    for &index in at.0 {
         let Some(message) = messages.get_mut(index) else {
             continue;
         };
@@ -92,21 +129,14 @@ impl Subscriptions {
     /// within [`believed`]; read anew past it.
     async fn active(&self, http: &Http, provider: &Provider) -> Option<bool> {
         let key = &provider.api_key;
-        if let Some((read, active)) = self.lock().get(key)
+        if let Some((read, active)) = cw_core::lock(&self.0).get(key)
             && read.elapsed() < believed(*active)
         {
             return *active;
         }
         let active = subscription::active(http, &provider.base_url, key).await;
-        self.lock().insert(key.clone(), (Instant::now(), active));
+        cw_core::lock(&self.0).insert(key.clone(), (Instant::now(), active));
         active
-    }
-
-    fn lock(&self) -> std::sync::MutexGuard<'_, Read> {
-        // A thread that panicked holding it left a whole map: each entry is written at once.
-        self.0
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 }
 
@@ -139,7 +169,7 @@ mod tests {
             { "role": "assistant", "content": "", "tool_calls": [] },
             { "role": "user", "content": "Bye" }
         ]);
-        mark(&mut messages, &[0, 1, 2, 9]);
+        mark(&mut messages, Marks(&[0, 1, 2, 9]));
         let ephemeral = json!({ "type": "ephemeral" });
         assert_eq!(
             messages[0]["content"],
@@ -150,6 +180,18 @@ mod tests {
         // No text: unmarked, as it was; an index past the end is no message.
         assert_eq!(messages[2]["content"], "");
         assert_eq!(messages[3]["content"], "Bye");
+    }
+
+    /// A request is marked only where [`marks`] said the provider takes marks:
+    /// a caller's places alone carry none.
+    #[test]
+    fn a_request_is_marked_only_where_the_provider_takes_marks() {
+        let places = [0, 3];
+        assert_eq!(Marking::default().at(&places), Marks::NONE);
+        assert!(!Marking::default().at(&places).carried());
+        assert_eq!(Marking(true).at(&places), Marks(&[0, 3]));
+        assert!(Marking(true).at(&places).carried());
+        assert!(!Marking(true).at(&[]).carried());
     }
 
     /// A key's subscription as read is believed an hour; a read that failed

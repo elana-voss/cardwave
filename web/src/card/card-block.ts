@@ -9,6 +9,7 @@
 // Trap: what a text shows is held in its block while its save waits (`put`), as the page's card has it only once
 // saved.
 import { rewrite } from "../api/client";
+import { setOff } from "../off";
 import type { AiTool } from "../api/generated/AiTool";
 import type { CardContext } from "../api/generated/CardContext";
 import type { CardEdit } from "../api/generated/CardEdit";
@@ -220,10 +221,10 @@ function shown<T>(page: CardPage<T>, b: Block, spec: BlockSpec<T>, clamp: boolea
     section.classList.remove("offered", "is-open");
     foot.hidden = true;
     content.tabIndex = 0;
-    if (clock) clock.disabled = false;
+    if (clock) setOff(clock, null);
   }
   // An empty text has nothing for the AI tools to change.
-  if (ai && !section.classList.contains("is-open")) ai.disabled = !text.trim();
+  if (ai && !section.classList.contains("is-open")) setOff(ai, text.trim() ? null : wording("off-write-first"));
   if (!text.trim()) return [el("p", { className: "empty" }, spec.empty ?? wording("card-block-empty-click-to-write", { what: spec.what }))];
   // Grey while the whole card's tools have still to change it.
   const md = el("div", { className: offered ? "md working" : "md" }, ...markdown(page.names ? named(text, page.names()) : text));
@@ -234,8 +235,8 @@ function shown<T>(page: CardPage<T>, b: Block, spec: BlockSpec<T>, clamp: boolea
 /** The whole card's change of the text at `at`, inside it against `text`, with Keep and Undo; neither tool opens meanwhile. */
 function offer<T>(page: CardPage<T>, b: Block, at: string, text: string, change: Change): HTMLElement {
   b.section.classList.add("offered", "is-open");
-  if (b.ai) b.ai.disabled = true;
-  if (b.clock) b.clock.disabled = true;
+  if (b.ai) setOff(b.ai, wording("off-keep-or-undo"));
+  if (b.clock) setOff(b.clock, wording("off-keep-or-undo"));
   const keep = () => {
     page.whole?.settle(at);
     // `put` holds the new text at once, so the text shows it while it is saved.
@@ -385,8 +386,8 @@ function aiTools<T>(page: CardPage<T>, b: Block, button: HTMLButtonElement, labe
   /** Whether the tools are taken: their menu open (where the button closes it), the model writing or its change shown. */
   const busy = (on: boolean) => {
     section.classList.toggle("is-open", on);
-    button.disabled = (on && !listening) || !b.now().trim();
-    if (clock) clock.disabled = on;
+    setOff(button, on && !listening ? wording("off-wait") : b.now().trim() ? null : wording("off-write-first"));
+    if (clock) setOff(clock, on ? wording("off-wait") : null);
   };
   const shut = () => {
     list.remove();

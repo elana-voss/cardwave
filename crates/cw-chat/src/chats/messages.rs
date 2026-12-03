@@ -4,7 +4,9 @@
 //! (`deleted_from is null`, kept for its Undo until the next deletion or the
 //! server's start, `purge_deleted`). A message not complete is a reply being written:
 //! the chat takes nothing else until it ends (`BUSY`). A reply keeps the lore,
-//! the context its prompt took and its parts' tokens (`save_used`), the tools
+//! the context its prompt took and its parts' tokens (`save_used`; the
+//! provider's count beside them, `reported`), the memories it was given
+//! (`save_read`), the tools
 //! it called (`save_calls`), its model and provider (`set_model`) and
 //! how long it took (`save_times`): its "Used in this reply" and "Reply statistics".
 //! How its writing ended (`Ending`, from the round's `ReplyEnd`) is set at its end; a continue that adds no
@@ -16,6 +18,7 @@ use cw_core::NotFound;
 use cw_core::{Code, Fail};
 use cw_library::lorebooks;
 use cw_prompt::Role;
+use cw_prompt::builder::{BuiltPrompt, SegmentKind};
 use cw_provider::Finish;
 use serde::Serialize;
 use ts_rs::TS;
@@ -37,6 +40,8 @@ pub struct Message {
     pub complete: bool,
     pub token_count: Option<usize>,
     pub created_at: i64,
+    /// On the user's message, the words it answers (`quote`).
+    pub quote: Option<crate::chats::Quote>,
 }
 
 /// A message as a chat's screen shows it.
@@ -50,8 +55,11 @@ pub struct MessageView {
     /// The lorebook entries that went into the prompt this reply answers, in
     /// the prompt's order. None on a message that no model wrote.
     pub lore: Vec<Lore>,
-    /// What was saved to memory from it, the oldest first ("Saved to memory").
+    /// What was saved to memory from it, the oldest first ("Memorized from this reply").
     pub memories: Vec<String>,
+    /// The memories its prompt was given, as sent (`save_read`); a continued
+    /// reply's of both its builds. None on a message that no model wrote.
+    pub read: Vec<String>,
     /// Whether it is a picture a model made (`images`), which the chat shows
     /// in its text's place.
     pub picture: bool,
@@ -60,7 +68,8 @@ pub struct MessageView {
     /// The coding task whose card it is (`coding`), which the chat shows in
     /// its text's place.
     pub task_id: Option<i64>,
-    /// On a reply, how much of the context the prompt it answers took.
+    /// On a reply, how much of the context the prompt it answers took: as its
+    /// provider counted it where kept (`reported`), else as estimated.
     pub context: Option<ContextUse>,
     /// On a reply, the model it was asked of (`set_model`).
     pub model: Option<String>,
@@ -70,6 +79,10 @@ pub struct MessageView {
     pub times: Option<Times>,
     /// On a reply, what its prompt held, part by part ("Sent to the AI").
     pub sent: Option<Sent>,
+    /// On a reply, the oldest message its prompt held where older ones were
+    /// left out (`save_start`): where the chat's line "Earlier messages are no
+    /// longer sent to the AI" stands. None where the whole chat was sent.
+    pub history_start: Option<i64>,
     /// The tools it called, in the order they ran.
     pub calls: Vec<UsedCall>,
     /// What the user attached to it, the first first (`attachments`).
@@ -190,6 +203,37 @@ pub struct ContextUse {
     pub size: usize,
 }
 
+/// What a reply's prompt took as Cardwave estimates it: its `context`, the
+/// provider's tokens per estimated token it was fitted by where known
+/// (`Window::ratio`), its parts (`sent`), and of them the tools' definitions
+/// and note (`tools`), which a server that refuses tools is asked without.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fitted {
+    pub context: ContextUse,
+    pub ratio: Option<f64>,
+    pub sent: Sent,
+    pub tools: usize,
+}
+
+impl Fitted {
+    /// The prompt as sent without its tools: their tokens off the context
+    /// used and off the card's part, which holds them ([`Sent`]).
+    pub fn without_tools(self) -> Fitted {
+        Fitted {
+            context: ContextUse {
+                used: self.context.used.saturating_sub(self.tools),
+                ..self.context
+            },
+            sent: Sent {
+                card: self.sent.card.saturating_sub(self.tools),
+                ..self.sent
+            },
+            tools: 0,
+            ..self
+        }
+    }
+}
+
 pub struct NewMessage<'a> {
     pub role: Role,
     /// The character speaking, for an assistant message only; the one the
@@ -197,6 +241,24 @@ pub struct NewMessage<'a> {
     pub speaker_id: Option<i64>,
     pub content: &'a str,
     pub complete: bool,
+    /// On the user's message, the words it answers (`quote::take`).
+    pub quote: Option<&'a crate::chats::Quote>,
+}
+
+impl<'a> NewMessage<'a> {
+    /// A finished message of `role` saying `content`, from no one in particular
+    /// and quoting nothing: what a caller sets beyond that it sets by struct
+    /// update (`NewMessage { speaker_id, ..NewMessage::new(role, content) }`),
+    /// so a field added later changes none of them.
+    pub fn new(role: Role, content: &'a str) -> Self {
+        Self {
+            role,
+            speaker_id: None,
+            content,
+            complete: true,
+            quote: None,
+        }
+    }
 }
 
 /// A reply keeps at most this many of the lorebook entries its prompt held.
@@ -209,15 +271,22 @@ pub trait Storage {
     /// Ends the incomplete messages of one chat or of all: their IDs, each
     /// with whether the message is still there. Those of all say they broke off.
     fn end_unwritten(&self, chat_id: Option<i64>) -> anyhow::Result<Vec<(i64, bool)>>;
-    /// Keeps on a reply the lorebook entries its prompt held (JSON), the
-    /// context it took and its parts' tokens ([`Sent`], JSON).
-    fn keep_used(
+    /// Keeps on a reply the lorebook entries its prompt held (JSON).
+    fn keep_lore(&self, user: i64, message_id: i64, lore: Option<&str>) -> anyhow::Result<()>;
+    /// Keeps on a reply what its prompt took ([`Fitted`]; its `tools` are
+    /// not kept): the context, the ratio it was fitted by and its parts' tokens.
+    fn keep_fitted(&self, user: i64, message_id: i64, fitted: &Fitted) -> anyhow::Result<()>;
+    /// Keeps on a reply the oldest message its prompt held ([`save_start`]).
+    fn keep_start(&self, user: i64, message_id: i64, start: Option<i64>) -> anyhow::Result<()>;
+    /// Keeps on a reply the memories its prompt was given ([`save_read`]):
+    /// `read` alone, or, `continued`, those kept before and then each of
+    /// `read` not among them.
+    fn keep_read(
         &self,
         user: i64,
         message_id: i64,
-        lore: Option<&str>,
-        context: ContextUse,
-        sent: &str,
+        read: &[String],
+        continued: bool,
     ) -> anyhow::Result<()>;
     /// Keeps on a reply the tools it called (JSON), after those it called
     /// before it was continued.
@@ -252,6 +321,7 @@ pub trait Storage {
         content: &str,
         ending: Option<Ending>,
         head_before: Option<i64>,
+        fresh: bool,
     ) -> anyhow::Result<Option<bool>>;
     fn path_to(&self, chat_id: i64, last: Option<i64>) -> anyhow::Result<Vec<Message>>;
     fn branch(&self, user: i64, chat_id: i64) -> anyhow::Result<(Chat, Vec<MessageView>)>;
@@ -267,6 +337,17 @@ pub trait Storage {
     ) -> anyhow::Result<()>;
     /// Keeps on a reply how long it took ([`Times`], JSON).
     fn keep_times(&self, user: i64, message_id: i64, times: &str) -> anyhow::Result<()>;
+    /// Keeps on a reply the tokens its prompt took as its provider counted them (`reported`).
+    fn keep_reported(&self, user: i64, message_id: i64, reported: usize) -> anyhow::Result<()>;
+    /// The estimate and the provider's count kept on the chat's newest reply
+    /// that has both, asked of `model` at `provider` (as `set_model` keeps them).
+    fn last_reported(
+        &self,
+        user: i64,
+        chat_id: i64,
+        model: &str,
+        provider: &str,
+    ) -> anyhow::Result<Option<(usize, usize)>>;
 }
 
 /// Adds a message after the chat's head and makes it the new head. A message
@@ -398,7 +479,9 @@ pub fn write_reply(db: &dyn Storage, user: i64, message_id: i64, more: &str) -> 
 /// Ends a reply that was being generated. With text (`content`) it is a complete message
 /// from here on, ended as `ending` says, or as before where none (a continue
 /// that added no words keeps what it had). Without, it is removed and the
-/// chat's head goes back to `head_before`. Returns the message if it is still there.
+/// chat's head goes back to `head_before`. Where the reply brought something
+/// new (`fresh`: words past what it had, or pictures), its chat is unread
+/// until seen, with or without its message. Returns the message if it is still there.
 pub fn finish_reply(
     db: &dyn Storage,
     user: i64,
@@ -406,8 +489,9 @@ pub fn finish_reply(
     content: &str,
     ending: Option<Ending>,
     head_before: Option<i64>,
+    fresh: bool,
 ) -> anyhow::Result<Option<MessageView>> {
-    match db.end_reply(user, message_id, content, ending, head_before)? {
+    match db.end_reply(user, message_id, content, ending, head_before, fresh)? {
         None => Err(NotFound("message").into()),
         Some(true) => Ok(None),
         Some(false) => view(db, user, message_id).map(Some),
@@ -510,14 +594,14 @@ pub fn save_times(
 
 /// Keeps on a reply which lorebook entries went into the prompt it answers:
 /// `entries` as the build of `inputs` names them, the first [`MAX_LORE`]; how
-/// much of the context that prompt took (`context`), and its parts (`sent`).
+/// much of the context that prompt took, the ratio it was fitted by, and its parts (`fitted`).
 pub fn save_used(
     db: &dyn Storage,
     user: i64,
     message_id: i64,
     inputs: &PromptInputs,
     entries: &[String],
-    (context, sent): (ContextUse, Sent),
+    fitted: Fitted,
 ) -> anyhow::Result<()> {
     let book = inputs
         .character
@@ -544,8 +628,41 @@ pub fn save_used(
     let lore = (!lore.is_empty())
         .then(|| serde_json::to_string(&lore))
         .transpose()?;
-    let sent = serde_json::to_string(&sent)?;
-    db.keep_used(user, message_id, lore.as_deref(), context, &sent)
+    db.keep_lore(user, message_id, lore.as_deref())?;
+    db.keep_fitted(user, message_id, &fitted)
+}
+
+/// Keeps on a reply the memories read for it: the lines of the memory note
+/// in `built` as sent (`Remembers::read`), every one; none where the note did
+/// not go into the prompt. A `continued` reply adds them to those its earlier
+/// build was given, each once.
+pub fn save_read(
+    db: &dyn Storage,
+    user: i64,
+    message_id: i64,
+    built: &BuiltPrompt,
+    continued: bool,
+) -> anyhow::Result<()> {
+    let read: Vec<String> = (built.breakdown.segments.iter())
+        .filter(|segment| segment.kind == SegmentKind::Memory)
+        .flat_map(|segment| crate::memory::system().read(&segment.text))
+        .collect();
+    db.keep_read(user, message_id, &read, continued)
+}
+
+/// Keeps on a reply where the reading of the prompt that wrote it last began:
+/// the oldest message it held, by `start`, the prompt's id of it
+/// (`BuiltPrompt::history_start`), none where the whole chat was sent. A
+/// continued reply keeps its continuing prompt's.
+pub fn save_start(
+    db: &dyn Storage,
+    user: i64,
+    message_id: i64,
+    start: Option<&str>,
+) -> anyhow::Result<()> {
+    // The prompt's ids are the stored messages' (`prompt_inputs`); one not a row's is none.
+    let start = start.and_then(|id| id.parse().ok());
+    db.keep_start(user, message_id, start)
 }
 
 /// Keeps on a reply the tools it called, after those of its earlier parts.
@@ -563,7 +680,40 @@ pub fn save_calls(
 
 #[cfg(test)]
 mod tests {
-    use super::Ending;
+    use super::{ContextUse, Ending, Fitted, Sent};
+
+    /// A prompt sent without its tools takes them off the context used and
+    /// the card's part, and nothing else.
+    #[test]
+    fn a_prompt_without_its_tools_takes_them_off_the_context_and_the_card() {
+        let fitted = Fitted {
+            context: ContextUse {
+                used: 1000,
+                size: 8192,
+            },
+            ratio: Some(1.2),
+            sent: Sent {
+                card: 400,
+                history: 600,
+                ..Sent::default()
+            },
+            tools: 300,
+        };
+        let without = Fitted {
+            context: ContextUse {
+                used: 700,
+                size: 8192,
+            },
+            sent: Sent {
+                card: 100,
+                history: 600,
+                ..Sent::default()
+            },
+            tools: 0,
+            ..fitted
+        };
+        assert_eq!(fitted.without_tools(), without);
+    }
 
     /// An ending goes to the page and into the database by the name its one
     /// list gives it.

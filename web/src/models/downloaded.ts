@@ -4,6 +4,7 @@
 // (`modelBox`); the dialog of Search and Dictation around it, with its one button (`modelDialog`); how far a download is (`percent`); and a reading of the state that is not taken when answered
 // late (`reading`). Images is set up in the model picker and has none of it.
 import { el, failure, newest, noticeBox, oneAtATime, reason } from "../dom";
+import { setOff } from "../off";
 import { dialog } from "../dialogs";
 import { midSentence, wording } from "../language/language";
 import { failedWords } from "../language/errors";
@@ -25,13 +26,13 @@ export function failedIn(where: HTMLElement, why: ErrorBody | null): void {
 export function modelLine(label: string) {
   const says = el("span", { className: "meta" });
   const wrong = el("div", { className: "item-wrong" });
-  const open = el("button", { type: "button", className: "btn btn-secondary on-box", disabled: true }, wording("downloaded-set-up"));
+  const open = setOff(el("button", { type: "button", className: "btn btn-secondary on-box" }, wording("downloaded-set-up")), wording("off-wait"));
   const node = el("div", { className: "item" }, el("div", { className: "item-text" }, el("span", { className: "item-label" }, label), says), open, wrong);
   const set = (said: string, action: string, failed: ErrorBody | null) => {
     says.textContent = said;
     open.textContent = action;
     open.ariaLabel = wording("downloaded-text", { action, toLowerCase: midSentence(label) });
-    open.disabled = false;
+    setOff(open, null);
     failedIn(wrong, failed);
   };
   return { node, open, wrong, set };

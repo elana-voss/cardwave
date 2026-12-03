@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { cardFile } from "../card";
-import { button, expect, say, test } from "../test";
+import { button, chatPanelPart, expect, say, test } from "../test";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
 import { setProvider } from "../stored";
 
@@ -80,7 +80,7 @@ test("a chat given the library's lorebook finds every entry's words in its reply
   await page.goto(`/#/library/${mira}`);
   await button(page, "Start a chat with this message").click();
   await expect(page).toHaveURL(/#\/chats\/\d+$/);
-  const part = panel(page).locator(".panel-part", { has: page.getByText("Lorebooks", { exact: true }) });
+  const part = chatPanelPart(page, "Lorebooks");
   await part.getByRole("button", { name: "Add a lorebook to this chat" }).click();
   await page.getByRole("menuitem", { name: "Harbour Lore", exact: true }).click();
   await expect(panel(page).getByRole("switch", { name: "Harbour Lore", exact: true })).toBeChecked();

@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { cardFile } from "../card";
 import { NOTHING, startFakeProvider, type FakeProvider } from "../fake-provider";
 import { setProvider } from "../stored";
-import { button, expect, say, test } from "../test";
+import { button, chatPanelPart, expect, say, test } from "../test";
 
 // Run-through "knowledge": a user's path through it by clicks and typing alone, each story going on from the one
 // before (`serial`). The start, made through `request`: the stand-in `api` the chat model, the card Mira, a chat
@@ -35,8 +35,8 @@ test("a memory the chat made shows in its panel and is changed in Knowledge › 
   await expect(page.locator("article.message")).toHaveCount(18);
   api.remembers("PRESENT: Mira, User\nFACTS:\nuser | sister | The user's sister is called Ana. | personal | Mira | current\nEVENTS:");
   await say(page, "My sister Ana comes tonight.");
-  const used = page.locator(".chat-panel .panel-part", { has: page.getByText("Used in last reply", { exact: true }) });
-  await expect(used.locator(".item", { hasText: "Saved to memory" })).toContainText("The user's sister is called Ana.");
+  const saved = chatPanelPart(page, "Memorized from last reply");
+  await expect(saved.locator(".item")).toContainText(["The user's sister is called Ana."]);
   api.remembers(NOTHING);
 
   await page.locator("#rail").getByRole("link", { name: "Memories" }).click();

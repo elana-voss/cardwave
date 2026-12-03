@@ -3,7 +3,7 @@
 // desktop app the companion and, once one exists, its figure and size, companion-app.ts), Language (the app's, the AI's), Models (the line to
 // Providers, Chat, Images, Voice, Search and Dictation; ../models/models-group.ts), Tools (Web alone; the rest on Advanced, tools.ts), Data (Backup and
 // Restore, backup.ts; the folder of cards, card-folder.ts) and the last box: "Advanced" (advanced.ts, which holds the rest), in the desktop app
-// "Check for updates" and "Check automatically" (update.ts), "Run setup again" (first run, `#/setup`) and "About Cardwave" (about.ts). Its bar has the account's tabs.
+// "Notifications" (notify-line.ts), "Check for updates" and "Check automatically" (update.ts), "Run setup again" (first run, `#/setup`) and "About Cardwave" (about.ts). Its bar has the account's tabs.
 //
 // Another account than this computer's has no Backup, no Restore and no folder of cards in Data, as they are the
 // database's and this computer's. A line of a
@@ -32,6 +32,7 @@ import { providerName } from "../models/kinds";
 import { appLanguageLine } from "../settings/app-language";
 import { toolsGroup } from "../settings/tools";
 import { updateLines } from "../settings/update";
+import { notifyLine } from "../settings/notify-line";
 import { voiceLine } from "../voice/voice-setup";
 import { chatLayouts, chatLayout, LOOK, messagePictures, setChatLayout, setMessagePictures, setTheme, theme, themes, type Theme } from "../theme";
 import { LABELS } from "../setting-labels";
@@ -144,29 +145,34 @@ function dataGroup(home: () => HTMLElement): { node: HTMLElement; read(): void }
 
 /**
  * The last box: a line that is a link to the page "Advanced", which names what that page has; one to the page
- * "About Cardwave", with the version; between them, in the desktop app "Check for updates" and "Check
- * automatically" (update.ts), and
+ * "About Cardwave", with the version; between them, in the desktop app "Notifications" (notify-line.ts) with Windows' setting
+ * under it, "Check for updates" and "Check automatically" (update.ts), and
  * "Run setup again", which opens first run.
  */
-function advancedGroup(home: () => HTMLElement): HTMLElement {
+function advancedGroup(home: () => HTMLElement): { node: HTMLElement; left(): void } {
   const version = el("span", { className: "meta" });
   void getStatus()
     .then((status) => (version.textContent = wording("settings-version", { version: status.version })))
     .catch(() => (version.textContent = wording("settings-licences")));
   const updates = updateLines(home);
-  return group(
+  const notify = notifyLine();
+  const node = group(
     null,
     null,
+    notify?.notice ?? null,
     updates?.notice ?? null,
     el(
       "div",
       { className: "group" },
       link("#/settings/advanced", LABELS.settings.advanced, wording("settings-advanced-about")),
+      notify?.line ?? null,
+      notify?.windows ?? null,
       ...(updates?.lines ?? []),
       link("#/setup", LABELS.settings.setup, wording("settings-setup-about")),
       link("#/settings/about", LABELS.settings.about, version),
     ),
   );
+  return { node, left: () => notify?.left() };
 }
 
 /** Providers' grey line: "Set up: [their names]", this computer's as "this computer"; without one, what the page is for. */
@@ -206,9 +212,10 @@ export function settingsView(): View {
   const tools = toolsGroup(() => node, "web");
   const [appearance, language, data] = [appearanceGroup(), languageGroup(), dataGroup(() => node)];
   const tabs = accountTabs("#/settings");
+  const advanced = advancedGroup(() => node);
   node.append(
     tabs.node,
-    el("div", { className: "page-col" }, appearance.node, language.node, models.node, tools.node, data.node, advancedGroup(() => node)),
+    el("div", { className: "page-col" }, appearance.node, language.node, models.node, tools.node, data.node, advanced.node),
   );
   /** Every line that shows a setting reads it anew. */
   const settled = () => {
@@ -233,6 +240,7 @@ export function settingsView(): View {
     left: () => {
       tabs.left();
       appearance.left();
+      advanced.left();
     },
   };
 }

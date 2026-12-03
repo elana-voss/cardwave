@@ -1,10 +1,10 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "../test";
+import { chatPanelPart, expect, test } from "../test";
 import { cardFile } from "../card";
 import { NOTHING, startFakeProvider, type FakeProvider } from "../fake-provider";
 
-// A chat's memory: what the memory read of a block of 20 messages shows in the side panel's "Used in last reply"
-// ("Saved to memory") of the reply that completed it, and Knowledge › Memories lists it, changes its text and who
+// A chat's memory: what the memory read of a block of 20 messages shows in the side panel's "Memorized from last
+// reply" of the reply that completed it, and the next reply's "Used in last reply" as given to it; Knowledge › Memories lists it, changes its text and who
 // knows it, and deletes it, with the notice's Undo. What the helper finds is the stand-in's (`remembers` of
 // ../fake-provider.ts), which the test sets before the reply and takes back after it; the first 17 messages
 // after the greeting are sent through the API.
@@ -40,9 +40,21 @@ test("what a block of messages leaves to remember shows in the side panel's part
   provider.remembers("PRESENT: Mira, User\nFACTS:\nuser | sister | The user's sister is called Ana. | personal | Mira | current\nEVENTS:");
   await page.getByLabel("Message", { exact: true }).fill("My sister Ana comes tonight.");
   await page.getByLabel("Message", { exact: true }).press("Enter");
-  const used = page.locator(".chat-panel .panel-part", { has: page.getByText("Used in last reply", { exact: true }) });
-  await expect(used.locator(".item", { hasText: "Saved to memory" })).toHaveText("Saved to memoryThe user's sister is called Ana.");
+  const part = (heading: string) => chatPanelPart(page, heading);
+  await expect(part("Memorized from last reply").locator(".item")).toHaveText(["The user's sister is called Ana."]);
+  // That reply was given no memory, and nothing else: "Used in last reply" does not show.
+  await expect(page.getByText("Used in last reply", { exact: true })).toBeHidden();
   provider.remembers(NOTHING);
+
+  // The next reply is given the memory, which shows as sent; it saved nothing.
+  await page.getByLabel("Message", { exact: true }).fill("Will she like the lamp?");
+  await page.getByLabel("Message", { exact: true }).press("Enter");
+  await expect(part("Used in last reply").locator(".item")).toContainText(["MemoryThe user's sister is called Ana."]);
+  await expect(page.getByText("Memorized from last reply", { exact: true })).toBeHidden();
+  // The reply before, chosen, shows what it saved again.
+  await page.locator(".message").nth(-3).locator(".text").click();
+  await expect(part("Memorized from this reply").locator(".item")).toHaveText(["The user's sister is called Ana."]);
+  await page.keyboard.press("Escape");
 
   await page.locator("#rail").getByRole("link", { name: "Memories" }).click();
   await expect(page.locator("#rail [aria-current]")).toHaveText("Memories");

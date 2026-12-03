@@ -1,11 +1,11 @@
-//! cw-find, Search Cardwave (docs/design.md "Tabs and search"): one search over the user's characters, lorebooks (a hit of
-//! an entry names it), chats, personas, memories and documents, by words (`by_words`) and, given the query as the
-//! search model reads it, by meaning too (`by_meaning`). The app's pages are the UI's own. A query's words must all
+//! cw-find, Search Cardwave (docs/design.md "Tabs and search"): one search over the user's characters, lorebooks
+//! (a hit of an entry names it), chats and their messages (`messages`), personas, memories and documents, by words
+//! (`by_words`) and, given the query as the search model reads it, by meaning too (`by_meaning`). The app's pages are the UI's own. A query's words must all
 //! be in an item, in any case (`fold`); a match in a name (a card's title, names and tags; a lorebook's, or an
 //! entry's name and keywords; a chat's title and characters; a persona's; a memory's text; a document's file
 //! name) ranks above one in a text, whose grey line is the matching words in context (`in_context`); those found
-//! by meaning alone come after, the nearest first, each kind as near as `search::found` asks. A chat is found by
-//! its title and characters alone, never by its messages.
+//! by meaning alone come after, the nearest first, each kind as near as `search::found` asks. A chat itself
+//! is found by its title and characters alone.
 //!
 //! What is searched of lorebooks, personas and memories is kept per owner in `search_texts` (`cw_search::kept`),
 //! made anew whenever its owner is written (a lorebook saved, a card's newest version, a persona, a memory's
@@ -23,6 +23,7 @@ use cw_search::kept::{self, Among, Known, Owner, Text, TextRow};
 use serde::Serialize;
 use ts_rs::TS;
 
+mod messages;
 pub mod mood;
 pub mod place;
 pub mod reader;
@@ -32,6 +33,7 @@ pub trait Storage:
     chats::Storage
     + cw_search::Index
     + kept::Storage
+    + cw_search::messages::Storage
     + cw_library::expressions::Storage
     + Failures
     + Send
@@ -77,6 +79,7 @@ pub enum HitKind {
     Character,
     Lorebook,
     Chat,
+    Message,
     Persona,
     Memory,
     Document,
@@ -88,7 +91,7 @@ pub enum HitKind {
 pub struct Hit {
     pub kind: HitKind,
     /// The card, the library's lorebook, the chat, the persona, the document; of a card's lorebook the card; of
-    /// a memory its chat.
+    /// a memory or a message its chat.
     pub id: i64,
     pub name: String,
     /// The grey line: the matching words in context, else what its kind tells of it.
@@ -97,9 +100,10 @@ pub struct Hit {
     pub picture: Option<i64>,
     /// Of a card's own lorebook: its reference, empty for the card's first.
     pub book: Option<String>,
-    /// The part of its page it is: a lorebook's entry (`lore.ID`), a memory (its ID).
+    /// The part of its page it is: a lorebook's entry (`lore.ID`), a memory or a message (its ID).
     pub part: Option<String>,
-    /// Of a chat: its characters' names, which it is called after, and when it was written in last.
+    /// Of a chat or a message's chat: its characters' names, which it is called after, and when it was written
+    /// in last.
     pub names: Vec<String>,
     /// Of a memory: who knows it.
     pub known: Option<Known>,
@@ -218,13 +222,19 @@ pub fn by_meaning(
         return Ok(Vec::new());
     }
     let ascii: Vec<String> = words.iter().filter(|w| w.is_ascii()).cloned().collect();
+    // The chats once for all that name them, as in a search of the chats: the archived too.
+    let all = db.chat_summaries(user, Default::default(), true)?;
     let mut groups: Vec<(HitKind, Vec<Found>)> = vec![
         (
             HitKind::Character,
             cards(db, user, &words, Among::Words(&ascii))?,
         ),
         (HitKind::Lorebook, Vec::new()),
-        (HitKind::Chat, chats(db, user, &words.join(" "))?),
+        (HitKind::Chat, chats(all.clone(), &words.join(" "))?),
+        (
+            HitKind::Message,
+            messages::by_words(db, user, &words, &ascii, &all)?,
+        ),
         (HitKind::Persona, Vec::new()),
         (HitKind::Memory, Vec::new()),
         (
@@ -240,12 +250,16 @@ pub fn by_meaning(
             .unwrap_or_default();
         groups[at].1.push(found);
     }
-    for (_, found) in &mut groups {
+    // The messages stay the newest first.
+    for (_, found) in groups
+        .iter_mut()
+        .filter(|(kind, _)| *kind != HitKind::Message)
+    {
         // Named first, each part in the order of its names, as stable as its keys.
         found.sort_by_cached_key(|f| (!f.named, name_order(&f.hit.name), f.key.clone()));
     }
     if let Some(near) = near {
-        meaning(db, user, near, &mut groups)?;
+        meaning(db, user, near, &all, &mut groups)?;
     }
     Ok(groups
         .into_iter()
@@ -258,6 +272,7 @@ fn meaning(
     db: &dyn Storage,
     user: i64,
     near: &[f32],
+    all: &[chats::ChatSummary],
     groups: &mut [(HitKind, Vec<Found>)],
 ) -> anyhow::Result<()> {
     use cw_search::{self as search, found};
@@ -282,6 +297,7 @@ fn meaning(
         HitKind::Character,
         in_order(&ids, cards(db, user, &[], Among::Ids(&ids))?, |f| f.key.1),
     );
+    add(HitKind::Message, messages::by_meaning(db, user, near, all)?);
     let texts_near: std::collections::HashMap<i64, f32> =
         db.near_texts(user, near)?.into_iter().collect();
     let rows = db.find_texts(
@@ -368,15 +384,15 @@ fn cards(
     Ok(out)
 }
 
-/// The chats whose title or characters' names have all the words of `query` (the counted words, `words`), as the
+/// Those of `all` whose title or characters' names have all the words of `query` (the counted words, `words`), as the
 /// list of chats finds them.
-fn chats(db: &dyn Storage, user: i64, query: &str) -> anyhow::Result<Vec<Found>> {
+fn chats(all: Vec<chats::ChatSummary>, query: &str) -> anyhow::Result<Vec<Found>> {
     let find = chats::Find {
         query,
         show: Default::default(),
         sort: ChatSort::LastWritten,
     };
-    Ok(chats::find(db, user, &find)?
+    Ok(chats::find_in(all, &find)?
         .into_iter()
         .map(|one| {
             let mut hit = Hit::of(

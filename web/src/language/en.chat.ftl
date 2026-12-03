@@ -49,6 +49,8 @@ composer-message-improved = Message improved.
 composer-message-written-for-you = Message written for you.
 composer-message-2 = Message { $whom }
 composer-replies = { $name } replies
+composer-remove-the-quote = Remove the quote
+composer-write-a-message-to-go = Write a message to go with the quote
 
 ## dictate (chat/dictate.ts)
 
@@ -85,6 +87,7 @@ messages-message-and-the-after = Deleted the message and the { $after } after it
 messages-message-deleted = Message deleted.
 messages-branch-from-here = Try another way from here
 messages-edit-message = Edit message
+messages-quote = Quote
 messages-stop-reading = Stop reading
 messages-read-aloud = Read aloud
 messages-message-options = Message options
@@ -141,6 +144,8 @@ panel-left-out = Not used in this chat
 panel-in-trash-2 = In Trash
 panel-used-in-last-reply = Used in last reply
 panel-used-in-this-reply = Used in this reply
+panel-memorized-from-last-reply = Memorized from last reply
+panel-memorized-from-this-reply = Memorized from this reply
 panel-tools-used = Tools used
 panel-call-not-allowed = not allowed
 panel-call-failed = failed
@@ -158,7 +163,6 @@ panel-tool-make-picture = Make picture
 panel-tool-make-tool = Make tool
 panel-tool-cardwave = Cardwave
 panel-tool-cardwave-help = Cardwave help
-panel-saved-to-memory = Saved to memory
 panel-this-character-has-no = This character has no picture.
 panel-show-portrait = Show the character's picture
 panel-add-lorebook-to-chat = Add a lorebook to this chat
@@ -207,6 +211,7 @@ title-new-chat = New chat
 chat-open-in-cardwave = Open in Cardwave
 chat-compact-chat = Chat with your companion
 chat-read-replies-aloud = Read replies aloud
+chat-reading-start = Earlier messages are no longer sent to the AI
 chat-no-voice = No voice set up: choose one in Settings › Voices
 chat-the-card-has-no = This card has no character to chat with. Choose another with Change character.
 chat-message = Message { $name }
@@ -330,6 +335,7 @@ search-setup-reading-cards-left-2 = Reading characters · { $left } left
 ## find (shell/find.ts)
 
 find-pages = Pages
+find-messages = Messages
 find-page = Page
 
 ## search-panel (shell/search-panel.ts)
@@ -337,8 +343,7 @@ find-page = Page
 search-panel-nothing-found-for = Nothing found for “{ $asked }”.
 search-panel-show-all = Show all { $count }
 search-panel-open-in-a-new = Open in a new tab
-search-panel-what = Characters, chats, lorebooks, memories, documents and pages
-search-panel-not-messages = The words of messages are not searched; try the chat’s character.
+search-panel-what = Characters, chats and their messages, lorebooks, memories, documents and pages
 
 ## advanced (views/advanced.ts)
 
@@ -365,6 +370,27 @@ chats-couldnt-load = Couldn't load your chats.
 chats-chat-character-or-card = Find a chat or character
 chats-with = with { $others }
 chats-from = listed in Characters as { $join }
+chats-select = Select
+chats-select-chats = Select chats
+chats-selected = { $count ->
+    [one] 1 selected
+   *[other] { $count } selected
+}
+chats-select-all = Select all
+chats-select-none = Select none
+chats-select-first = Select a chat first
+chats-done-archived = { $count ->
+    [one] 1 chat archived.
+   *[other] { $count } chats archived.
+}
+chats-done-unarchived = { $count ->
+    [one] 1 chat unarchived.
+   *[other] { $count } chats unarchived.
+}
+chats-done-trashed = { $count ->
+    [one] 1 chat moved to the Trash.
+   *[other] { $count } chats moved to the Trash.
+}
 
 ## coding-task (views/coding-task.ts)
 

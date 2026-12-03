@@ -424,6 +424,31 @@ pub fn name_order(name: &str) -> String {
         .collect()
 }
 
+/// What a name is compared by where its spelling does not matter (the names
+/// tool's `plainKey`): its letters alone, without case and marks, those no mark
+/// is taken from as they are written in plain letters, so that "Søren" is "Soren".
+pub fn plain_name(name: &str) -> String {
+    let letters: String = name.nfd().filter(|c| !is_combining_mark(*c)).collect();
+    let mut plain = String::new();
+    for letter in letters.to_lowercase().chars() {
+        match letter {
+            'đ' | 'ð' => plain.push('d'),
+            'ø' => plain.push('o'),
+            'ł' => plain.push('l'),
+            'ß' => plain.push_str("ss"),
+            'æ' => plain.push_str("ae"),
+            'œ' => plain.push_str("oe"),
+            'ı' => plain.push('i'),
+            'þ' => plain.push_str("th"),
+            'ə' => plain.push('a'),
+            'ʻ' | 'ʼ' => {}
+            letter if letter.is_alphabetic() => plain.push(letter),
+            _ => {}
+        }
+    }
+    plain
+}
+
 pub fn get(db: &dyn Storage, user: i64, card_id: i64) -> anyhow::Result<Option<CardSummary>> {
     let card = db.card(user, card_id)?;
     Ok(worded(db, user, card.into_iter().collect())?.pop())

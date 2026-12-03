@@ -66,11 +66,54 @@ button.task-step {
 .composer.drafting textarea {
   color: var(--grey);
 }
-.composer .btn-quiet:hover:enabled {
+.composer .btn-quiet:hover:enabled:not([aria-disabled=true]) {
   background: var(--fill-hover);
 }
 .composer .dictate.recording {
   color: var(--recording);
+}
+/* Why Enter sent nothing, under the message box, its words in line with the box's (Claude). */
+.composer-wait {
+  padding: 0 var(--s12);
+}
+/* A quote (board "Chat · quote", design/quote.css): `.quote-strip` waits in the message box above the field, last in
+   the box's markup so that its × follows the field in the tab order; `.msg-quote` stands above a sent message's
+   words. The bar is the quotation block's (3 px, the text's colour at 20 %). */
+.composer.has-quote {
+  flex-wrap: wrap;
+}
+.quote-strip {
+  order: -1;
+  flex: 1 0 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s8);
+  box-sizing: border-box;
+  padding: var(--s4) 0 0 calc(var(--send-size) + var(--s6) + var(--s4));
+}
+.quote-strip[hidden] {
+  display: none;
+}
+.quote-words,
+.msg-quote {
+  border-left: 3px solid color-mix(in srgb, var(--ink) 20%, transparent);
+  padding-left: var(--s10);
+  font-size: var(--fs-small);
+  line-height: var(--lh-snug);
+  color: color-mix(in srgb, var(--grey) 85%, var(--ink));
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.quote-words {
+  flex: 1;
+  min-width: 0;
+  -webkit-line-clamp: 2;
+  margin-top: var(--s6);
+}
+.msg-quote {
+  -webkit-line-clamp: 3;
+  margin-bottom: var(--s6);
 }
 .chat-wrap .menu > .pop {
   top: auto;
@@ -549,4 +592,27 @@ button.task-step {
 .chat-rounds > .ava-stack + .ava-stack {
   margin-left: 0;
   margin-right: calc(-1 * var(--s12));
+}
+
+/* The line where the AI's reading begins (board "Chat · where the AI's reading begins", reading-start.ts): a rule in
+   --rule across the messages' column, its words in the middle; in a narrow window they wrap between rule pieces of
+   at least --s24. The list's gap stands above and below it. Not a control. */
+.reading-start {
+  display: flex;
+  align-items: center;
+  gap: var(--s12);
+  width: 100%;
+  font-size: var(--fs-small);
+  line-height: var(--lh-snug);
+  color: var(--grey);
+  text-align: center;
+  cursor: default;
+  user-select: none;
+}
+.reading-start::before,
+.reading-start::after {
+  content: "";
+  flex: 1 1 0;
+  min-width: var(--s24);
+  border-top: 1px solid var(--rule);
 }

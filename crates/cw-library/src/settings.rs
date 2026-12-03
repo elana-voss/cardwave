@@ -68,6 +68,10 @@ pub struct Settings {
     /// Whether the desktop app looks for a newer version by itself, at start
     /// and once a day; on at first.
     pub check_updates: bool,
+    /// Whether the desktop app tells the system when a reply is ready or
+    /// failed, or a tool waits for the user's permission, while none of its
+    /// windows has the focus; on at first.
+    pub notifications: bool,
     /// The voice a message is read aloud in (`voice::own`), where one was chosen.
     pub voice: Option<String>,
     /// How fast messages are read aloud, in hundredths of the speed spoken:
@@ -108,6 +112,7 @@ impl Default for Settings {
             interview_style: Style::Tree,
             web_pictures: false,
             check_updates: true,
+            notifications: true,
             voice: None,
             voice_speed: 100,
             tools: Tools::default(),
@@ -235,6 +240,8 @@ pub struct Tools {
     /// Names for new characters (`tools::names`), off until switched on (Claude, 161:
     /// its note costs every request about 2,000 tokens, as Dice is off at first).
     pub names: bool,
+    /// The names the names tool never gives, as the user wrote them (`tools::names::excluded`).
+    pub excluded_names: String,
     /// The folder of files and commands, as the user gave it.
     pub folder: Option<String>,
 }
@@ -252,6 +259,7 @@ impl Default for Tools {
             app: false,
             dice: false,
             names: false,
+            excluded_names: String::new(),
             folder: None,
         }
     }
@@ -402,6 +410,8 @@ pub struct ChangeTools {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub names: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub excluded_names: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub folder: Option<String>,
 }
 
@@ -433,6 +443,8 @@ pub struct ChangeSettings {
     pub web_pictures: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub check_updates: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notifications: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub voice: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

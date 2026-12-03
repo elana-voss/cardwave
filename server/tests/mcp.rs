@@ -14,9 +14,7 @@ use common::api::{Api, says};
 use common::model::{Model, call_pieces, stream};
 use common::server::{Server, device, start};
 use cw_coding::tools::{self, written};
-use cw_key::FILE_NAME;
 use cw_provider::pretend;
-use cw_store::Db;
 use serde_json::{Value, json};
 
 const PATH: &str = "/api/mcp";
@@ -227,12 +225,7 @@ async fn the_tools_the_settings_switch_on_are_offered_and_one_that_asks_refused(
     std::fs::write(folder.0.join("lamp.txt"), "lit").unwrap();
     let code = "export default () => { const said = readFile('lamp.txt'); try { writeFile('copy.txt', said); return 'wrote'; } catch (e) { return 'refused ' + said; } }";
     let tool = json!({ "name": "copy_lamp", "description": "Copies.", "parameters": { "type": "object" }, "code": code });
-    let options = server.options();
-    let db = Db::open(
-        &options.data_dir.join(FILE_NAME),
-        options.key.given().unwrap(),
-    )
-    .unwrap();
+    let db = server.db();
     let user = db
         .with(|conn| conn.query_row("select min(id) from users", [], |r| r.get(0)))
         .unwrap();
@@ -397,12 +390,7 @@ async fn the_owner_switches_it_on_picks_the_account_and_removes_a_program() {
 async fn cardwaves_own_tools_come_one_per_route_and_run_as_the_api() {
     let server = serving().await;
     // A tool the model wrote before a route had its name.
-    let options = server.options();
-    let db = Db::open(
-        &options.data_dir.join(FILE_NAME),
-        options.key.given().unwrap(),
-    )
-    .unwrap();
+    let db = server.db();
     let user = db
         .with(|conn| conn.query_row("select min(id) from users", [], |r| r.get(0)))
         .unwrap();

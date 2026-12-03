@@ -1,5 +1,6 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import { button, expect, test } from "../test";
+import { chatWith } from "../stored";
 import { cardFile } from "../card";
 
 // Personas: one made with "New persona", and the default one, which its row says and as which a new chat
@@ -62,9 +63,7 @@ async function alter(request: APIRequestContext, id: number, change: Record<stri
 
 /** Starts a chat with Pell past the page, as a persona if one is named. Returns the chat's id. */
 async function chatAs(request: APIRequestContext, persona_id?: number): Promise<number> {
-  const response = await request.post("/api/chats", { data: { characters: [{ version_id: pell, character: "pell-marsh" }], persona_id } });
-  expect(response.status(), await response.text()).toBe(201);
-  return (await response.json()).chat.id;
+  return chatWith(request, [{ version_id: pell, character: "pell-marsh" }], { persona_id });
 }
 
 async function open(page: Page): Promise<void> {

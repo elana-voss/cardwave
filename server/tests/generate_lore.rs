@@ -1,11 +1,14 @@
-//! A reply's prompt and what it tells of it: the context each part took, the
-//! lorebook entries it was given, a reply continued, the user's message written
+//! A reply's prompt and what it tells of it: the context each part took (the
+//! provider's count where it told one near the estimate, and the older
+//! messages that fit by its ratio to the estimate), the
+//! lorebook entries it was given, where its prompt began (`history_start`), a
+//! reply continued, the user's message written
 //! and bettered by the model, and the time told to a character writing first.
 //! The stand-in model server is `common::streamed`.
 
 mod common;
 
-use common::server::start;
+use common::server::{event, start};
 use common::streamed::*;
 use serde_json::{Value, json};
 
@@ -32,14 +35,211 @@ async fn a_reply_says_how_much_of_the_context_its_prompt_took_part_by_part_and_e
     // "Sent to the AI": its parts add up to what the prompt took; the card and the chat are in it.
     let sent = &view["messages"][2]["sent"];
     let part = |name: &str| sent[name].as_u64().unwrap();
-    let parts = ["card", "persona", "memory", "lorebook", "history"];
-    assert_eq!(
-        parts.iter().map(|name| part(name)).sum::<u64>(),
-        used,
-        "{sent}"
-    );
+    assert_eq!(common::sent_sum(sent), used, "{sent}");
     assert!(part("card") > 0 && part("history") > 0, "{sent}");
     assert_eq!(view["messages"][1]["sent"], Value::Null);
+}
+
+/// The last piece of a stream where the provider tells its usage: `input` tokens of the prompt.
+fn usage(input: u64) -> Vec<u8> {
+    format!(
+        "data: {}
+
+",
+        json!({ "choices": [], "usage": { "prompt_tokens": input, "completion_tokens": 4 } })
+    )
+    .into_bytes()
+}
+
+#[tokio::test]
+async fn a_reply_s_context_is_the_provider_s_count_where_it_told_one_near_the_estimate() {
+    let server = start().await;
+    let mut provider = Provider::start().await;
+    use_provider(&server, &provider.url).await;
+    let chat = chat(&server).await;
+    let mut socket = server.listen().await;
+    // How each reply's stream ends, by the count told as a share of the estimate; whether it is kept.
+    enum End {
+        Done,
+        Cut,
+        Stopped,
+    }
+    let cases = [
+        (Some(0.9), End::Done, true),
+        (Some(2.0), End::Done, false),
+        (Some(0.0), End::Done, false),
+        (None, End::Done, false),
+        (Some(0.9), End::Cut, false),
+        (Some(0.9), End::Stopped, false),
+    ];
+    for (at, (share, end, kept)) in cases.into_iter().enumerate() {
+        if at > 0 {
+            let ask = json!({ "content": "And then?" });
+            assert_eq!(server.post(&format!("{chat}/messages"), ask).await.0, 201);
+        }
+        let (status, message) = generate(&server, &chat, json!({})).await;
+        assert_eq!(status, 202, "{message}");
+        let estimate = message["context"]["used"].as_u64().unwrap();
+        let told = share.map(|share| (estimate as f64 * share) as u64);
+        // The chat asks its title after its first reply (`chats::title`), which is answered aside.
+        let asked = provider.next_reply().await;
+        let mut answer = says("The causeway floods.");
+        if let Some(told) = told {
+            answer.extend(usage(told));
+        }
+        if matches!(end, End::Done) {
+            answer.extend(DONE);
+        }
+        asked.answer.send(answer).unwrap();
+        match end {
+            End::Done => {}
+            End::Cut => drop(asked),
+            End::Stopped => {
+                // The words are written before the stop, which the usage after them has not ended.
+                while event(&mut socket).await["type"] != "reply_text" {}
+                assert_eq!(server.post(&format!("{chat}/stop"), json!({})).await.0, 204);
+            }
+        }
+        let so_far = if matches!(end, End::Stopped) {
+            "The causeway floods."
+        } else {
+            ""
+        };
+        follow(&mut socket, so_far).await;
+        let (_, view) = server.get(&chat).await;
+        let reply = view["messages"].as_array().unwrap().last().unwrap().clone();
+        let used = reply["context"]["used"].as_u64().unwrap();
+        let want = if kept { told.unwrap() } else { estimate };
+        assert_eq!(used, want, "case {at}: told {told:?} of {estimate}");
+        // "Sent to the AI" adds up to the count shown.
+        let sum = common::sent_sum(&reply["sent"]);
+        assert_eq!(sum, used, "case {at}: {}", reply["sent"]);
+    }
+}
+
+/// Answers the chat's next reply, its title asked aside, telling `share` of
+/// the reply's estimate as the prompt's tokens. Returns the messages it was sent.
+async fn told(provider: &mut Provider, estimate: u64, share: f64) -> Value {
+    let asked = provider.next_reply().await;
+    let told = (estimate as f64 * share) as u64;
+    let answer = [says("The causeway floods.").as_slice(), &usage(told), DONE].concat();
+    asked.answer.send(answer).unwrap();
+    asked.body["messages"].clone()
+}
+
+#[tokio::test]
+async fn a_chat_near_the_model_s_limit_sends_as_many_older_messages_as_the_provider_s_count_lets_fit()
+ {
+    let server = start().await;
+    let mut provider = Provider::start().await;
+    let url = provider.url.clone();
+    let at = |model: &str| {
+        json!({ "base_url": url, "model": model, "api_key": "sk-test",
+                "sampling": { "context_size": 2000 } })
+    };
+    assert_eq!(server.put("/api/provider", at("test-model")).await.0, 200);
+    let chat = chat(&server).await;
+    let mut socket = server.listen().await;
+    let line = "The tide comes in over the old stones of the causeway. ".repeat(27);
+    // Fewer than a memory's block of 20 messages in all, so no memory is read.
+    for _ in 0..10 {
+        let ask = json!({ "content": line });
+        assert_eq!(server.post(&format!("{chat}/messages"), ask).await.0, 201);
+    }
+    // Each reply's provider counts half its estimate. The view shows a prompt
+    // fitted by a ratio as estimated by it: of the second, the count itself.
+    let mut sent = Vec::new();
+    for (model, share) in [
+        ("test-model", 0.5),
+        ("test-model", 1.0),
+        ("other-model", 0.5),
+    ] {
+        if model == "other-model" {
+            assert_eq!(server.put("/api/provider", at(model)).await.0, 200);
+        }
+        let (status, message) = generate(&server, &chat, json!({})).await;
+        assert_eq!(status, 202, "{message}");
+        let estimate = message["context"]["used"].as_u64().unwrap();
+        let messages = told(&mut provider, estimate, share).await;
+        follow(&mut socket, "").await;
+        sent.push((messages.as_array().unwrap().len(), estimate));
+        let ask = json!({ "content": line });
+        assert_eq!(server.post(&format!("{chat}/messages"), ask).await.0, 201);
+    }
+    let [(first, _), (second, estimate), (other, _)] = sent[..] else {
+        unreachable!()
+    };
+    // Without a count, a tenth of what the reply leaves (1,800) is kept for the
+    // estimate's error; with one, a twentieth and the rest at its ratio.
+    assert!(first < 12, "the history is cut: {first}");
+    assert!(second >= first + 3, "{first} then {second}");
+    assert!(estimate <= 1_710 && estimate > 810, "{estimate}");
+    // Another model's prompt counts as estimated.
+    assert!(other.abs_diff(first) <= 3, "{first} then {other}");
+}
+
+/// A reply names the oldest message its prompt held where older ones were left
+/// out (the chat's line "Earlier messages are no longer sent to the AI"), none
+/// where the whole chat was sent; a continue keeps its own prompt's.
+#[tokio::test]
+async fn a_reply_names_where_its_prompt_began_and_a_continue_moves_it() {
+    let server = start().await;
+    let mut provider = Provider::start().await;
+    let at = json!({ "base_url": provider.url, "model": "test-model", "api_key": "sk-test",
+                     "sampling": { "context_size": 2000 } });
+    assert_eq!(server.put("/api/provider", at).await.0, 200);
+    let chat = chat(&server).await;
+    let mut socket = server.listen().await;
+    let line = "The tide comes in over the old stones of the causeway. ".repeat(27);
+    let start = |view: &Value| {
+        view["messages"].as_array().unwrap().last().unwrap()["history_start"].clone()
+    };
+    async fn answer(provider: &mut Provider, text: String) {
+        let asked = provider.next_reply().await;
+        asked
+            .answer
+            .send([says(&text).as_slice(), DONE].concat())
+            .unwrap()
+    }
+
+    // The whole chat fits: no start.
+    generate(&server, &chat, json!({})).await;
+    answer(&mut provider, line.repeat(2)).await;
+    follow(&mut socket, "").await;
+    assert_eq!(start(&server.get(&chat).await.1), Value::Null);
+
+    // Longer than the context: the start is a message of the chat after its first.
+    for _ in 0..8 {
+        let ask = json!({ "content": line });
+        assert_eq!(server.post(&format!("{chat}/messages"), ask).await.0, 201);
+    }
+    generate(&server, &chat, json!({})).await;
+    answer(&mut provider, line.repeat(2)).await;
+    follow(&mut socket, "").await;
+    let (_, view) = server.get(&chat).await;
+    let ids: Vec<&Value> = view["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| &m["id"])
+        .collect();
+    let first = start(&view);
+    let at = ids
+        .iter()
+        .position(|id| **id == first)
+        .expect("a message of the chat");
+    assert!(at > 0, "{first}");
+
+    // Continued, the reply's own words push its prompt's start later.
+    generate(&server, &chat, json!({ "continue": true })).await;
+    answer(&mut provider, " The gulls cry.".into()).await;
+    follow(&mut socket, &line.repeat(2)).await;
+    let (_, view) = server.get(&chat).await;
+    let later = ids
+        .iter()
+        .position(|id| **id == start(&view))
+        .expect("a message of the chat");
+    assert!(later > at, "{at} then {later}");
 }
 
 #[tokio::test]

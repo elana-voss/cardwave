@@ -421,12 +421,7 @@ async fn in_a_group_chat_begun_with_another_card_the_animator_is_told_the_compan
 
 /// Gives the card `card_id` the content level `rating`, as describing it would.
 fn rated(server: &Server, card_id: &Value, rating: &str) {
-    let options = server.options();
-    let db = cw_store::Db::open(
-        &options.data_dir.join(cw_key::FILE_NAME),
-        options.key.given().unwrap(),
-    )
-    .unwrap();
+    let db = server.db();
     let facets = json!({ "rating": rating }).to_string();
     db.with(|conn| {
         conn.execute(

@@ -9,6 +9,7 @@
 import { icon, type IconName } from "./icons";
 import { type Child, closeButton, el, noticeBox, oneAtATime } from "./dom";
 import { wording } from "./language/language";
+import { isOff } from "./off";
 
 /**
  * Moves the focus through `all` as an arrow key does: `down` to the next,
@@ -47,14 +48,34 @@ export interface MenuItem {
   group?: string;
   /** The line is one choice of several, and whether it is the one made: that one is semibold and has a tick at its right. */
   chosen?: boolean;
-  /** The line cannot be picked: it is greyed, and a press on it does nothing. */
-  off?: boolean;
+  /** Why the line cannot be picked now: it is greyed, a press on it does nothing, and this stands in grey under its name. */
+  off?: string;
   /** What the line does, in grey under its name; read again at each opening, as `off` and `hidden` are ("" for none). */
   sub?: string;
   /** The line is not shown, as what it does is not there for the user. */
   hidden?: boolean;
   /** The language the label is in where it is not the app's (a language named in its own words). */
   lang?: string;
+}
+
+/** Greys `line` with the reason `item` cannot be picked now (`off`), or makes it pickable again. */
+export function showLine(line: HTMLButtonElement, item: MenuItem): void {
+  // Greyed here, not by `setOff`: inside a menu the reason stands in the line, not in a tip over it.
+  if (item.off) line.setAttribute("aria-disabled", "true");
+  else line.removeAttribute("aria-disabled");
+  // The grey line under the name says why the line cannot be picked, else what it does.
+  const sub = item.off ?? item.sub;
+  let under = line.querySelector<HTMLElement>(".sub");
+  if (sub && !under) {
+    under = el("span", { className: "sub" });
+    line.replaceChildren(el("span", { className: "l1" }, ...Array.from(line.childNodes)), under);
+    // The line's name is its label; the grey line under it describes it.
+    line.ariaLabel = item.label;
+  }
+  line.classList.toggle("two", !!sub);
+  if (under) Object.assign(under, { textContent: sub ?? "", hidden: !sub });
+  if (sub) line.setAttribute("aria-description", sub);
+  else line.removeAttribute("aria-description");
 }
 
 /**
@@ -81,27 +102,20 @@ function menuItems(items: MenuItem[], shut: (back: boolean) => void): { list: HT
     const line = el(
       "button",
       { type: "button", className: [item.danger && "danger", item.narrow && "narrow-only"].filter(Boolean).join(" "), role: choice ? "menuitemradio" : "menuitem", onclick: () => pick(item) },
-      ...(item.sub !== undefined ? [el("span", { className: "l1" }, item.label, mark), el("span", { className: "sub" })] : [item.label, mark]),
+      item.label,
+      mark,
     );
     if (choice) line.ariaChecked = String(item.chosen);
     if (item.lang) line.lang = item.lang;
-    // The line's name is its label; the grey line under it describes it.
-    if (item.sub !== undefined) line.ariaLabel = item.label;
     return line;
   });
   const rules = items.map((item, at) => ((item.group !== undefined || item.apart) && at > 0 ? el("hr") : null));
-  // Said to who does not see it, and not by `disabled`: a press on a disabled button takes the focus out of the menu, which Escape would no longer close.
+  // Greyed by `aria-disabled`, not by `disabled`: a press on a disabled button takes the focus out of the menu, which Escape would no longer close.
   // A rule stands only under a line that is there: lines hidden above it would leave it at the menu's top.
   const offs = () =>
     lines.forEach((line, at) => {
-      line.ariaDisabled = items[at].off ? "true" : null;
+      showLine(line, items[at]);
       line.hidden = items[at].hidden ?? false;
-      const sub = items[at].sub;
-      line.classList.toggle("two", !!sub);
-      const under = line.querySelector<HTMLElement>(".sub");
-      if (under) Object.assign(under, { textContent: sub ?? "", hidden: !sub });
-      if (sub) line.setAttribute("aria-description", sub);
-      else line.removeAttribute("aria-description");
       const rule = rules[at];
       if (rule) rule.hidden = items.slice(0, at).every((item) => item.hidden);
     });
@@ -109,7 +123,7 @@ function menuItems(items: MenuItem[], shut: (back: boolean) => void): { list: HT
   const parted = items.flatMap((item, at) => [rules[at], item.group !== undefined && el("div", { className: "menu-group sec", role: "presentation" }, item.group), lines[at]]);
   const list = el("div", { className: "pop", role: "menu" }, ...parted);
   /** The lines to pick from that the window shows: one of a narrow window alone is not there in a wide one. */
-  const shown = () => lines.filter((line) => line.ariaDisabled !== "true" && line.getClientRects().length > 0);
+  const shown = () => lines.filter((line) => !isOff(line) && line.getClientRects().length > 0);
   const keys = (event: KeyboardEvent) => {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();

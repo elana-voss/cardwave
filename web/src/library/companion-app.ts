@@ -11,6 +11,7 @@
 // size" under it in Settings (Claude), sets the figure's height as a share of the screen's, stored as the slider
 // moves, one change at a time, the newest last, so the companion window resizes it live.
 import { wording } from "../language/language";
+import { isOff, setFieldOff } from "../off";
 import { changeCompanion, getCard, getSettings } from "../api/client";
 import type { CardSummary } from "../api/generated/CardSummary";
 import type { Companion } from "../api/generated/Companion";
@@ -51,13 +52,13 @@ export function pickCompanion(home: HTMLElement): void {
  * `has` is told after each reading whether a companion exists, which the lines of its figure and size follow. */
 export function companionLine(has: (exists: boolean) => void = () => {}): { node: HTMLElement; read(): void } | null {
   if (!inDesktop()) return null;
-  const toggle = switchBox({ ariaLabel: wording("companion"), disabled: true });
+  const toggle = setFieldOff(switchBox({ ariaLabel: wording("companion") }), true);
   const says = el("span", { className: "meta" }, "");
   const line = item(wording("companion"), says, toggle);
   let companion: Companion | null = null;
   const draw = (name: string | null) => {
     toggle.checked = companion?.starts ?? false;
-    toggle.disabled = companion?.card_id == null;
+    setFieldOff(toggle, companion?.card_id == null);
     has(companion?.card_id != null);
     says.textContent = name === null ? wording("companion-none") : wording("companion-named", { name });
   };
@@ -69,7 +70,7 @@ export function companionLine(has: (exists: boolean) => void = () => {}): { node
   toggle.onchange = () => {
     if (!companion) return;
     const on = toggle.checked;
-    toggle.disabled = true;
+    setFieldOff(toggle, true);
     void changeCompanion(on ? { starts: on, hidden_until: null } : { starts: on })
       .then(() => desktop(on ? "companion_open" : "companion_quit"))
       .then(read)
@@ -104,13 +105,14 @@ export function sizeLine(notice: HTMLElement): { node: HTMLElement; read(): void
   if (!inDesktop()) return null;
   const said = (size: number) => wording("companion-size-value", { size });
   const shown = el("span", { className: "meta lv-val" }, "");
-  const slider = el("input", { type: "range", min: "10", max: "50", step: "1", disabled: true, ariaLabel: wording("companion-size") });
+  const slider = el("input", { type: "range", min: "10", max: "50", step: "1", ariaLabel: wording("companion-size") });
+  setFieldOff(slider, true);
   // While the slider is in hand, what the settings say is behind it, and does not move it.
   const show = (size: number, always = false) => {
-    if (!always && !slider.disabled && document.activeElement === slider) return;
+    if (!always && !isOff(slider) && document.activeElement === slider) return;
     slider.value = String(size);
     shown.textContent = said(size);
-    slider.disabled = false;
+    setFieldOff(slider, false);
   };
   // The size being stored, and the newest asked for while it was: stored after it; `moves`, the slider's moves so far.
   let storing = false;

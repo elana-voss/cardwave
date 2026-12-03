@@ -7,6 +7,7 @@
 // that connected with Remove, which refuses it until the switch is switched on anew. Why a change failed stands in red
 // over the group.
 import { wording } from "../language/language";
+import { setOff, setFieldOff } from "../off";
 import { changeMcp, getMcp } from "../api/client";
 import type { AccountLine } from "../api/generated/AccountLine";
 import type { ChangeMcp } from "../api/generated/ChangeMcp";
@@ -67,7 +68,7 @@ export function mcpGroup(home: () => HTMLElement): { node: HTMLElement; left(): 
   function draw(): void {
     if (!now) return;
     const settings = now;
-    const toggle = switchBox({ ariaLabel: label, checked: settings.on, disabled: busy });
+    const toggle = setFieldOff(switchBox({ ariaLabel: label, checked: settings.on }), busy);
     toggle.onchange = () => {
       if (!toggle.checked) return void store({ on: false });
       toggle.checked = false;
@@ -82,10 +83,12 @@ export function mcpGroup(home: () => HTMLElement): { node: HTMLElement; left(): 
         lines.push(item(LABELS.server.address, address, copy));
       }
       const choices = accounts.map((one) => ({ value: String(one.id), label: one.name }));
-      const account = selectField(choices, String(settings.account), (id) => void store({ account: Number(id) }), { id: "mcp-account", disabled: busy });
+      const account = selectField(choices, String(settings.account), (id) => void store({ account: Number(id) }), { id: "mcp-account" });
+      setOff(account.field, busy ? wording("off-wait") : null);
       lines.push(item(el("label", { className: "item-label", htmlFor: account.field.id }, wording("mcp-as-account")), el("span", { className: "meta" }, wording("mcp-as-account-about")), account.node));
       for (const program of settings.programs) {
-        const remove = el("button", { type: "button", className: "btn btn-secondary on-box", ariaLabel: wording("mcp-remove-named", { program }), disabled: busy, onclick: () => void store({ remove: program }, wording("mcp-removed", { program })) }, wording("mcp-remove"));
+        const remove = el("button", { type: "button", className: "btn btn-secondary on-box", ariaLabel: wording("mcp-remove-named", { program }), onclick: () => void store({ remove: program }, wording("mcp-removed", { program })) }, wording("mcp-remove"));
+        setOff(remove, busy ? wording("off-wait") : null);
         lines.push(item(program, wording("mcp-connected"), remove));
       }
     }

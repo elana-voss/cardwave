@@ -216,6 +216,7 @@ mod tests {
                     seed: None,
                 },
             )
+            .text
         };
         let today = Local::now().date_naive();
         assert_eq!(shown(Some("ja")), date_in(Some("ja"), today));

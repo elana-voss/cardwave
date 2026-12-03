@@ -14,6 +14,7 @@
 // "…" (Archive, Export, Delete; deleted, the editor gives way to the list), of a card's own "…" with Copy to
 // library, Move to library and Export (../card/lore-own.ts; moved, the editor gives way to the library's lorebook).
 import { changeLorebook, describeLorebook, exportLorebook, getLorebookEdit, type LoreOf } from "../api/client";
+import { setOff } from "../off";
 import type { EditEntry } from "../api/generated/EditEntry";
 import type { LorebookEdit } from "../api/generated/LorebookEdit";
 import { announce, crumbs, el, failure, headButton, newest, noticeBox, oneAtATime, reason, searchField, switchBox, titled, type View } from "../dom";
@@ -85,7 +86,7 @@ function editor(of: LoreOf): Editor {
   const name = el("a", { className: "cut here", href: base }, wording("page-lorebook"));
   const path = crumbs(name);
   const about = headButton(wording("lorebook-lorebook-settings"), "btn btn-quiet btn-fit", () => describe(b), "edit");
-  about.disabled = true;
+  setOff(about, wording("off-wait"));
   const marks = el("div", { className: "flex ai-c g-2" });
   const notice = noticeBox();
   const bar = el("div", { className: "banner lore-bar", role: "status", hidden: true });
@@ -99,7 +100,7 @@ function editor(of: LoreOf): Editor {
     column,
   );
   const counted = el("span", { className: "label panel-label" }, wording("lorebook-entries"));
-  const add = el("button", { type: "button", className: "btn btn-quiet btn-fit", disabled: true, onclick: () => (location.hash = address(b, NEW)) }, icon("plus", 16), wording("lorebook-new-entry"));
+  const add = setOff(el("button", { type: "button", className: "btn btn-quiet btn-fit", onclick: () => (location.hash = address(b, NEW)) }, icon("plus", 16), wording("lorebook-new-entry")), wording("off-wait"));
   const lines = el("ul", { className: "rows-plain" });
   const panel = el(
     "aside",
@@ -158,7 +159,7 @@ async function reload(b: Editor): Promise<void> {
   b.book = read;
   b.name.textContent = read.name;
   titled(b.node, read.name);
-  b.about.disabled = b.add.disabled = false;
+  for (const one of [b.about, b.add]) setOff(one, null);
   if (first) drawPath(b, read);
   drawMarks(b, read);
   b.counted.textContent = wording("lorebook-entries-2", { count: read.entries.length });

@@ -106,6 +106,21 @@ pub struct DocumentRow {
     pub words: i64,
 }
 
+/// The next rows to read, of the search's texts or of the messages: whose, the stamp of the model that reads
+/// them, and of each its ID and what the model reads.
+pub struct UnreadRows {
+    pub user: i64,
+    pub stamp: String,
+    pub rows: Vec<(i64, String)>,
+}
+
+/// A row as the search model read it: each piece's beginning and its vector.
+pub struct ReadRow {
+    pub id: i64,
+    pub text: String,
+    pub pieces: Vec<(String, Vec<u8>)>,
+}
+
 /// What the search needs of the database, which `db/find.rs` gives.
 pub trait Storage {
     /// The user's cards not in the Trash.
@@ -122,13 +137,8 @@ pub trait Storage {
     fn put_texts(&self, user: i64, owner: Owner, texts: &[Text]) -> anyhow::Result<()>;
     /// The library's lorebooks, the personas and the memories without a row, each with its user.
     fn unindexed(&self) -> anyhow::Result<Vec<(i64, Owner)>>;
-    /// The next rows to read, up to `count`, all of one user and stamp, but those whose stamp is in `skip`: each
-    /// as its ID, user, what the model reads of it and the stamp.
-    fn unread_texts(
-        &self,
-        skip: &[String],
-        count: usize,
-    ) -> anyhow::Result<Vec<(i64, i64, String, String)>>;
+    /// The next rows to read, up to `count`, all of one user, but those whose model's stamp is in `skip`.
+    fn unread_texts(&self, skip: &[String], count: usize) -> anyhow::Result<Option<UnreadRows>>;
     /// Keeps the vectors of the rows `read` by the model of `stamp` (empty where it could not read one).
     fn keep_text_vectors(&self, stamp: &str, read: &[(i64, Vec<u8>)]) -> anyhow::Result<()>;
 }

@@ -1,4 +1,4 @@
-"""Writes crates/cw-voice/voices/<id>.wav, the native speakers' recordings that come with the app (`crates/cw-voice/src/lib.rs`,
+"""Writes crates/cw-voice/voices/<id>.wav, the native speakers' recordings that come with the app (`crates/cw-voice/src/voices.rs`,
 `NATIVE`), as fetched: the French ones from Kyutai's `tts-voices` (`cml-tts/fr`, cleaned by Kyutai), the others
 from CML-TTS on Hugging Face (`ylacombe/cml-tts`, a row of its split `dev`, by way of the datasets server, as its
 files are Parquet only). All CML-TTS, CC BY 4.0. Each was picked with a voice's pitch in mind, one lower and one

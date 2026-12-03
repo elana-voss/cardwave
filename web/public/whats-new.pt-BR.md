@@ -1,3 +1,23 @@
+# 0.4.0
+
+As respostas são lidas em voz alta com duas vozes, o computador avisa quando uma resposta está pronta e a busca encontra as palavras dos seus chats.
+
+- Ler em voz alta agora usa duas vozes: as falas de um personagem na voz dele, o resto na voz padrão. Um personagem sem voz ganha sozinho uma que combina; escolha outra na página Vozes, em "Vozes dos personagens".
+- Enquanto você está em outro programa, o computador avisa quando uma resposta está pronta ou falhou, ou quando uma ferramenta aguarda sua permissão. "Notificações" em Configurações desliga isso.
+- A lista de chats mostra três pontos cinza em um chat cuja resposta está sendo escrita e um ponto azul até você abrir a nova resposta.
+- A busca (Ctrl+K) agora também encontra palavras nas mensagens dos seus chats, em "Mensagens".
+- Na página Chats, "Selecionar" arquiva vários chats de uma vez ou os move para a Lixeira.
+- Novo no menu de uma mensagem: "Citar" a leva para a sua próxima mensagem.
+- A página de um personagem mostra as imagens de todos os chats dele, com um filtro por chat. Uma imagem abre grande, com setas e um link para o chat dela.
+- Novo no menu de um personagem: "Jogar como este personagem" o torna uma das suas personas.
+- Em "Usado nesta resposta", o painel lateral do chat agora também lista as memórias que uma resposta usou e, abaixo, o que foi memorizado dela.
+- Um modelo de chat que não vê imagens agora recebe uma descrição de cada uma e, em um chat mais longo, as imagens antigas são enviadas como descrições curtas, o que economiza tokens. A configuração inicial escolhe um modelo auxiliar que vê imagens quando o seu provedor tem um barato.
+- O Claude com a sua própria chave da Anthropic agora tem níveis de pensamento, cache de prompt e ferramentas, e as palavras dele aparecem conforme são escritas.
+- Os tokens de uma resposta agora são a contagem do próprio provedor, e o chat ajusta a ela as mensagens antigas. Em um chat longo com o painel lateral aberto, a linha "Mensagens anteriores não são mais enviadas à IA" mostra de onde a IA começa a ler.
+- Conta › Compartilhamento mostra um código QR para escanear com o celular e avisa quando o Firewall do Windows bloqueia outros dispositivos: "Permitir nesta rede" os deixa entrar.
+- "Nomes para novos personagens" tem uma lista maior, nunca dá um nome que já está no chat e deixa de fora os nomes que você escrever em "Nomes excluídos", em Configurações › Avançado.
+- Cada botão e linha de menu em cinza diz por que está assim, e "Copiar" em Sobre o Cardwave copia a versão.
+
 # 0.3.3
 
 O Cardwave agora sabe quanto cada IA lê de uma vez, e você escolhe quanto ela pensa e dá cor aos seus chats.

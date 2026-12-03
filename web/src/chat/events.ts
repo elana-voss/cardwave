@@ -83,6 +83,8 @@ export function onEvent(s: Screen, event: ServerEvent): void {
   }
   // What was saved to memory shows in the side panel's "Used in this reply" of the message it is from.
   if (event.type === "memories") return again(s, event);
+  // A reply begun, ended or seen: the lists' marks (activity.ts), nothing for the chat itself.
+  if (event.type === "activity") return;
   // The chat's memory pass failed by its helper model: told as a reply's failure is, over the message field.
   if (event.type === "memory_failed") {
     failed(s, memoryNotKept(event.error));

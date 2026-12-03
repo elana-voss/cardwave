@@ -160,6 +160,11 @@ library-actions-add-lorebook-sub = Факты о мире, которые ИИ �
 library-actions-export = Экспорт
 library-actions-export-card = Экспорт в файл карточки
 
+## play-as (card/play-as.ts)
+
+play-as = Играть за этого персонажа
+play-as-done = «{ $name }» теперь среди ваших персон.
+
 ## list-screen (library/list-screen.ts)
 
 list-screen-all = Все
@@ -310,6 +315,13 @@ card-box-3d-figure = 3D-фигура
 card-box-none-the-companion-shows = Пока нет · вместо персонажа показывается фигура Cardwave
 card-box-expressions-none = Пока нет · в чате показывается картинка персонажа
 card-box-this-cards-chats = Чаты этого персонажа
+card-pictures = Картинки из чатов
+card-pictures-all-chats = Все чаты
+card-pictures-from = Из чата { $chat }
+card-pictures-picture-from = Картинка из чата { $chat }, { $when }
+card-pictures-newer = Более новая картинка
+card-pictures-older = Более старая картинка
+card-pictures-show-all = Показать все картинки
 
 ## importing (library/importing.ts)
 

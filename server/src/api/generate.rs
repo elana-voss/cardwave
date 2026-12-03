@@ -1,7 +1,8 @@
 //! Replies from the model, streamed into a new message and pushed over the
 //! event socket; one at a time per chat, stoppable. A reply: `pick_mode`,
 //! `claim`, `memory::recall`, `build` (tools, then `chats::reply`'s prompt;
-//! none where the server refused tools: `toolless`; the companion's bubble:
+//! none where the server refused tools: `toolless`, kept in
+//! `Http::refusals`; the companion's bubble:
 //! `Building::bubble`); `turn::next` picks the speaker where none is named.
 //! Its rounds, with cache marks where the prompt's steady start ends
 //! (`BuiltPrompt::cache_at`), are in `rounds`, saved and pushed in `stream`;
@@ -9,9 +10,13 @@
 //! (`Provider::limited`) or a tool not of the chat is offered. A call to allow
 //! waits in `AppState::asks` for `answer`. `writer::finish` keeps the end: a
 //! reply cut off or not ended is trimmed (`trim::kept`, `ReplyEnd::trims`).
-//! The reply keeps its model (`set_model`) and times (`chats::Times`).
+//! The reply keeps its model (`set_model`), times (`chats::Times`) and the
+//! provider's count of its first round's prompt (`chats::save_reported`),
+//! whose ratio to the estimate fits the chat's next prompts (`chats::window`).
 //! `draft` (`POST /api/chats/{id}/draft`) is the message field's text alone,
 //! asked once, unmarked; a draft and a continued reply take a `direction`.
+//! A chat model that sees no picture gets each as its description
+//! (`attachments::blind`, asked only of a chat with pictures).
 //! Trap: the provider's window is settled first (`AppState::settled`).
 
 use std::collections::HashMap;
@@ -32,9 +37,10 @@ use cw_core::NotFound;
 use cw_core::{Code, Fail};
 use cw_core::{Events, PageEvent};
 use cw_library::settings;
+use cw_prompt::builder::BuiltPrompt;
 use cw_prompt::{PromptMessage, Role};
 use cw_provider::kinds::{self, Kind};
-use cw_provider::{self as provider, Provider};
+use cw_provider::{self as provider, Provider, Refusal};
 use cw_store::Db;
 use serde::{Deserialize, Serialize};
 use tokio::sync::oneshot;
@@ -140,6 +146,10 @@ struct Job {
     toolbox: Option<Toolbox>,
     /// The names of the chat's other characters, whose lines it is cut before.
     others: Vec<String>,
+    /// What the prompt takes as estimated and kept on the reply
+    /// (`reply::prompt_for`), which the provider's count goes beside; none for a
+    /// continued reply, whose prompt is not the one kept.
+    fitted: Option<chats::Fitted>,
 }
 
 /// Starts a reply in the chat and answers with its message, which is empty and
@@ -186,15 +196,15 @@ async fn generate(
         )
         .await;
         claimed.inputs.state.meaning = recalled.meaning;
+        let pictured = (claimed.inputs.state.messages.iter()).any(|m| !m.pictures.is_empty());
+        let blind = super::attachments::blind(&state, &claimed.provider, pictured).await;
         let building = Building {
             memory: recalled.memory,
             documents: recalled.documents,
             bubble: state.companion.bubble_note(user, claimed.inputs.card_id),
             owner: user == state.local_user(),
-            toolless: state.toolless().contains(&(
-                claimed.provider.base_url.clone(),
-                claimed.provider.model.clone(),
-            )),
+            toolless: (state.http.refusals()).holds(&claimed.provider, Refusal::Tools),
+            blind,
             // Cardwave's own tools ask the API as this request's caller.
             api,
             caller,
@@ -275,7 +285,8 @@ struct Claimed {
 /// Ends a claimed message that gets no reply. Should this fail too, a stop ends it.
 fn let_go(db: &Db, user: i64, reply: &Message, head_before: Option<i64>, text: &str) {
     // Should this fail too, a stop ends it.
-    let _ = chats::finish_reply(db, user, reply.id, text, None, head_before);
+    // Nothing new came: its chat is not marked unread.
+    let _ = chats::finish_reply(db, user, reply.id, text, None, head_before, false);
 }
 
 /// Adds the message the reply goes into, or claims the one continued, and
@@ -330,10 +341,9 @@ fn claim(
                 None => turn::next(db, user, &chat, rand::random())?,
             };
             let reply = NewMessage {
-                role: Role::Assistant,
                 speaker_id,
-                content: "",
                 complete: false,
+                ..NewMessage::new(Role::Assistant, "")
             };
             chats::append(db, user, chat_id, &reply)?
         }
@@ -368,6 +378,8 @@ struct Building {
     /// The model's server refused tools before (`rounds`), looked up once per
     /// reply: no tool is told of, as none is offered.
     toolless: bool,
+    /// The chat model sees no picture of the chat (`attachments::blind`).
+    blind: bool,
     /// The API Cardwave's own tools ask, and as whom.
     api: Api,
     caller: Caller,
@@ -377,16 +389,7 @@ struct Building {
 /// its job and its message, read again after the build, which notes on it what
 /// it used.
 fn build(db: &Db, claimed: Claimed, building: Building) -> anyhow::Result<(Job, MessageView)> {
-    let Building {
-        memory,
-        documents,
-        bubble,
-        owner,
-        toolless,
-        api,
-        caller,
-    } = building;
-    let user = caller.user;
+    let user = building.caller.user;
     let Claimed {
         chat,
         provider,
@@ -407,38 +410,38 @@ fn build(db: &Db, claimed: Claimed, building: Building) -> anyhow::Result<(Job, 
     let continuing = continued.is_some();
     let before = continued.unwrap_or_default();
     let made = (|| -> anyhow::Result<_> {
-        let (personal, app) = speaker_tools(db, card_id, &character_id, mode.as_deref())?;
-        let api = app.then_some((api, caller));
-        let toolbox = toolbox(db, user, (owner, code), personal.as_deref(), api)?
-            .map(|toolbox| toolbox.in_chat(chat.id));
-        let notes = match &toolbox {
-            Some(toolbox) if !toolless => toolbox.notes().join("\n\n"),
-            _ => String::new(),
-        };
+        let speaker = (card_id, character_id.as_str(), mode.as_deref());
+        let (toolbox, notes, definitions) = chat_tools(
+            db,
+            (user, chat.id),
+            (building.owner, code),
+            speaker,
+            (building.api, building.caller, building.toolless),
+        )?;
         let given = reply::Given {
-            memory: memory.as_deref(),
-            documents: documents.as_deref(),
+            memory: building.memory.as_deref(),
+            documents: building.documents.as_deref(),
             tools: Some(notes.as_str()).filter(|notes| !notes.is_empty()),
+            definitions: definitions.as_deref(),
             length,
-            bubble: bubble.as_deref(),
+            bubble: building.bubble.as_deref(),
+            blind: building.blind,
         };
-        let prompt = if continuing {
-            reply::continue_prompt(
-                &mut inputs,
-                provider.context()?,
-                given,
-                direction.as_deref(),
-            )?
-        } else {
-            reply::prompt_for(db, user, &chat, provider.context()?, &reply, inputs, given)?
-        };
-        let whose = kinds::whose(&provider.name, &provider.base_url);
+        let whose = provider.whose();
+        let size = provider.context()?;
+        let window = chats::window(db, user, chat.id, size, &provider.model, &whose)?;
+        let (prompt, fitted) = prompt_of(
+            db,
+            (user, &chat, &reply),
+            (continuing, direction.as_deref()),
+            (window, inputs, given),
+        )?;
         chats::set_model(db, user, reply.id, &provider.model, &whose)?;
         let message = chats::view(db, user, reply.id)?;
-        Ok((prompt, message, toolbox))
+        Ok((prompt, fitted, message, toolbox))
     })();
     // Without a prompt there is no reply; a continued one keeps what it had.
-    let (prompt, message, toolbox) =
+    let (prompt, fitted, message, toolbox) =
         made.inspect_err(|_| let_go(db, user, &reply, head_before, &before))?;
     let provider = provider.limited(length);
     Ok((
@@ -449,14 +452,58 @@ fn build(db: &Db, claimed: Claimed, building: Building) -> anyhow::Result<(Job, 
             messages: prompt.messages,
             tools_at: prompt.tools_at,
             cache_at: prompt.cache_at,
-            toolless,
+            toolless: building.toolless,
             before,
             speaker_id: reply.speaker_id,
             toolbox,
             others,
+            fitted,
         },
         message,
     ))
+}
+
+/// The prompt of a reply: the continuation of the one begun where `continuing`, else a
+/// new one, with what of the chat it fitted.
+fn prompt_of(
+    db: &Db,
+    (user, chat, reply): (i64, &Chat, &Message),
+    (continuing, direction): (bool, Option<&str>),
+    (window, mut inputs, given): (chats::Window, chats::PromptInputs, reply::Given),
+) -> anyhow::Result<(BuiltPrompt, Option<chats::Fitted>)> {
+    if continuing {
+        let prompt =
+            reply::continue_prompt(db, user, reply, &mut inputs, window, given, direction)?;
+        Ok((prompt, None))
+    } else {
+        let (prompt, fitted) = reply::prompt_for(db, user, chat, window, reply, inputs, given)?;
+        Ok((prompt, Some(fitted)))
+    }
+}
+
+/// The toolbox of a reply in the chat `(user, chat_id)`, its notes and its definitions
+/// as the first round offers them (`rounds`), counted in the prompt; none where the
+/// toolbox offers no tool.
+fn chat_tools(
+    db: &Db,
+    (user, chat_id): (i64, i64),
+    owner_code: (bool, bool),
+    (card_id, character_id, mode): (Option<i64>, &str, Option<&str>),
+    (api, caller, toolless): (Api, Caller, bool),
+) -> anyhow::Result<(Option<Toolbox>, String, Option<String>)> {
+    let (personal, app) = speaker_tools(db, card_id, character_id, mode)?;
+    let api = app.then_some((api, caller));
+    let toolbox = toolbox(db, user, owner_code, personal.as_deref(), api)?
+        .map(|toolbox| toolbox.in_chat(chat_id));
+    let (notes, definitions) = match &toolbox {
+        Some(toolbox) if !toolless => {
+            let tools = toolbox.definitions();
+            let counted = (!tools.is_empty()).then(|| provider::Tool::counted(&tools));
+            (toolbox.notes().join("\n\n"), counted)
+        }
+        _ => (String::new(), None),
+    };
+    Ok((toolbox, notes, definitions))
 }
 
 /// How the tools go by who replies, the character `character` of the card
@@ -542,19 +589,29 @@ async fn write_reply(writer: Writer, mut job: Job) {
     let from = content.len();
     let mut made = Vec::new();
     let mut pushed = Pushed::new(&content);
+    let mut first = chats::FirstRound::default();
     let reply = (&mut pushed, &mut content, &mut made);
     let began = Instant::now();
-    let (end, failure) = match rounds::read_reply(&writer, &job, messages, reply).await {
+    let read = rounds::read_reply(&writer, &job, messages, reply, &mut first).await;
+    let (end, failure) = match read {
         Ok(end) => (end, None),
         Err(failure) => (ReplyEnd::Failed, Some(failure)),
     };
+    // A stopped or failed reply's count is not kept: the estimate stands.
+    if failure.is_some() || end == ReplyEnd::Stopped {
+        first.reported = None;
+    }
+    let kept = trim::kept(&content, from, end.trims()).into_owned();
+    let added = kept.get(from..).is_some_and(|own| !own.trim().is_empty());
     let read = Read {
-        content: trim::kept(&content, from, end.trims()).into_owned(),
+        content: kept,
+        added,
         ending: end.ending(content.len() > from),
         made,
         pushed,
         began,
         failure,
+        first,
     };
     writer::finish(writer, job, read).await;
 }
@@ -603,6 +660,8 @@ async fn stop(
                     ReplyEvent::ReplyEnded {
                         chat_id,
                         message_id,
+                        // What was written before the end was lost is kept, as a reply's.
+                        fresh: message.is_some(),
                         message: message.map(Box::new),
                         error: None,
                     },
@@ -625,16 +684,23 @@ async fn draft(
     let improve = draft.improve.clone();
     let provider = state.run(move |db| provider::chat(db, user)).await?;
     let provider = state.settled(provider).await?;
-    let context = provider.context()?;
+    let size = provider.context()?;
+    let (model, whose) = (provider.model.clone(), provider.whose());
+    let pictured = state
+        .run(move |db| cw_chat::attachments::pictured(db, user, chat_id))
+        .await?;
+    let blind = super::attachments::blind(&state, &provider, pictured).await;
     let (prompt, name) = state
         .run(move |db| {
+            let window = chats::window(db, user, chat_id, size, &model, &whose)?;
             reply::draft_prompt(
                 db,
                 user,
                 chat_id,
-                context,
+                window,
                 draft.improve.as_deref(),
                 draft.direction.as_deref(),
+                blind,
             )
         })
         .await?;

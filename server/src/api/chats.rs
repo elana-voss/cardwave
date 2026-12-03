@@ -1,45 +1,39 @@
 //! Chats over HTTP: the list, starting, the branch in view, writing, editing,
-//! swiping, deleting and putting back messages, the persona, lorebooks, characters
-//! joining or leaving, who replies next and in what order, how replies are
-//! written (`set_reply`), the characters' own replies (`set_talk`), Rename, a new
-//! chat like it (`again`), and the chat as a file. A message sent takes the
-//! waiting attachments it names (`api/attachments.rs`). Messages sent, deleted or
-//! put back tell the user's other pages (`PageEvent::Messages`); a chat started,
-//! renamed, starred, archived, trashed, restored or deleted tells them
-//! (`PageEvent::Chat`, `PageEvent::Trash`). Replies are made in `generate`; a
-//! chat always uses its cards' current texts.
-//!
-//! A chat's view tells per character whether it has written (`written`), its
-//! modes (`ChatView::modes`, `api/assistant.rs`) and whether replies get the
-//! Reply length (`thinks`, `tools`). A chat without characters is the AI itself
-//! (`ChatView::model`). A chat names itself once after its first turns (`name_itself`).
+//! swiping, deleting and putting back messages, the persona, lorebooks, characters,
+//! who replies next, how replies are written, Rename, `again`, and the chat as a
+//! file. A message sent takes the waiting attachments it names (`api/attachments.rs`).
+//! Messages sent, deleted or put back tell the user's other pages
+//! (`PageEvent::Messages`); a chat started, renamed, starred, archived, trashed,
+//! restored or deleted tells them (`PageEvent::Chat`, `PageEvent::Trash`). Replies are
+//! made in `generate`. The list marks the chats with a reply being written or unread,
+//! which `seen` clears. A chat always uses its cards' current texts; a message sent
+//! with pictures has them described (`attachments::describe_pictures`). Types: `chats/types.rs`; the view, the marks told and the
+//! chat's own title: `chats/view.rs`. Handlers, `routes()` and the `include!` stay
+//! here, since `server/build.rs` finds each handler by name in this file.
 
-use std::collections::HashMap;
-use std::collections::hash_map::Entry;
+mod types;
+mod view;
+
+pub use types::*;
+use view::{changed, messages_changed, told_chat, view, viewed};
+pub(in crate::api) use view::{name_itself, tell_activity};
 
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::{delete, get, patch, post, put};
 use axum::{Json, Router};
+use cw_chat::attachments;
 use cw_chat::chats::{
-    self, Chat, ChatLorebook, ChatReply, ChatSort, ChatSummary, ChatTalk, Find, LoreSource,
-    MessageView, NewChat, NewMessage, turn,
+    self, Chat, ChatLorebook, ChatReply, ChatSummary, ChatTalk, Find, MessageView, NewChat,
+    NewMessage, turn,
 };
-use cw_chat::{assistant, attachments};
-use cw_core::NotFound;
-use cw_core::{Events, PageEvent};
-use cw_library::cards::{self, Show};
-use cw_library::personas::{self, Persona};
-use cw_library::settings;
+use cw_core::PageEvent;
+use cw_library::personas;
 use cw_library::trash;
 use cw_prompt::Role;
-use cw_provider::{self as provider, Provider};
-use cw_store::Db;
-use serde::{Deserialize, Serialize};
-use ts_rs::TS;
 
-use super::cards::{avatar_url, download};
+use super::cards::download;
 use super::lorebooks::AddLorebook;
 use super::{ApiResult, Flags, Page, User};
 use crate::AppState;
@@ -50,6 +44,7 @@ pub fn routes() -> Router<AppState> {
         .route("/api/chats/{id}", get(show).patch(change).delete(remove))
         .route("/api/chats/{id}/export", get(export))
         .route("/api/chats/{id}/title", put(rename))
+        .route("/api/chats/{id}/seen", post(seen))
         .route("/api/chats/{id}/again", post(again))
         .route("/api/chats/{id}/head", put(move_head))
         .route(
@@ -75,246 +70,13 @@ pub fn routes() -> Router<AppState> {
         .route("/api/messages/{id}/swipes", post(add_swipe))
 }
 
-/// One character of a chat.
-#[derive(Serialize, TS)]
-#[ts(export)]
-pub struct ChatCharacter {
-    /// What a message's `speaker_id` refers to.
-    pub id: i64,
-    /// Its place in the chat's speaking order, from 0.
-    pub position: i64,
-    pub card_id: i64,
-    /// The card's title in the library.
-    pub card_title: String,
-    /// The card's version, which is its current one.
-    pub version_id: i64,
-    /// The character's ID in that card.
-    pub character: String,
-    pub name: String,
-    pub(crate) avatar_url: String,
-    /// It has written in the chat, on any branch, and so stays in it.
-    pub written: bool,
-}
-
-/// A chat as its screen shows it.
-#[derive(Serialize, TS)]
-#[ts(export)]
-pub(crate) struct ChatView {
-    pub chat: Chat,
-    /// In speaking order. The one the chat is called after is the one with
-    /// the lowest `id`, which joined first.
-    pub characters: Vec<ChatCharacter>,
-    /// The branch in view, from the first message to the chat's head.
-    pub messages: Vec<MessageView>,
-    /// The lorebooks its characters bring along and those it took from the
-    /// library, with what the chat leaves out.
-    pub lorebooks: Vec<ChatLorebook>,
-    /// Who the user is in it, if anyone in particular: the chat keeps its
-    /// persona when that is archived or in the Trash.
-    pub persona: Option<Persona>,
-    /// The call of a tool its reply waits for the user to allow; read by the
-    /// chat's own `GET` alone, `None` in every other answer.
-    pub asking: Option<cw_coding::tools::ToolAsk>,
-    /// The modes of the card of the character it began with, which it can be
-    /// in (`assistant`); none for a card without modes.
-    pub modes: Vec<String>,
-    /// In a chat without a character, the chat model a new reply comes from,
-    /// whose name a reply carries that does not keep its own
-    /// (`MessageView::model`); none where no model is set up.
-    pub model: Option<String>,
-    /// Whether the account's chat model thinks (`Provider::thinks`), so its
-    /// replies are sent no Reply length.
-    pub thinks: bool,
-    /// Whether a reply of its first character (in a chat without one, the AI)
-    /// is offered a tool besides Code mode's and the chat tools (`generate::offers_tools`), so
-    /// it is sent no Reply length; with Code mode on it always is.
-    pub tools: bool,
-}
-
-/// What the list of chats is asked for, in the address: `?q=mira&show=archived&sort=name`.
-#[derive(Deserialize, TS)]
-#[ts(export, optional_fields)]
-pub(crate) struct ChatQuery {
-    /// Words to search for in titles, characters' names and cards' titles.
-    pub q: Option<String>,
-    pub show: Option<Show>,
-    pub sort: Option<ChatSort>,
-}
-
-#[derive(Deserialize, TS)]
-#[ts(export)]
-pub struct CharacterRef {
-    pub version_id: i64,
-    /// The character's ID in that card version.
-    pub character: String,
-}
-
-#[derive(Deserialize, TS)]
-#[ts(export, optional_fields)]
-pub(crate) struct StartChat {
-    /// In speaking order; the first one's greetings open the chat.
-    pub characters: Vec<CharacterRef>,
-    /// The user's default persona when left out.
-    pub persona_id: Option<i64>,
-    /// Which greeting is in view at first; the others are its swipes.
-    pub greeting: Option<usize>,
-}
-
-/// A chat's title, as the user gives it ("Rename").
-#[derive(Deserialize, TS)]
-#[ts(export)]
-pub struct ChatTitle {
-    pub title: String,
-}
-
-/// A character of a card of the library, to join a chat that is there.
-#[derive(Deserialize, TS)]
-#[ts(export)]
-pub(crate) struct AddCharacter {
-    pub card_id: i64,
-    /// The character's ID in the card.
-    pub character: String,
-}
-
-/// Where a chat character goes in its chat's speaking order.
-#[derive(Deserialize, TS)]
-#[ts(export)]
-pub(crate) struct MoveCharacter {
-    /// Its place: 0 is the first, and one past the last is the last.
-    pub position: u32,
-}
-
-#[derive(Deserialize, TS)]
-#[ts(export)]
-pub(crate) struct SetPersona {
-    pub persona_id: i64,
-}
-
-#[derive(Deserialize, TS)]
-#[ts(export)]
-pub(crate) struct SetLore {
-    #[serde(flatten)]
-    #[ts(flatten)]
-    pub source: LoreSource,
-    /// A lorebook of the chat or an entry of one, as its card or its lorebook names it.
-    pub reference: String,
-    /// False leaves it out of the chat's prompts.
-    pub on: bool,
-}
-
-#[derive(Deserialize, TS)]
-#[ts(export, optional_fields)]
-pub(crate) struct SendMessage {
-    pub content: String,
-    /// The user's message unless said otherwise.
-    pub role: Option<Role>,
-    /// The chat character speaking, for an assistant message only; the one
-    /// the chat began with, which joined first, when left out.
-    pub speaker_id: Option<i64>,
-    /// What waits attached in the chat that goes with it (`attachments`).
-    pub attachments: Option<Vec<i64>>,
-}
-
-#[derive(Deserialize, TS)]
-#[ts(export)]
-pub(crate) struct MessageText {
-    pub content: String,
-}
-
-#[derive(Deserialize, TS)]
-#[ts(export, optional_fields)]
-pub(crate) struct MoveHead {
-    pub message_id: i64,
-    /// True shows the message's branch down to its newest message. Otherwise the
-    /// view ends at the message, and the next message starts a new branch there.
-    pub follow: Option<bool>,
-}
-
-/// The chat `chat_id` as its page shows it, to this computer's account where
-/// `owner`.
-fn view(db: &Db, user: i64, chat_id: i64, owner: bool) -> anyhow::Result<ChatView> {
-    let (chat, messages) = chats::branch(db, user, chat_id)?;
-    // Characters out of one card share its version, which is read once.
-    let mut versions = HashMap::new();
-    let mut characters = Vec::new();
-    let written = chats::written(db, chat_id)?;
-    for participant in chats::participants(db, user, chat_id)? {
-        let version_id = participant.version_id;
-        let (card_id, card_title, document) = match versions.entry(version_id) {
-            Entry::Occupied(known) => known.into_mut(),
-            Entry::Vacant(new) => {
-                let card_id =
-                    cards::card_of(db, user, version_id)?.ok_or(NotFound("card version"))?;
-                let title = cards::title(db, user, card_id)?.ok_or(NotFound("card"))?;
-                new.insert((card_id, title, cards::document_of(db, version_id)?))
-            }
-        };
-        characters.push(ChatCharacter {
-            id: participant.id,
-            position: participant.position,
-            card_id: *card_id,
-            card_title: card_title.clone(),
-            version_id,
-            name: document.character_name(&participant.character),
-            avatar_url: avatar_url(db, version_id, document, &participant.character)?,
-            character: participant.character,
-            written: written.contains(&participant.id),
-        });
-    }
-    // Each character in the language the AI writes in, as the prompt reads it
-    // (a translated card's lorebooks are copies with references of their own).
-    let language = settings::get(db, user)?.language;
-    let sources: Vec<_> = characters
-        .iter()
-        .map(|character| {
-            let document = &versions[&character.version_id].2;
-            let id = document.in_language(&character.character, &language);
-            (character.card_id, document, id)
-        })
-        .collect();
-    let lorebooks = chats::lorebooks_of(db, chat_id, &sources)?;
-    let first = characters.iter().min_by_key(|one| one.id);
-    let document = first.map(|first| &versions[&first.version_id].2);
-    let modes = document
-        .map(|document| document.modes())
-        .unwrap_or_default();
-    let tools = super::generate::offers_tools(
-        db,
-        user,
-        owner,
-        first.map(|first| first.card_id),
-        first.map_or("", |first| first.character.as_str()),
-        document
-            .and_then(|document| assistant::mode_of(document, &chat))
-            .as_deref(),
-    )?;
-    let persona = chats::persona_of(db, user, &chat)?;
-    let provider = provider::get(db, user)?;
-    let thinks = provider.as_ref().is_some_and(Provider::thinks);
-    let model = provider
-        .filter(|_| characters.is_empty())
-        .map(|provider| provider.model);
-    Ok(ChatView {
-        chat,
-        characters,
-        messages,
-        lorebooks,
-        persona,
-        asking: None,
-        modes,
-        model,
-        thinks,
-        tools,
-    })
-}
-
 /// The chats the list of chats shows; see [`chats::find`].
 async fn list(
     State(state): State<AppState>,
     User(user): User,
     Query(query): Query<ChatQuery>,
 ) -> ApiResult<Json<Vec<ChatSummary>>> {
-    state
+    let mut chats = state
         .run(move |db| {
             let find = Find {
                 query: query.q.as_deref().unwrap_or(""),
@@ -323,8 +85,29 @@ async fn list(
             };
             chats::find(db, user, &find)
         })
-        .await
-        .map(Json)
+        .await?;
+    let writing: Vec<i64> = state
+        .replies()
+        .keys()
+        .filter(|(of, _)| *of == user)
+        .map(|(_, chat_id)| *chat_id)
+        .collect();
+    for one in &mut chats {
+        one.writing = writing.contains(&one.chat.id);
+    }
+    Ok(Json(chats))
+}
+
+/// The user has the chat in view: its unread reply is read, which every page of the user is told.
+async fn seen(
+    State(state): State<AppState>,
+    User(user): User,
+    Path(id): Path<i64>,
+) -> ApiResult<StatusCode> {
+    if state.run(move |db| chats::seen(db, user, id)).await? {
+        tell_activity(&state, user, id);
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn start(
@@ -394,38 +177,6 @@ async fn change(
         super::cards::told_trash(&state, user, &page);
     }
     Ok(chat)
-}
-
-/// Tells the user's pages of a change of the chat `id`, but for the page `from` that made it.
-fn told_chat(state: &AppState, user: i64, from: &Page, id: i64) {
-    state.tell(user, from, &PageEvent::Chat { id });
-}
-
-/// Makes a change to the chat, and answers with the chat as it is after it.
-async fn changed<T: Send + 'static>(
-    state: &AppState,
-    (user, id): (i64, i64),
-    change: impl FnOnce(&Db) -> anyhow::Result<T> + Send + 'static,
-) -> ApiResult<Json<Chat>> {
-    state
-        .run(move |db| {
-            change(db)?;
-            Ok(chats::get(db, user, id)?.ok_or(NotFound("chat"))?)
-        })
-        .await
-        .map(Json)
-}
-
-/// Makes a change that answers the chat's ID, and answers with the chat's view after it.
-async fn viewed(
-    state: &AppState,
-    user: i64,
-    change: impl FnOnce(&Db) -> anyhow::Result<i64> + Send + 'static,
-) -> ApiResult<ChatView> {
-    let owner = user == state.local_user();
-    state
-        .run(move |db| view(db, user, change(db)?, owner))
-        .await
 }
 
 /// Gives the chat a title of the user's ("Rename").
@@ -605,15 +356,21 @@ async fn send(
     Path(id): Path<i64>,
     Json(new): Json<SendMessage>,
 ) -> ApiResult<(StatusCode, Json<MessageView>)> {
+    // Each picture it sends is described in the background, documents skipped there.
+    let pictures = new.attachments.as_ref().is_some_and(|a| !a.is_empty());
     let message = state
         .run(move |db| {
             let attached = new.attachments.unwrap_or_default();
             attachments::ensure_waiting(db, user, id, &attached)?;
+            let role = new.role.unwrap_or(Role::User);
+            let quote = match &new.quote {
+                Some(quoting) if role == Role::User => chats::quote::take(db, user, id, quoting)?,
+                _ => None,
+            };
             let message = NewMessage {
-                role: new.role.unwrap_or(Role::User),
                 speaker_id: new.speaker_id,
-                content: &new.content,
-                complete: true,
+                quote: quote.as_ref(),
+                ..NewMessage::new(role, &new.content)
             };
             let message = chats::append(db, user, id, &message)?;
             attachments::take(db, id, message, &attached)?;
@@ -621,6 +378,9 @@ async fn send(
         })
         .await?;
     state.tell(user, &page, &PageEvent::Messages { chat_id: id });
+    if pictures {
+        super::attachments::describe_pictures(&state, user, id);
+    }
     Ok((StatusCode::CREATED, Json(message)))
 }
 
@@ -679,21 +439,6 @@ async fn restore_messages(
         chats::restore_messages(db, user, id)
     })
     .await
-}
-
-/// Changes the messages of a chat by `change` of the message `id`, which
-/// answers the chat's id; tells the user's other pages and answers with the chat.
-async fn messages_changed(
-    state: AppState,
-    user: i64,
-    page: Page,
-    id: i64,
-    change: fn(&Db, i64, i64) -> anyhow::Result<i64>,
-) -> ApiResult<Json<ChatView>> {
-    let shown = viewed(&state, user, move |db| change(db, user, id)).await?;
-    let chat_id = shown.chat.id;
-    state.tell(user, &page, &PageEvent::Messages { chat_id });
-    Ok(Json(shown))
 }
 
 /// Adds another version of the message `id` beside it and brings it into view.
@@ -769,52 +514,6 @@ async fn move_character(
     })
     .await
     .map(Json)
-}
-
-/// Has a chat name itself, once it is still to be named and has the reply
-/// `chats::title` waits for, and tells its pages. Nothing
-/// that fails here matters: the next reply asks again.
-pub(super) fn name_itself(state: &AppState, user: i64, chat_id: i64) {
-    let state = state.clone();
-    let Ok(Some(titling)) = state.unless_restoring(|| state.titles.start(user, chat_id)) else {
-        return;
-    };
-    tokio::spawn(async move {
-        let _titling = titling;
-        let asked = state
-            .work(move |db| {
-                let Some(said) = chats::title::unnamed(db, user, chat_id)? else {
-                    return Ok(None);
-                };
-                Ok(provider::for_work(db, user)?.map(|provider| (said, provider)))
-            })
-            .await;
-        let (said, provider) = match asked {
-            Ok(Some(asked)) => asked,
-            Ok(None) => return,
-            Err(failure) => {
-                tracing::error!("chat {chat_id} cannot be read for its title: {failure:#}");
-                return;
-            }
-        };
-        let title = match chats::title::ask(&state.http, &provider, &said).await {
-            Ok(Some(title)) => title,
-            Ok(None) => return,
-            Err(failure) => {
-                tracing::warn!("chat {chat_id} could not be named: {failure:#}");
-                return;
-            }
-        };
-        let kept = title.clone();
-        match state
-            .work(move |db| chats::title::keep(db, user, chat_id, &kept))
-            .await
-        {
-            Ok(true) => state.push(user, &PageEvent::ChatTitle { chat_id, title }),
-            Ok(false) => {}
-            Err(failure) => tracing::error!("chat {chat_id}'s title cannot be kept: {failure:#}"),
-        }
-    });
 }
 
 // This file's routes as tools (`tools::app`), which build.rs lists.

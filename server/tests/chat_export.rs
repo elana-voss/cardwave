@@ -12,8 +12,6 @@ use common::server::{Server, start};
 use cw_accounts::users;
 use cw_chat::chats::{self, NewChat};
 use cw_core::NotFound;
-use cw_key::FILE_NAME;
-use cw_store::Db;
 use serde_json::{Value, json};
 
 /// When the chats of these tests were started: 2025-10-09T08:53:20.123Z.
@@ -74,17 +72,6 @@ async fn show(server: &Server, chat: i64, message: i64, follow: bool) {
         server.put(&format!("/api/chats/{chat}/head"), to).await.0,
         200
     );
-}
-
-/// Runs `change` on the database of a running server, through a connection of its own.
-fn plant(server: &Server, change: impl FnOnce(&rusqlite::Connection) -> rusqlite::Result<usize>) {
-    let options = server.options();
-    let db = Db::open(
-        &options.data_dir.join(FILE_NAME),
-        options.key.given().unwrap(),
-    )
-    .unwrap();
-    db.with(|conn| change(conn)).unwrap();
 }
 
 /// The chat as its file: the answer's headers, the file as text, and its lines.
@@ -156,12 +143,8 @@ async fn a_chat_is_written_as_the_file_sillytavern_keeps_a_chat_in() {
     let third = again(&server, first, "No reason.").await;
     // The second of the three is the one in view.
     show(&server, chat, second, false).await;
-    plant(&server, |conn| {
-        conn.execute("update messages set created_at = ?1 + id", [STARTED])
-    });
-    plant(&server, |conn| {
-        conn.execute("update chats set created_at = ?1", [STARTED])
-    });
+    server.plant(|conn| conn.execute("update messages set created_at = ?1 + id", [STARTED]));
+    server.plant(|conn| conn.execute("update chats set created_at = ?1", [STARTED]));
 
     let (headers, text, lines) = file(&server, chat).await;
     assert_eq!(headers["content-type"], "application/jsonl");
@@ -327,7 +310,7 @@ async fn a_chat_of_several_is_one_file_with_each_message_under_its_speakers_name
         view["characters"][1]["id"].as_i64().unwrap(),
     );
     // A character is called what the chat keeps as its name, whatever stands in it.
-    plant(&server, |conn| {
+    server.plant(|conn| {
         conn.execute(
             "update chat_characters set name = 'Odo \"the Quiet\"' where id = ?1",
             [bare],
@@ -373,7 +356,7 @@ async fn a_chat_of_several_is_one_file_with_each_message_under_its_speakers_name
     assert_eq!(lines[2]["is_user"], false);
 
     // A character the chat keeps no name for goes by its ID in its card.
-    plant(&server, |conn| {
+    server.plant(|conn| {
         conn.execute(
             "update chat_characters set name = null where id = ?1",
             [bare],
@@ -409,9 +392,7 @@ async fn what_the_user_wrote_in_a_replys_place_is_no_version_of_the_reply() {
 
     // Nor is it once the messages say no longer who spoke, as those of a character whose place
     // in the chat is gone: they go under the first character's name, with their own versions.
-    plant(&server, |conn| {
-        conn.execute("update messages set speaker_id = null", [])
-    });
+    server.plant(|conn| conn.execute("update messages set speaker_id = null", []));
     assert_eq!(reply(&lines(&server, chat).await), whole);
 }
 
@@ -425,7 +406,7 @@ async fn a_reply_that_is_still_being_written_is_not_in_the_file() {
     again(&server, whole, "Whole again.").await;
     let half = again(&server, whole, "Half of a").await;
     let writing = |message: i64, complete: bool| {
-        plant(&server, |conn| {
+        server.plant(|conn| {
             conn.execute(
                 "update messages set complete = ?2 where id = ?1",
                 (message, complete),
@@ -484,9 +465,7 @@ async fn a_message_of_neither_is_the_narrators() {
         json!({ "content": "Night falls.", "role": "system" }),
     )
     .await;
-    plant(&server, |conn| {
-        conn.execute("update messages set created_at = ?1 + id", [STARTED])
-    });
+    server.plant(|conn| conn.execute("update messages set created_at = ?1 + id", [STARTED]));
     assert_eq!(
         lines(&server, chat).await[2],
         json!({
@@ -557,9 +536,7 @@ async fn the_file_is_named_after_the_chat_and_its_start() {
     let view = chat_with(&server, &["mira"], 0).await;
     let chat = view["chat"]["id"].as_i64().unwrap();
     // The last second of a year, and half a second more: the day and the time are those of the start, to the second.
-    plant(&server, |conn| {
-        conn.execute("update chats set created_at = 1798761599500", [])
-    });
+    server.plant(|conn| conn.execute("update chats set created_at = 1798761599500", []));
     for (title, name) in [
         (
             "Who/What: \"Why\"? <*|>\\",
@@ -574,9 +551,7 @@ async fn the_file_is_named_after_the_chat_and_its_start() {
             &format!("{} - {at}.jsonl", "long ".repeat(16).trim_end()),
         ),
     ] {
-        plant(&server, |conn| {
-            conn.execute("update chats set title = ?1", [title])
-        });
+        server.plant(|conn| conn.execute("update chats set title = ?1", [title]));
         let (headers, _, _) = file(&server, chat).await;
         assert_eq!(&file_name(&headers), name, "{title:?}");
     }

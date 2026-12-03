@@ -36,7 +36,7 @@ WRAPS = {
     "reqwest": ["cw-platform"],
     "windows-sys": ["cw-platform", "cw-sandbox"],  # the tools' sandbox has its own
     "whisper-rs": ["cw-whisper"],
-    "windows": ["cw-faces"],
+    "windows": ["cw-platform", "cw-faces", "cardwave-desktop"],  # cw-platform: the firewall; the desktop app: its notifications' setting (notify.rs)
     "windows-collections": ["cw-faces"],
     "windows-future": ["cw-faces"],
     "wgpu": ["cw-faces"],

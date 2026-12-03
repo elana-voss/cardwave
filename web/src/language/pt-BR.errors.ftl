@@ -28,6 +28,7 @@ error-owner-only = Só a conta deste computador pode { $action ->
     [lock_Cardwave] bloquear o Cardwave
    *[other] fazer isso
 }.
+error-firewall-declined = O Windows não recebeu sua permissão.
 error-no-password-to-lock = O Cardwave só bloqueia enquanto houver uma senha ativa.
 error-remote-sign-in-off = Esta conta não pode entrar a partir de outro dispositivo. Ative isso em Conta › Compartilhamento.
 error-no-password-on = Nenhuma senha está ativa.
@@ -91,7 +92,7 @@ error-provider-refused = { $refusal ->
    *[other] O provedor recusou isto: { $reason }
 }
 error-model-declined = { $model } se recusou a escrever isso. Mude a mensagem ou escolha outro modelo.
-error-model-sees-no-pictures = { $model } não consegue ver imagens, por isso não recebe nenhuma. Escolha um modelo que veja imagens para enviá-las.
+error-model-sees-no-pictures = { $model } não consegue ver imagens, e o modelo auxiliar não conseguiu descrever esta. Escolha um modelo de chat ou um modelo auxiliar que veja imagens.
 error-card-trashed = O personagem está na Lixeira; restaure-o primeiro.
 error-lorebook-trashed = O lorebook “{ $name }” está na Lixeira; restaure-o para usá-lo.
 error-own-lorebook-flags = O lorebook próprio de um personagem vai junto com o personagem: ele não pode ser marcado com estrela, arquivado, movido para a Lixeira nem usado em todos os chats sozinho.
@@ -149,6 +150,7 @@ error-needed = { $what ->
     [message_to_improve] Não há mensagem para melhorar.
     [model_name] O modelo precisa ser informado.
     [models_folder] Escolha primeiro uma pasta de modelos.
+    [output_limit] O Cardwave não sabe quanto { $model } escreve de uma vez. Tente de novo em instantes.
     [password] Uma senha não pode ficar vazia.
     [preset_name] O preset precisa de um nome.
     [rewrite_given] Falta algo necessário. Tente de novo.

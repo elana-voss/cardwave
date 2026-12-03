@@ -158,6 +158,81 @@ def test_the_audit_comes_after_every_fifth_milestone():
     assert any("milestone" in p for p in problems(table(odd))), "a numbered backlog item would slip past the count"
 
 
+PLAN = """# Plan
+
+### 1. State (2026-10-21)
+
+- Built: every milestone.
+- Tests at this state (184): 1622 tests (measured by `cargo`) of the server, 718 tests of the UI's modules (vitest), 419 browser tests (playwright) (54 of them compare), 11 run-throughs.
+
+### 2. Next milestone
+
+Done 2026-11-25: 180 (`x`), old. Next: 181 (`y`).
+
+Done 2026-12-01: 184 (`2026-11-23-184-marks`), the marks. Next: the audit is done; its fixes; then 193 (`2026-11-23-193-older`, nothing shown); 176 waits.
+
+His to decide: nothing.
+
+### 3. Reference material
+
+### 4. For the owner
+
+- 2026-12-01, 184 activity marks: dots.
+
+## 1. Goal
+"""
+
+
+def closing_folder(tmp):
+    """A tickets folder with the milestone 192 to close and 193 next, and the plan beside it."""
+    folder = Path(tmp) / "tickets"
+    folder.mkdir()
+    for id, number, status in (("2026-11-23-192-the-line", "192", "In progress"), ("2026-11-23-193-older", "193", "To do")):
+        head = "".join(f"{k}: {v}\n" for k, v in ticket(id, number=number, status=status, priority="Medium")["fields"].items())
+        (folder / f"{id}.md").write_text(f"---\n{head}---\n\n## Requirement\n", encoding="utf-8", newline="\n")
+    plan = Path(tmp) / "plan.md"
+    plan.write_text(PLAN, encoding="utf-8", newline="\n")
+    return folder, plan
+
+
+def close_args():
+    return dict(actual="3.5", tests=("1630", "720", "421"), owner="the line: a line over the oldest message.",
+                done="a line over the oldest message; 3.5M against 3", next_id="2026-11-23-193-older", today="2026-12-02")
+
+
+def test_close_writes_the_ticket_the_plan_and_the_index():
+    import tickets
+    with tempfile.TemporaryDirectory() as tmp:
+        folder, plan = closing_folder(tmp)
+        tickets.close("2026-11-23-192-the-line", folder=folder, plan=plan, **close_args())
+        f = load(folder)["2026-11-23-192-the-line"]["fields"]
+        assert (f["status"], f["actual"], f["updated"]) == ("Done", "3.5", "2026-12-02"), f
+        text = plan.read_text(encoding="utf-8")
+        assert "- Tests at this state (192): 1630 tests (measured by `cargo`) of the server, 720 tests of the UI's modules (vitest), 421 browser tests (playwright) (54 of them compare), 11 run-throughs.\n" in text, text
+        assert ("Done 2026-12-01: 184 (`2026-11-23-184-marks`), the marks. Done 2026-12-02: 192 (`2026-11-23-192-the-line`), "
+                "a line over the oldest message; 3.5M against 3. Next: 193 (`2026-11-23-193-older`, nothing shown); 176 waits.\n") in text, text
+        assert "Next: 181 (`y`)." in text, "an older paragraph is left as it is"
+        assert "- 2026-12-01, 184 activity marks: dots.\n- 2026-12-02, 192 the line: a line over the oldest message.\n\n## 1. Goal" in text, text
+        assert (folder / "INDEX.md").read_text(encoding="utf-8") == index_text(load(folder))
+
+
+def test_close_fails_on_a_missing_or_doubled_place_and_writes_nothing():
+    import tickets
+    for broken, name in ((PLAN.replace("### 4. For the owner", "### 4. Owner"), "For the owner"),
+                         (PLAN.replace("- Built", "- Tests at this state (1): 1 tests, 1 tests of the UI's modules, 1 browser tests.\n- Built"), "Tests at this state")):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder, plan = closing_folder(tmp)
+            plan.write_text(broken, encoding="utf-8", newline="\n")
+            before = {p.name: p.read_bytes() for p in folder.iterdir()}
+            try:
+                tickets.close("2026-11-23-192-the-line", folder=folder, plan=plan, **close_args())
+            except ValueError as e:
+                assert name in str(e), (name, e)
+            else:
+                raise AssertionError(f"closed with {name} broken")
+            assert plan.read_text(encoding="utf-8") == broken and {p.name: p.read_bytes() for p in folder.iterdir()} == before
+
+
 if __name__ == "__main__":
     test_a_parent_with_an_open_child_cannot_be_done()
     test_an_unknown_status_or_a_missing_field_fails()
@@ -170,4 +245,6 @@ if __name__ == "__main__":
     test_a_slug_keeps_a_word_ending_at_60()
     test_new_refuses_a_title_starting_with_a_dash()
     test_the_audit_comes_after_every_fifth_milestone()
-    print("tickets: 9 tests passed")
+    test_close_writes_the_ticket_the_plan_and_the_index()
+    test_close_fails_on_a_missing_or_doubled_place_and_writes_nothing()
+    print("tickets: 13 tests passed")

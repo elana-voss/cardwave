@@ -1,5 +1,6 @@
 // Settings › "About Cardwave" (board "About Cardwave, licenses"), at `#/settings/about` with the path "Settings / About
-// Cardwave": the logo, the name, the version and the day its server was built (`/api/status`), the link to the community's
+// Cardwave": the logo, the name, the version and the day its server was built (`/api/status`) with "Copy" beside them,
+// which copies `reported`'s line for a bug report, the link to the community's
 // Discord server (`community`, the owner, 2026-11-09); the line "Logs", which in the
 // desktop app names the logs' folder and opens it ("Open folder"); the group "What's new", a line per version,
 // newest first, from the file `web/public/whats-new.<code>.md` in the language in use, else the English `whats-new.md` (`versions`); then the groups Models, "Figures and
@@ -12,7 +13,7 @@
 import { language, wording } from "../language/language";
 import { getLicenses, getShippedVoices, getStatus, getWhatsNew, type Library, type Licensed, type Licenses } from "../api/client";
 import type { VoiceChoice } from "../api/generated/VoiceChoice";
-import { announce, crumbs, el, failure, group, reason, searchField, type View } from "../dom";
+import { announce, copyText, crumbs, el, failure, group, reason, searchField, type View } from "../dom";
 import { sheet } from "../dialogs";
 import { clause, day } from "../format";
 import { desktop } from "../desktop";
@@ -68,6 +69,14 @@ export function versions(text: string): Version[] {
   return all;
 }
 
+/**
+ * The line "Copy" puts on the clipboard for a bug report: the version and the day the server was built (`built`, ms since
+ * 1970), in English with the day in UTC whatever the language in use, so the report reads alike for whoever gets it.
+ */
+export function reported(version: string, built: number): string {
+  return `Cardwave ${version} (built ${new Date(built).toISOString().slice(0, 10)})`;
+}
+
 /** The link to the community's Discord server, under the version; it opens outside the app. */
 export function community(): HTMLAnchorElement {
   return el("a", { className: "reach", href: "https://discord.gg/C62KZVg6J", target: "_blank", rel: "noopener noreferrer" }, wording("about-community"));
@@ -76,12 +85,14 @@ export function community(): HTMLAnchorElement {
 export function aboutView(): View {
   const node = el("section", { className: "main g-24 about" });
   const said = el("span", { className: "meta" });
+  // "Copy" stands beside the version once the status has come (none beside a failure), a sibling of `said`, whose content is replaced.
+  const version = el("div", { className: "flex ai-c g-8" }, said);
   const groups = el("div", { className: "page-col" });
   node.append(
     el("header", { className: "page-head" }, crumbs([wording("page-settings"), "#/settings"], wording("page-about"))),
     groups,
   );
-  groups.append(el("div", { className: "about-head flex ai-c g-14" }, el("img", { src: logo, alt: "" }), el("div", { className: "flex f-col" }, el("span", { className: "fs-title bold" }, wording("app-name")), said, community())));
+  groups.append(el("div", { className: "about-head flex ai-c g-14" }, el("img", { src: logo, alt: "" }), el("div", { className: "flex f-col" }, el("span", { className: "fs-title bold" }, wording("app-name")), version, community())));
 
   /** Opens the panel with the texts `of` names. */
   const show = (title: string, about: string, texts: string[]) =>
@@ -137,7 +148,11 @@ export function aboutView(): View {
 
   // Each part fails alone: the licenses, which come with the UI, show also where the server does not answer.
   void getStatus()
-    .then((status) => (said.textContent = wording("about-version-built", { version: status.version, built: day(status.built) })))
+    .then((status) => {
+      said.textContent = wording("about-version-built", { version: status.version, built: day(status.built) });
+      const copy = () => copyText(reported(status.version, status.built), wording("about-copied")).catch((error) => announce(reason(error)));
+      version.append(el("button", { type: "button", className: "btn btn-quiet btn-fit", ariaLabel: wording("about-copy-version"), onclick: () => void copy() }, wording("about-copy")));
+    })
     .catch((error) => said.replaceChildren(failure(reason(error))));
   void getWhatsNew(language())
     .then((text) => {

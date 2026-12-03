@@ -14,7 +14,7 @@ test("a language that was not stored is not shown: the field goes back to the on
   vi.mocked(changeSettings).mockRejectedValue(new Error("offline"));
   const { node } = languageLine();
   document.body.append(node);
-  await vi.waitFor(() => expect(node.querySelector<HTMLButtonElement>("button.selectbtn")?.disabled).toBe(false));
+  await vi.waitFor(() => expect(node.querySelector('button.selectbtn:not([aria-disabled="true"])')).not.toBeNull());
   const button = node.querySelector<HTMLButtonElement>("button.selectbtn")!;
   expect(button.textContent).toContain("English");
   button.click();

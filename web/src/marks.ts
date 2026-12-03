@@ -6,8 +6,8 @@
 //   left out) and a picture's words whole; a link to no web page (a picture from neither the web nor
 //   `data:image/`) stays text;
 // - then speech in every language's quotation marks, paired by position (any of " “ ” „ ‟ « » closes the one
-//   open, 「」 and 『』 by their partner; single quotes never, a sign right after a digit opens none), `*` italics,
-//   `**` bold and `<u>` underline, nested within each other. A mark opened later that the earlier one's end
+//   open, but a quote in another sign and an inch mark within it do not (`isWithin`), 「」 and 『』 by their
+//   partner; single quotes never, a sign right after a digit opens none), `*` italics, `**` bold and `<u>` underline, nested within each other. A mark opened later that the earlier one's end
 //   crosses ends with it; its own closing sign then shows as written.
 // - Left open: with `open` (the text still being written) every mark runs to the end; else speech runs to the
 //   paragraph's end (a novel's long speech) and the other signs show as written.
@@ -126,10 +126,15 @@ const TOKEN = new RegExp(
 /** Whether `url` is a web page's address (http or https). */
 export const isWeb = (url: string) => /^https?:\/\//i.test(url);
 const isPicture = (url: string) => isWeb(url) || /^data:image\//i.test(url);
-const WORD = /[\p{L}\p{N}]/u;
+/** A letter or digit: what makes a stretch a word, not a lone sign. */
+export const WORD = /[\p{L}\p{N}]/u;
 const SPACE = /\s/u;
 /** The pairs of the quotation marks read by their partner; every other one closes whichever is open. */
 const PARTNERS: Record<string, string> = { "「": "」", "『": "』" };
+/** The signs that enclose a quote in another sign, with their own closers. */
+const CLOSERS: Record<string, string> = { "“": "”", "„": "“”", "«": "»", "»": "«" };
+/** Feet and inches before an inch mark: 5'4". */
+const INCH = /\p{N}['’′]\p{N}{1,2}$/u;
 
 /** Which pair a sign opens or closes. */
 interface Slot {
@@ -142,7 +147,7 @@ type Token =
   | { kind: "text"; text: string }
   | { kind: "piece"; piece: Piece }
   | { kind: "stars"; size: number; open: boolean; close: boolean; atEnd: boolean; slots: (Slot | undefined)[] }
-  | { kind: "sign"; text: string; afterDigit: boolean; slot?: Slot };
+  | { kind: "sign"; text: string; afterDigit: boolean; inch: boolean; slot?: Slot };
 
 /** Code's text: a fence's (three backticks or more) without its language word's line and its last line's end. */
 const codeText = (fence: string, code: string) => (fence.length < 3 ? code : code.replace(/^[^\n]*\n/, "").replace(/\n$/, ""));
@@ -186,7 +191,7 @@ function tokens(text: string, links: Links, writing: boolean): Token[] {
       const close = !SPACE.test(before) && !(after !== undefined && WORD.test(after));
       const atEnd = after === undefined;
       found.push({ kind: "stars", size: stars.length, open, close, atEnd, slots: Array<Slot | undefined>(stars.length).fill(undefined) });
-    } else found.push({ kind: "sign", text: underline ?? quote, afterDigit: /\p{N}/u.test(text[match.index - 1] ?? "") });
+    } else found.push({ kind: "sign", text: underline ?? quote, afterDigit: /\p{N}/u.test(text[match.index - 1] ?? ""), inch: quote === '"' && INCH.test(text.slice(0, match.index)) });
   }
   words(text.length);
   return found;
@@ -253,6 +258,21 @@ function pairStars(found: Token[], pairs: Pairs, open: boolean): void {
   if (open) for (const opener of openers) runsOn(opener, pairs);
 }
 
+const isWestern = (token: Token): token is Sign => token.kind === "sign" && !/^<|[「」『』]/.test(token.text);
+
+/**
+ * Whether `sign` does not end the quote `opener` begins, by the signs after it: one of a quote in another sign,
+ * where the opener's own closer is still to come, or an inch mark, where the sign that ends it is.
+ */
+function isWithin(opener: Sign, sign: Sign, after: Token[]): boolean {
+  const rest = after.filter(isWestern).filter((one) => !one.inch);
+  if (sign.inch) return rest.length % 2 === 1;
+  const closers = CLOSERS[opener.text];
+  if (!closers || closers.includes(sign.text) || sign.text === opener.text) return false;
+  const end = rest.find((one) => one.text === opener.text || closers.includes(one.text));
+  return end !== undefined && end.text !== opener.text;
+}
+
 /** Pairs the quotation marks by position and the underline's signs; speech left open runs to the end. */
 function pairSigns(found: Token[], pairs: Pairs, open: boolean): void {
   let western: Sign | undefined;
@@ -263,7 +283,7 @@ function pairSigns(found: Token[], pairs: Pairs, open: boolean): void {
     opener.slot = { pair: id, opens: true };
     if (closer) closer.slot = { pair: id, opens: false };
   };
-  for (const token of found) {
+  for (const [index, token] of found.entries()) {
     if (token.kind !== "sign") continue;
     const sign = token.text.toLowerCase();
     if (sign === "<u>") underlined.push(token);
@@ -274,10 +294,10 @@ function pairSigns(found: Token[], pairs: Pairs, open: boolean): void {
     else if (sign === "」" || sign === "』") {
       const opener = partnered[sign === "」" ? "「" : "『"].pop();
       if (opener) pair(opener, token, "speech");
-    } else if (western) {
+    } else if (western && !isWithin(western, token, found.slice(index + 1))) {
       pair(western, token, "speech");
       western = undefined;
-    } else if (!token.afterDigit) western = token;
+    } else if (!western && !token.afterDigit) western = token;
   }
   for (const opener of [western, ...partnered["「"], ...partnered["『"]]) if (opener) pair(opener, undefined, "speech");
   if (open) for (const opener of underlined) pair(opener, undefined, "underline");

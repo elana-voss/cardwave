@@ -19,7 +19,15 @@ cards: Array<ChatCard>,
 /**
  * The start of the newest message of the branch in view, as plain text.
  */
-excerpt: string, id: number, title: string, persona_id: number | null, 
+excerpt: string, 
+/**
+ * A reply ended in it, bringing words or pictures, since the user last had it in view ([`seen`]).
+ */
+unread: boolean, 
+/**
+ * A reply is being written in it: the server fills it from the replies it runs.
+ */
+writing: boolean, id: number, title: string, persona_id: number | null, 
 /**
  * The newest message of the branch in view.
  */

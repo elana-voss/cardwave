@@ -26,7 +26,7 @@ pub fn render(text: &str, char_name: &str, user_name: &str, language: &str) -> S
         language: Some(language),
         seed: None,
     };
-    macros::render(text, &mut context).trim().to_string()
+    macros::render(text, &mut context).text.trim().to_string()
 }
 
 /// As much of the start of a text as an excerpt is made of. Cards hold texts

@@ -28,6 +28,7 @@ error-owner-only = Hanya akun komputer ini yang dapat { $action ->
     [lock_Cardwave] mengunci Cardwave
    *[other] melakukan itu
 }.
+error-firewall-declined = Windows tidak mendapat izin Anda.
 error-no-password-to-lock = Cardwave hanya dapat dikunci selama kata sandi aktif.
 error-remote-sign-in-off = Akun ini tidak dapat masuk dari perangkat lain. Aktifkan di Akun › Berbagi.
 error-no-password-on = Tidak ada kata sandi yang aktif.
@@ -91,7 +92,7 @@ error-provider-refused = { $refusal ->
    *[other] Penyedia menolak ini: { $reason }
 }
 error-model-declined = { $model } menolak menulis ini. Ubah pesannya, atau pilih model lain.
-error-model-sees-no-pictures = { $model } tidak dapat melihat gambar, jadi tidak menerima gambar. Pilih model yang bisa melihat gambar untuk mengirimnya.
+error-model-sees-no-pictures = { $model } tidak dapat melihat gambar, dan model pembantu tidak bisa mendeskripsikan gambar ini. Pilih model chat atau model pembantu yang bisa melihat gambar.
 error-card-trashed = Karakter ada di Sampah; pulihkan dulu.
 error-lorebook-trashed = Lorebook “{ $name }” ada di Sampah; pulihkan untuk memakainya.
 error-own-lorebook-flags = Lorebook milik sebuah karakter ikut bersama karakternya: lorebook itu tidak bisa diberi bintang, diarsipkan, dipindahkan ke Sampah, atau dipakai di setiap chat secara terpisah.
@@ -149,6 +150,7 @@ error-needed = { $what ->
     [message_to_improve] Tidak ada pesan untuk diperbaiki.
     [model_name] Model harus diberi nama.
     [models_folder] Pilih folder model dulu.
+    [output_limit] Cardwave tidak tahu berapa banyak yang ditulis { $model } sekaligus. Coba lagi sebentar lagi.
     [password] Kata sandi tidak boleh kosong.
     [preset_name] Preset memerlukan nama.
     [rewrite_given] Ada yang diperlukan tetapi tidak ada. Coba lagi.

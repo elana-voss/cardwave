@@ -1,7 +1,7 @@
 import type { APIRequestContext } from "@playwright/test";
 import { deafen, expect, test } from "../test";
 import { startFakeProvider } from "../fake-provider";
-import { setSettings } from "../stored";
+import { setSettings, chatWith } from "../stored";
 
 // What another window changes shows at once: a change made by `request` is told to the page as one made in
 // another window of the app is (test.ts), and the screen in view reads it anew. The stand-in model of the chat's
@@ -54,9 +54,7 @@ test("the personas and the settings show what another window changed", async ({ 
 
 test("a chat shows a message deleted and put back in another window", async ({ page, request }) => {
   const { version } = await card(request, "Harbour");
-  const started = await request.post("/api/chats", { data: { characters: [{ version_id: version, character: "mira" }] } });
-  expect(started.status(), await started.text()).toBe(201);
-  const chat = (await started.json()).chat.id;
+  const chat = await start(request, version);
   const said = await request.post(`/api/chats/${chat}/messages`, { data: { content: "Why tonight?", role: "user" } });
   expect(said.status(), await said.text()).toBe(201);
   const message = (await said.json()).id;
@@ -72,16 +70,12 @@ test("a chat shows a message deleted and put back in another window", async ({ p
 
 /** Starts a chat with the card's Mira, and answers its number. */
 async function start(request: APIRequestContext, version: number): Promise<number> {
-  const started = await request.post("/api/chats", { data: { characters: [{ version_id: version, character: "mira" }] } });
-  expect(started.status(), await started.text()).toBe(201);
-  return (await started.json()).chat.id;
+  return chatWith(request, [{ version_id: version, character: "mira" }]);
 }
 
 test("a chat opened with the app is read once, not again at the server's first word, which would redraw its buttons under a click", async ({ page, request }) => {
   const { version } = await card(request, "Cove");
-  const started = await request.post("/api/chats", { data: { characters: [{ version_id: version, character: "mira" }] } });
-  expect(started.status(), await started.text()).toBe(201);
-  const chat = (await started.json()).chat.id;
+  const chat = await start(request, version);
   const reads: string[] = [];
   page.on("request", (asked) => void (new URL(asked.url()).pathname === `/api/chats/${chat}` && reads.push(asked.method())));
   let hello = false;

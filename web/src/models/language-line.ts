@@ -2,6 +2,7 @@
 // the app's field of the languages the server knows, the account's chosen, stored at once when another is taken,
 // and in grey that it follows "Language of the app" until changed (the server's `language_chosen`). `notice` says why it was not read or not stored.
 import { changeSettings, getSettings, listLanguages } from "../api/client";
+import { setOff } from "../off";
 import type { Language } from "../api/generated/Language";
 import { aboutChoice, el, failure, item, noticeBox, reason, selectField } from "../dom";
 import { LABELS } from "../setting-labels";
@@ -27,7 +28,8 @@ export function languageLine(): { node: HTMLElement; notice: HTMLElement; read()
     }));
   const about = el("span", { className: "meta" }, wording("language-line-follows-the-app"));
   const say = (chosen: boolean) => (about.textContent = aboutChoice(chosen, wording("language-line-follows-the-app")));
-  const field = selectField([], "", take, { ariaLabel: wording("label-settings-language"), disabled: true, wide: true });
+  const field = selectField([], "", take, { ariaLabel: wording("label-settings-language"), wide: true });
+  setOff(field.field, wording("off-wait"));
   // The languages once they were read; a reading that failed is tried again at the next.
   let languages: Promise<Language[]> | null = null;
   const read = () =>
@@ -37,7 +39,7 @@ export function languageLine(): { node: HTMLElement; notice: HTMLElement; read()
         stored = settings.language;
         field.value = stored;
         say(settings.language_chosen);
-        field.field.disabled = false;
+        setOff(field.field, null);
         notice.replaceChildren();
       },
       (error: unknown) => {

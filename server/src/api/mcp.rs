@@ -30,9 +30,9 @@ use cw_coding::tools::{Toolbox, app, chat};
 use cw_provider::Call;
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use rmcp::model::{
-    CallToolRequestParams, CallToolResponse, CallToolResult, DiscoverResult, Implementation,
-    ListToolsResult, PaginatedRequestParams, ProtocolVersion, ResultType, ServerCapabilities,
-    ServerConfig,
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, DiscoverResult,
+    Implementation, ListToolsResult, PaginatedRequestParams, ProtocolVersion, ResultType,
+    ServerCapabilities, ServerConfig,
 };
 use rmcp::service::RequestContext;
 use rmcp::transport::streamable_http_server::session::never::NeverSessionManager;
@@ -181,10 +181,9 @@ impl ServerHandler for Server {
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, McpError> {
         let (state, app, caller) = admitted(&context).await?;
-        let params = json!({ "name": request.name, "arguments": request.arguments });
-        let result = call(&state, &app, &caller, &params).await?;
-        let mut result: CallToolResult = serde_json::from_value(result)
-            .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+        // A call without arguments reaches its tool as `null`.
+        let arguments = request.arguments.map_or(Value::Null, Value::Object);
+        let mut result = call(&state, &app, &caller, &request.name, &arguments).await?;
         result.result_type = Some(ResultType::COMPLETE);
         Ok(result.into())
     }
@@ -235,7 +234,7 @@ async fn listed(state: &AppState, app: &Api, caller: &Caller) -> Result<Vec<Valu
     // Cardwave's own come one per route, not as the chat model's two,
     // and in place of a written tool of a route's name; a chat tool is a chat's.
     let theirs = theirs.iter().filter(|tool| {
-        let name = tool["function"]["name"].as_str().unwrap_or_default();
+        let name = tool.name.as_str();
         chat::named(name).is_none()
             && !(app
                 && (name == app::CALL
@@ -243,11 +242,10 @@ async fn listed(state: &AppState, app: &Api, caller: &Caller) -> Result<Vec<Valu
                     || app::named(tool_routes(), name).is_some()))
     });
     tools.extend(theirs.map(|tool| {
-        let function = &tool["function"];
         json!({
-            "name": function["name"],
-            "description": function["description"],
-            "inputSchema": function["parameters"],
+            "name": tool.name,
+            "description": tool.description,
+            "inputSchema": tool.parameters,
         })
     }));
     if app {
@@ -321,10 +319,9 @@ async fn call(
     state: &AppState,
     app: &Api,
     caller: &Caller,
-    params: &Value,
-) -> Result<Value, McpError> {
-    let name = params["name"].as_str().unwrap_or_default();
-    let arguments = &params["arguments"];
+    name: &str,
+    arguments: &Value,
+) -> Result<CallToolResult, McpError> {
     let words = |name: &str| {
         let text = arguments[name].as_str().unwrap_or_default();
         utf8_percent_encode(text, NON_ALPHANUMERIC).to_string()
@@ -384,7 +381,7 @@ fn paged(text: String, page: usize) -> String {
 /// task's) or switches the asking off, which would let a program allow by
 /// itself what the direct call of the tool is refused for; or decides who is
 /// served and who signs in (the account served, accounts, their passwords, the
-/// home network), which would let a program read another account's data.
+/// home network and its firewall), which would let a program read another account's data.
 fn the_users_alone(name: &str, arguments: &Value) -> bool {
     match name {
         _ if USERS_ALONE.contains(&name) => true,
@@ -397,13 +394,14 @@ fn the_users_alone(name: &str, arguments: &Value) -> bool {
 
 /// The routes `the_users_alone` refuses whatever they are given; a test holds
 /// each to be a route, and each route that takes `Owner` to be here or excused.
-const USERS_ALONE: [&str; 6] = [
+const USERS_ALONE: [&str; 7] = [
     "post_chats_id_answer",
     "post_coding_tasks_id_answer",
     "put_mcp_settings",
     "post_accounts",
     "put_accounts_id_password",
     "put_network",
+    "post_network_firewall",
 ];
 
 /// The route that switches the asking off among other settings.
@@ -480,15 +478,11 @@ async fn their_tool(
     caller: &Caller,
     name: &str,
     arguments: &Value,
-) -> Result<Value, McpError> {
+) -> Result<CallToolResult, McpError> {
     let toolbox = toolbox(state, app, caller).await?;
     // A chat tool is a chat's, not listed here.
     let offered = |toolbox: &Toolbox| {
-        chat::named(name).is_none()
-            && toolbox
-                .definitions()
-                .iter()
-                .any(|tool| tool["function"]["name"] == name)
+        chat::named(name).is_none() && toolbox.definitions().iter().any(|tool| tool.name == name)
     };
     let offers_app = toolbox.as_ref().is_some_and(Toolbox::offers_app);
     if let Some(route) = app::named(tool_routes(), name).filter(|_| offers_app) {
@@ -530,16 +524,19 @@ async fn their_tool(
     let text = done.text;
     let mut result = text_result(text, failed);
     if let Some((_, picture)) = done.picture {
-        let image = json!({ "type": "image", "data": STANDARD.encode(&picture.data), "mimeType": picture.mime });
-        if let Some(content) = result["content"].as_array_mut() {
-            content.push(image);
-        }
+        let image = ContentBlock::image(STANDARD.encode(&picture.data), picture.mime.to_string());
+        result.content.push(image);
     }
     Ok(result)
 }
 
-fn text_result(text: String, error: bool) -> Value {
-    json!({ "content": [{ "type": "text", "text": text }], "isError": error })
+fn text_result(text: String, error: bool) -> CallToolResult {
+    let content = vec![ContentBlock::text(text)];
+    if error {
+        CallToolResult::error(content)
+    } else {
+        CallToolResult::success(content)
+    }
 }
 
 // This file's routes as tools (`tools::app`), which build.rs lists.

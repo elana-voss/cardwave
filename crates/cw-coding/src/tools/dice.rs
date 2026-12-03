@@ -7,6 +7,7 @@
 //! dice of at most `MOST_SIDES` sides; what is out of range is told the model.
 
 use anyhow::{Context, ensure};
+use cw_provider::Tool;
 use serde_json::{Value, json};
 
 /// The tool's name.
@@ -17,7 +18,7 @@ const MOST_COUNT: u64 = 100;
 const MOST_SIDES: u64 = 1_000;
 
 /// The tool as the model is told of it.
-pub(crate) fn definition() -> Value {
+pub(crate) fn definition() -> Tool {
     crate::tools::tool(
         NAME,
         "Rolls dice: `count` dice of `sides` sides each, as 2d10 is count 2 and sides 10. Gives each die and the total. Roll with it whenever a story or game asks for chance; never make a roll up.",

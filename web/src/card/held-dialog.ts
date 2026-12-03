@@ -4,6 +4,7 @@
 // the dialog, keeps a new one and gives it; with none held, Add is gone and the files are the main button. Each part gives its texts, its list and what Add and the files do (`Held`); the dialog closes, draws
 // the box anew and says what was added.
 import type { Card } from "./card-page";
+import { setOff } from "../off";
 import { announce, el, fileField, noticeBox, oneAtATime } from "../dom";
 import { dialog } from "../dialogs";
 import { icon } from "../icons";
@@ -50,7 +51,7 @@ export interface Held<T extends { id: number; name: string; cards: number }> {
 export async function heldDialog<T extends { id: number; name: string; cards: number }>(c: Card, redraw: (focus: string) => void, h: Held<T>): Promise<void> {
   const why = noticeBox();
   const list = el("div", { className: "flex f-col g-4" });
-  const add = el("button", { type: "button", className: "btn btn-primary", disabled: true }, wording("account-add-button"));
+  const add = setOff(el("button", { type: "button", className: "btn btn-primary" }, wording("account-add-button")), wording("off-choose-first"));
   const fromFile = el("button", { type: "button", className: "btn btn-secondary" }, h.many ? wording("held-dialog-from-files") : wording("held-dialog-from-a-file"));
   const cancel = el("button", { type: "button", className: "btn btn-secondary" }, wording("common-cancel"));
   const search = el("input", { type: "search", className: "field", placeholder: h.searched, ariaLabel: h.searched, hidden: true });
@@ -59,7 +60,7 @@ export async function heldDialog<T extends { id: number; name: string; cards: nu
   /** The item the card has is the one chosen at first; Add waits for another. */
   const mark = () => {
     for (const { item, line } of lines) line.ariaPressed = String(item.id === chosen);
-    add.disabled = chosen === null || chosen === h.current();
+    setOff(add, chosen === null ? wording("off-choose-first") : chosen === h.current() ? wording("off-choose-another") : null);
   };
   const head = h.head?.(() => {
     chosen = h.current();

@@ -49,6 +49,8 @@ composer-message-improved = मैसेज बेहतर किया गय�
 composer-message-written-for-you = आपके लिए मैसेज लिखा गया।
 composer-message-2 = { $whom } को मैसेज करें
 composer-replies = { $name } की ओर से
+composer-remove-the-quote = उद्धरण हटाएँ
+composer-write-a-message-to-go = उद्धरण के साथ भेजने के लिए संदेश लिखें
 
 ## dictate (chat/dictate.ts)
 
@@ -85,6 +87,7 @@ messages-message-and-the-after = मैसेज और उसके बाद �
 messages-message-deleted = मैसेज हटा दिया गया।
 messages-branch-from-here = यहाँ से दूसरा रास्ता आज़माएँ
 messages-edit-message = मैसेज एडिट करें
+messages-quote = उद्धृत करें
 messages-stop-reading = पढ़ना रोकें
 messages-read-aloud = पढ़कर सुनाएँ
 messages-message-options = मैसेज के विकल्प
@@ -141,6 +144,8 @@ panel-left-out = इस चैट में इस्तेमाल नही�
 panel-in-trash-2 = ट्रैश में
 panel-used-in-last-reply = पिछले जवाब में इस्तेमाल हुआ
 panel-used-in-this-reply = इस जवाब में इस्तेमाल हुआ
+panel-memorized-from-last-reply = पिछले जवाब से याद रखा गया
+panel-memorized-from-this-reply = इस जवाब से याद रखा गया
 panel-tools-used = इस्तेमाल किए गए टूल
 panel-call-not-allowed = अनुमति नहीं
 panel-call-failed = विफल
@@ -158,7 +163,6 @@ panel-tool-make-picture = तस्वीर बनाना
 panel-tool-make-tool = टूल बनाना
 panel-tool-cardwave = Cardwave
 panel-tool-cardwave-help = Cardwave सहायता
-panel-saved-to-memory = याद में सेव किया गया
 panel-this-character-has-no = इस किरदार की कोई तस्वीर नहीं है।
 panel-show-portrait = किरदार की तस्वीर दिखाएँ
 panel-add-lorebook-to-chat = इस चैट में लोरबुक जोड़ें
@@ -207,6 +211,7 @@ title-new-chat = नई चैट
 chat-open-in-cardwave = Cardwave में खोलें
 chat-compact-chat = अपने साथी से चैट करें
 chat-read-replies-aloud = जवाब पढ़कर सुनाएँ
+chat-reading-start = पिछले संदेश अब AI को नहीं भेजे जाते
 chat-no-voice = कोई आवाज़ सेट नहीं है: सेटिंग्स › आवाज़ें में एक चुनें
 chat-the-card-has-no = इस कार्ड में चैट करने के लिए कोई किरदार नहीं है। „किरदार बदलें“ से कोई दूसरा चुनें।
 chat-message = { $name } को मैसेज करें
@@ -330,6 +335,7 @@ search-setup-reading-cards-left-2 = किरदार पढ़े जा र�
 ## find (shell/find.ts)
 
 find-pages = पेज
+find-messages = मैसेज
 find-page = पेज
 
 ## search-panel (shell/search-panel.ts)
@@ -337,8 +343,7 @@ find-page = पेज
 search-panel-nothing-found-for = “{ $asked }” के लिए कुछ नहीं मिला।
 search-panel-show-all = सभी { $count } दिखाएँ
 search-panel-open-in-a-new = नए टैब में खोलें
-search-panel-what = किरदार, चैट, लोरबुक, यादें, डॉक्यूमेंट और पेज
-search-panel-not-messages = संदेशों के शब्द नहीं खोजे जाते; चैट के किरदार से खोजकर देखें।
+search-panel-what = किरदार, चैट और उनके मैसेज, लोरबुक, यादें, डॉक्यूमेंट और पेज
 
 ## advanced (views/advanced.ts)
 
@@ -365,6 +370,27 @@ chats-couldnt-load = आपकी चैट लोड नहीं हो सक
 chats-chat-character-or-card = चैट या किरदार खोजें
 chats-with = { $others } के साथ
 chats-from = किरदार में { $join } नाम से
+chats-select = चुनें
+chats-select-chats = चैट चुनें
+chats-selected = { $count ->
+    [one] { $count } चुनी गई
+   *[other] { $count } चुनी गईं
+}
+chats-select-all = सभी चुनें
+chats-select-none = कोई न चुनें
+chats-select-first = पहले कोई चैट चुनें
+chats-done-archived = { $count ->
+    [one] { $count } चैट आर्काइव की गई।
+   *[other] { $count } चैट आर्काइव की गईं।
+}
+chats-done-unarchived = { $count ->
+    [one] { $count } चैट आर्काइव से निकाली गई।
+   *[other] { $count } चैट आर्काइव से निकाली गईं।
+}
+chats-done-trashed = { $count ->
+    [one] { $count } चैट ट्रैश में भेज दी गई।
+   *[other] { $count } चैट ट्रैश में भेज दी गईं।
+}
 
 ## coding-task (views/coding-task.ts)
 

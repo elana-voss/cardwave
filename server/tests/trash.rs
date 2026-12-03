@@ -7,7 +7,6 @@ use common::Scratch;
 use common::server::{Server, event, start};
 use cw_ccv4::png;
 use cw_chat::chats::{self, LoreSource, NewChat, NewMessage, turn};
-use cw_key::FILE_NAME;
 use cw_library::trash::{self, DAYS, TrashItem};
 use cw_library::{cards, personas};
 use cw_prompt::Role;
@@ -244,12 +243,7 @@ fn a_chat_in_the_trash_is_only_read() {
     let (db, me) = (&scratch.db, scratch.user);
     let (mira, version) = card(&scratch, "Mira");
     let talk = chat(&scratch, &[version]);
-    let hello = NewMessage {
-        role: Role::User,
-        speaker_id: None,
-        content: "Hello",
-        complete: true,
-    };
+    let hello = NewMessage::new(Role::User, "Hello");
     let first = chats::append(db, me, talk, &hello).unwrap();
     let second = chats::append(db, me, talk, &hello).unwrap();
     let before = chats::path(db, me, talk).unwrap();
@@ -684,12 +678,7 @@ async fn what_is_due_goes_when_the_server_starts() {
             .await;
     }
     {
-        let options = server.options();
-        let db = Db::open(
-            &options.data_dir.join(FILE_NAME),
-            options.key.given().unwrap(),
-        )
-        .unwrap();
+        let db = server.db();
         let month_ago = chrono::Utc::now().timestamp_millis() - 30 * DAY - 60_000;
         trashed_at(&db, "cards", old, month_ago);
         trashed_at(&db, "cards", recent, month_ago + 2 * 60_000);
@@ -715,12 +704,7 @@ async fn the_server_starts_though_the_trash_cannot_be_emptied() {
         .patch(&format!("/api/cards/{old}"), json!({ "trashed": true }))
         .await;
     {
-        let options = server.options();
-        let db = Db::open(
-            &options.data_dir.join(FILE_NAME),
-            options.key.given().unwrap(),
-        )
-        .unwrap();
+        let db = server.db();
         trashed_at(
             &db,
             "cards",

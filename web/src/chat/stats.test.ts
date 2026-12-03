@@ -1,14 +1,9 @@
 // What the dialog "About this reply" says of a reply, line by line; how it looks is the browser tests'.
 import { expect, onTestFinished, test } from "vitest";
-import type { MessageView } from "../api/generated/MessageView";
+import { reply } from "./message-fixtures";
 import { sentParts, statLines } from "./stats";
 import { useLanguage } from "../language/language";
 
-const reply = (more: Partial<MessageView>): MessageView => ({
-  id: 1, parent_id: null, role: "assistant", speaker_id: null, content: "", complete: true, token_count: null, created_at: 0,
-  swipes: [1], lore: [], memories: [], picture: false, tokens: 0, task_id: null, context: null, model: null, provider: null, times: null, sent: null, calls: [], attachments: [], ending: "whole",
-  ...more,
-});
 
 test("a reply's model, response time and context, each line only where the reply has it", () => {
   const all = reply({ model: "gpt-x", provider: "OpenAI", times: { to_first_word_ms: 420, in_all_ms: 12_345 }, context: { used: 3_000, size: 8_000 } });

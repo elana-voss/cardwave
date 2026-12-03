@@ -1,12 +1,15 @@
-//! The rounds of a reply: the model asked (`ask_round`), its words taken in
+//! The rounds of a reply: the model asked (`Asks::ask`, which holds what the
+//! rounds share, by `ask_round`), its words taken in
 //! `stream`, the tools it calls run (`run_calls`, a written tool's script in
 //! `run_script`, a call the user allows first in `ask_user`), up to `ROUNDS`.
 //! The tools' note stands in the prompt where `assemble` put it until a round
 //! offers no tools: told of tools it may not call, a model writes the call as
 //! words. A request with cache marks (`provider::caching`) keeps listing the
 //! tools in its last round, not to be called, as they are part of the cached
-//! start; the note, after the marks, goes all the same. A server that refuses tools is asked again without, and the model
-//! kept in `AppState::toolless` once that answer came. How the writing ended
+//! start; the note, after the marks, goes all the same. A server that refuses
+//! tools ([`Refusal::Tools`]) is asked again without, and the model kept in
+//! `Http::refusals` once that answer came; the first round's `chats::FirstRound`
+//! says it went without them, for the count to be held to what went. How the writing ended
 //! (`ReplyEnd`: stopped, or as the provider said of the last round with words) goes to
 //! `writer::finish`, which trims a cut-off end by it. A cut is the chat's Reply
 //! length reached where the round was asked with it, else the model's own limit
@@ -23,8 +26,7 @@ use cw_core::{Code, Fail};
 use cw_prompt::PromptMessage;
 use cw_provider::images::Picture;
 use cw_provider::{self as provider, Provider};
-use cw_provider::{Call, Finish};
-use serde_json::{Value, json};
+use cw_provider::{Call, Finish, Message, Refusal, Turn};
 use tokio::sync::futures::Notified;
 use tokio::sync::oneshot;
 
@@ -66,6 +68,99 @@ impl Offers {
     }
 }
 
+/// What the rounds of one reply share: the messages so far, where the tools'
+/// note stands in them, the cache marks of every round, the tools offered and
+/// the provider without the chat's Reply length.
+struct Asks<'a> {
+    messages: Vec<Message>,
+    note: Option<usize>,
+    marks: provider::caching::Marks<'a>,
+    offers: Offers,
+    unlimited: Provider,
+}
+
+/// A round asked: the model's reply, whether it was asked without the chat's
+/// Reply length, and the tools it may call (none where they were offered off).
+struct Round {
+    reply: Box<provider::Reply>,
+    unlimited: bool,
+    callable: Vec<provider::Tool>,
+}
+
+impl<'a> Asks<'a> {
+    async fn new(writer: &Writer, job: &'a Job, messages: Vec<PromptMessage>) -> Self {
+        // One answer for every round: whether this request carries cache marks,
+        // not asked where the prompt has no place for them.
+        let marking = match job.cache_at.is_empty() {
+            true => provider::caching::Marking::default(),
+            false => provider::caching::marks(&writer.state.http, &job.provider).await,
+        };
+        let marks = marking.at(&job.cache_at);
+        Self {
+            messages: messages.iter().map(Message::from).collect(),
+            note: job.tools_at,
+            marks,
+            // Refused now, the model is kept toolless once it answered without.
+            offers: Offers {
+                marked: marks.carried(),
+                refused: job.toolless,
+                learned: false,
+            },
+            unlimited: Provider {
+                reply_limit: None,
+                ..job.provider.clone()
+            },
+        }
+    }
+
+    /// Asks the model for round `round`, again without the tools where the
+    /// server refused them; none when the reply was stopped first.
+    async fn ask(
+        &mut self,
+        writer: &Writer,
+        job: &Job,
+        round: usize,
+        mut stopped: Pin<&mut Notified<'_>>,
+    ) -> anyhow::Result<Option<Round>> {
+        let asked = loop {
+            let (offered, tools_off) = match (&job.toolbox, self.offers.at(round)) {
+                (Some(toolbox), Some(off)) => (toolbox.definitions(), off),
+                _ => (Vec::new(), false),
+            };
+            // What follows the note was only ever added after, so its place holds until then.
+            if (offered.is_empty() || tools_off)
+                && let Some(at) = self.note.take()
+            {
+                self.messages.remove(at);
+            }
+            let providers = (&job.provider, &self.unlimited);
+            let request = provider::Request {
+                tools: &offered,
+                tools_off,
+                shape: None,
+                marks: self.marks,
+                usage: true,
+            };
+            match ask_round(writer, providers, &self.messages, request, stopped.as_mut()).await? {
+                Asked::Stopped => return Ok(None),
+                Asked::Refused => self.offers.refused_with(tools_off),
+                Asked::Reply { reply, unlimited } => {
+                    let callable = if tools_off { Vec::new() } else { offered };
+                    break Round {
+                        reply,
+                        unlimited,
+                        callable,
+                    };
+                }
+            }
+        };
+        if self.offers.learned() {
+            (writer.state.http.refusals()).learn(&job.provider, Refusal::Tools);
+        }
+        Ok(Some(asked))
+    }
+}
+
 /// Reads the model's reply to `messages` into `content`, after what it holds,
 /// saving and pushing it as it grows, until it is complete or stopped; the
 /// tools it calls are run between, and the pictures they make put in `made`.
@@ -74,83 +169,56 @@ impl Offers {
 /// `pushed` tells after whether the model thought. Returns how the reply's
 /// writing ended: stopped, or finished as the provider said of the last round
 /// that wrote words, those a call follows ended on their own (a round cut off
-/// before its first word leaves them whole).
+/// before its first word leaves them whole). Whether the first round went
+/// without the tools the prompt was built with, and its input as the provider
+/// counted it where it said, go to `first`.
 pub(super) async fn read_reply(
     writer: &Writer,
     job: &Job,
     messages: Vec<PromptMessage>,
     (pushed, content, made): (&mut Pushed, &mut String, &mut Vec<(String, Picture)>),
+    first: &mut chats::FirstRound,
 ) -> anyhow::Result<ReplyEnd> {
     let message_id = job.message_id;
     let stopped = writer.stop.notified();
     tokio::pin!(stopped);
-    let mut messages: Vec<Value> = messages.iter().map(|message| json!(message)).collect();
-    let mut note = job.tools_at;
-    // One answer for every round: whether this request carries cache marks.
-    let marks: &[usize] = match job.cache_at.is_empty() {
-        false if provider::caching::marks(&writer.state.http, &job.provider).await => &job.cache_at,
-        _ => &[],
-    };
-    // Refused now, the model is kept toolless once it answered without.
-    let mut offers = Offers {
-        marked: !marks.is_empty(),
-        refused: job.toolless,
-        learned: false,
-    };
+    let mut asks = Asks::new(writer, job, messages).await;
     let base = content.len();
     // How the last round that wrote words ended, which tells how the words end.
     let mut words_ended: Option<ReplyEnd> = None;
-    let unlimited = Provider {
-        reply_limit: None,
-        ..job.provider.clone()
-    };
     for round in 0..=ROUNDS {
-        let ((mut reply, unlimited), offered) = loop {
-            let (offered, tools_off) = match (&job.toolbox, offers.at(round)) {
-                (Some(toolbox), Some(off)) => (toolbox.definitions(), off),
-                _ => (Vec::new(), false),
-            };
-            // What follows the note was only ever added after, so its place holds until then.
-            if (offered.is_empty() || tools_off)
-                && let Some(at) = note.take()
-            {
-                messages.remove(at);
-            }
-            let providers = (&job.provider, &unlimited);
-            let request = provider::Request {
-                tools: &offered,
-                tools_off,
-                shape: None,
-                marks,
-            };
-            match ask_round(writer, providers, &messages, request, stopped.as_mut()).await? {
-                Asked::Stopped => return Ok(ReplyEnd::Stopped),
-                Asked::Refused => offers.refused_with(tools_off),
-                Asked::Reply { reply, unlimited } => {
-                    let callable = if tools_off { Vec::new() } else { offered };
-                    break ((*reply, unlimited), callable);
-                }
-            }
+        let Some(Round {
+            mut reply,
+            unlimited,
+            callable: offered,
+        }) = asks.ask(writer, job, round, stopped.as_mut()).await?
+        else {
+            return Ok(ReplyEnd::Stopped);
         };
-        if offers.learned() {
-            let whose = (job.provider.base_url.clone(), job.provider.model.clone());
-            writer.state.toolless().insert(whose);
+        // The prompt was built with the tools' definitions and note only where `toolless` was not.
+        if round == 0 {
+            first.without_tools = offered.is_empty();
         }
         let begun = content.len();
         let words = (message_id, &mut *pushed, &mut *content);
-        let from = (&mut reply, &job.others[..]);
+        let from = (&mut *reply, &job.others[..]);
         match take_words(writer, words, from, stopped.as_mut()).await? {
             Taken::Ended => {}
             Taken::Stopped => return Ok(ReplyEnd::Stopped),
             // Cut by Cardwave where another character's turn begins, it ended there.
             Taken::Drifted => return Ok(ReplyEnd::Finished(Finish::OnItsOwn)),
         }
+        // The first round's prompt is the one built; a stream cut before its usage tells none.
+        if round == 0 {
+            first.reported = reply.ending().usage.map(|usage| usage.input);
+        }
         // A cut in a round asked without the chat's Reply length is the model's own limit.
         let end = match reply.ending().finish {
             Finish::CutOff if unlimited => ReplyEnd::AtModelLimit,
             finish => ReplyEnd::Finished(finish),
         };
-        let calls = reply.calls();
+        let turn = reply.turn();
+        let calls = turn.calls.clone();
         // Words that a call follows ended there, whatever the provider said of the round.
         if content.len() > begun {
             words_ended = Some(match calls.is_empty() {
@@ -179,10 +247,12 @@ pub(super) async fn read_reply(
         if pushed.saved < content.len() {
             pushed.flush(writer, message_id, content).await?;
         }
-        let sent: Vec<Value> = calls.iter().map(|call| call.sent()).collect();
-        messages
-            .push(json!({ "role": "assistant", "content": &content[begun..], "tool_calls": sent }));
-        let ran = (&mut messages, &mut *made);
+        // The model is shown its words as the chat keeps them, joined to the
+        // round before; its thinking and calls as it sent them.
+        let text = content[begun..].to_string();
+        asks.messages
+            .push(Message::Assistant(Turn { text, ..turn }));
+        let ran = (&mut asks.messages, &mut *made);
         if !run_calls(writer, (message_id, toolbox), &calls, stopped.as_mut(), ran).await? {
             return Ok(ReplyEnd::Stopped);
         }
@@ -210,7 +280,7 @@ enum Asked {
 async fn ask_round(
     writer: &Writer,
     (provider, unlimited): (&Provider, &Provider),
-    messages: &[Value],
+    messages: &[Message],
     request: provider::Request<'_>,
     stopped: Pin<&mut Notified<'_>>,
 ) -> anyhow::Result<Asked> {
@@ -224,7 +294,9 @@ async fn ask_round(
         reply = provider::ask_request(&writer.state.http, limited, messages, request) => reply,
     };
     match asked {
-        Err(failure) if !request.tools.is_empty() && refuses_tools(&failure) => Ok(Asked::Refused),
+        Err(failure) if !request.tools.is_empty() && Refusal::Tools.is(limited, &failure) => {
+            Ok(Asked::Refused)
+        }
         asked => Ok(Asked::Reply {
             reply: Box::new(asked?),
             unlimited: limited.reply_limit.is_none(),
@@ -239,7 +311,7 @@ async fn run_calls(
     (message_id, toolbox): (i64, &Toolbox),
     calls: &[Call],
     mut stopped: Pin<&mut Notified<'_>>,
-    (prompt, made): (&mut Vec<Value>, &mut Vec<(String, Picture)>),
+    (prompt, made): (&mut Vec<Message>, &mut Vec<(String, Picture)>),
 ) -> anyhow::Result<bool> {
     for call in calls {
         let ran = match toolbox.start_written(&writer.state.actions(), call) {
@@ -261,7 +333,8 @@ async fn run_calls(
         };
         made.extend(done.picture);
         let text = done.text;
-        prompt.push(json!({ "role": "tool", "tool_call_id": call.id, "content": text }));
+        let call_id = call.id.clone();
+        prompt.push(Message::Tool { call_id, text });
     }
     Ok(true)
 }
@@ -342,12 +415,6 @@ async fn called(
         _ = stopped => None,
         done = toolbox.run(&app, call) => Some(done),
     })
-}
-
-/// Whether the model's server refused a request for the tools it was offered:
-/// it answered that the request was wrong, or that it has no such model.
-fn refuses_tools(failure: &anyhow::Error) -> bool {
-    provider::refusal_of(failure).is_some_and(|(status, _)| matches!(status, 400 | 404 | 422))
 }
 
 /// Asks the user whether a tool's call may run, and waits for the answer:

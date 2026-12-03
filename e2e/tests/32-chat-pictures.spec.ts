@@ -8,11 +8,11 @@ import { setProvider, setImages } from "../stored";
 // Pictures of the chat's screens, each compared with its stored picture, pixel by pixel, at 1440 px in the
 // light theme (CLAUDE.md, "Pictures of the screens"): a chat as bubbles with a message's menu open, and with
 // the menu of the message field's "+" open, a chat of
-// several characters with the menu of who replies open, the window "Add a character", and the list of chats
-// with a row pointed at. The database is this spec's own: five cards, a persona, a lorebook and four chats.
+// several characters with the menu of who replies open, the window "Add a character", the list of chats
+// with a row pointed at, and that list while three are picked. The database is this spec's own: five cards, a persona, a lorebook and four chats.
 //
 // The pictures are `chat`, `tools`, `plain` (the same chat in Plain), `colours` (with the light set of message
-// colours), `view-colours` (the view menu's side menu Chat message colours), `painted`, `group`, `adding` and `chats`; one
+// colours), `view-colours` (the view menu's side menu Chat message colours), `painted`, `group`, `adding`, `chats` and `picking`; one
 // test without pictures switches "Pictures beside names" off and measures both layouts. `painted` is a chat with Guinivere whose
 // second message is a picture the image model made, a portrait of 832 by 1216 pixels, as SDXL makes one. `solo` is the chat with Guinivere: her greeting, a
 // message of the user's and a reply in three versions, the second in view, with a lorebook of the library
@@ -162,6 +162,13 @@ async function open(page: Page, chat: number, count: number): Promise<void> {
   await expect.poll(() => page.locator("img.avatar").evaluateAll((all: HTMLImageElement[]) => all.every((one) => one.complete && one.naturalWidth > 0))).toBe(true);
 }
 
+/** Opens the list of chats, all of them seen: no activity mark hangs on which tests opened a chat before. */
+async function openList(page: Page): Promise<void> {
+  for (const chat of [solo, group, pair]) expect((await page.request.post(`/api/chats/${chat}/seen`)).ok()).toBe(true);
+  await page.goto("/#/chats");
+  await expect(page.locator(".card-row")).toHaveCount(4);
+}
+
 for (const [width, height] of SIZES) {
   for (const theme of THEMES) {
     const named = (screen: string) => `${screen}-${width}-${theme}`;
@@ -244,8 +251,7 @@ for (const [width, height] of SIZES) {
       });
 
       test("the list of chats in another order than its own, which its button says: a favorite, a chat of several pointed at, and one whose card has no art", async ({ page }) => {
-        await page.goto("/#/chats");
-        await expect(page.locator(".card-row")).toHaveCount(4);
+        await openList(page);
         await button(page, "Sort").click();
         const panel = page.getByRole("dialog", { name: "Sort" });
         await panel.getByRole("button", { name: "Name" }).click();
@@ -256,6 +262,15 @@ for (const [width, height] of SIZES) {
         await expect(page.locator(".card-row span.cover")).toHaveCount(1);
         await page.locator(".card-row").nth(2).hover();
         await picture(page, named("chats"), railChats(page, "Guinivere"));
+      });
+
+      test("the list of chats while several are picked: three of four", async ({ page }) => {
+        await openList(page);
+        await button(page, "Select").click();
+        for (const at of [0, 1, 2]) await page.locator(".card-row").nth(at).click();
+        await expect(page.locator(".pbar h1")).toHaveText("3 selected");
+        await away(page);
+        await picture(page, named("picking"), railChats(page, "Guinivere"));
       });
 
     });

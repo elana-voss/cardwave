@@ -189,12 +189,13 @@ pub fn export(db: &dyn crate::chats::Storage, user: i64, chat_id: i64) -> anyhow
                 })
                 .collect(),
         });
+        let mes = crate::chats::quote::with_quote(shown);
         let line = Line {
             name,
             is_user: shown.role == Role::User,
             is_system: false,
             send_date: date(shown.created_at),
-            mes: &shown.content,
+            mes: &mes,
             extra,
             versions,
         };

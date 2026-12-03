@@ -47,6 +47,8 @@ composer-message-improved = Nachricht verbessert.
 composer-message-written-for-you = Nachricht für dich geschrieben.
 composer-message-2 = Nachricht an { $whom }
 composer-replies = { $name } antwortet
+composer-remove-the-quote = Zitat entfernen
+composer-write-a-message-to-go = Schreib eine Nachricht zum Zitat
 
 ## dictate (chat/dictate.ts)
 
@@ -83,6 +85,7 @@ messages-message-and-the-after = Die Nachricht und die { $after } danach gelösc
 messages-message-deleted = Nachricht gelöscht.
 messages-branch-from-here = Ab hier anders weiter
 messages-edit-message = Nachricht bearbeiten
+messages-quote = Zitieren
 messages-stop-reading = Vorlesen beenden
 messages-read-aloud = Vorlesen
 messages-message-options = Optionen der Nachricht
@@ -139,6 +142,8 @@ panel-left-out = In diesem Chat nicht genutzt
 panel-in-trash-2 = Im Papierkorb
 panel-used-in-last-reply = In der letzten Antwort verwendet
 panel-used-in-this-reply = In dieser Antwort verwendet
+panel-memorized-from-last-reply = Aus der letzten Antwort gemerkt
+panel-memorized-from-this-reply = Aus dieser Antwort gemerkt
 panel-tools-used = Verwendete Werkzeuge
 panel-call-not-allowed = nicht erlaubt
 panel-call-failed = fehlgeschlagen
@@ -156,7 +161,6 @@ panel-tool-make-picture = Bild erstellen
 panel-tool-make-tool = Werkzeug erstellen
 panel-tool-cardwave = Cardwave
 panel-tool-cardwave-help = Cardwave-Hilfe
-panel-saved-to-memory = In der Erinnerung gespeichert
 panel-this-character-has-no = Dieser Charakter hat kein Bild.
 panel-show-portrait = Bild des Charakters zeigen
 panel-add-lorebook-to-chat = Ein Lorebook zu diesem Chat hinzufügen
@@ -205,6 +209,7 @@ title-new-chat = Neuer Chat
 chat-open-in-cardwave = In Cardwave öffnen
 chat-compact-chat = Mit deiner Begleitung chatten
 chat-read-replies-aloud = Antworten vorlesen
+chat-reading-start = Frühere Nachrichten werden nicht mehr an die KI gesendet
 chat-no-voice = Keine Stimme eingerichtet: wähle eine unter Einstellungen › Stimmen
 chat-the-card-has-no = Diese Karte hat keinen Charakter zum Chatten. Wähle mit „Charakter wechseln“ einen anderen.
 chat-message = Nachricht an { $name }
@@ -328,6 +333,7 @@ search-setup-reading-cards-left-2 = Charaktere werden gelesen · noch { $left }
 ## find (shell/find.ts)
 
 find-pages = Seiten
+find-messages = Nachrichten
 find-page = Seite
 
 ## search-panel (shell/search-panel.ts)
@@ -335,8 +341,7 @@ find-page = Seite
 search-panel-nothing-found-for = Nichts gefunden für „{ $asked }“.
 search-panel-show-all = Alle { $count } zeigen
 search-panel-open-in-a-new = In neuem Tab öffnen
-search-panel-what = Charaktere, Chats, Lorebooks, Erinnerungen, Dokumente und Seiten
-search-panel-not-messages = Die Worte der Nachrichten werden nicht durchsucht; versuch es mit dem Charakter des Chats.
+search-panel-what = Charaktere, Chats und ihre Nachrichten, Lorebooks, Erinnerungen, Dokumente und Seiten
 
 ## advanced (views/advanced.ts)
 
@@ -363,6 +368,27 @@ chats-couldnt-load = Deine Chats ließen sich nicht laden.
 chats-chat-character-or-card = Chat oder Charakter finden
 chats-with = mit { $others }
 chats-from = unter Charaktere als { $join }
+chats-select = Auswählen
+chats-select-chats = Chats auswählen
+chats-selected = { $count ->
+    [one] 1 ausgewählt
+   *[other] { $count } ausgewählt
+}
+chats-select-all = Alle auswählen
+chats-select-none = Keine auswählen
+chats-select-first = Erst einen Chat auswählen
+chats-done-archived = { $count ->
+    [one] 1 Chat archiviert.
+   *[other] { $count } Chats archiviert.
+}
+chats-done-unarchived = { $count ->
+    [one] 1 Chat aus dem Archiv geholt.
+   *[other] { $count } Chats aus dem Archiv geholt.
+}
+chats-done-trashed = { $count ->
+    [one] 1 Chat in den Papierkorb verschoben.
+   *[other] { $count } Chats in den Papierkorb verschoben.
+}
 
 ## coding-task (views/coding-task.ts)
 

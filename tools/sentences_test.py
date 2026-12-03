@@ -48,6 +48,13 @@ def test_allowed_fields_and_files_are_left():
     assert sentences("crates/cw-coding/src/run.rs", 'let brief = "Other words";\n') != []
 
 
+def test_a_tools_description_for_the_model_is_left():
+    line = '        description: "Settle a new name".into(),\n'
+    assert sentences("crates/cw-coding/src/tools/names.rs", line) == []
+    assert sentences("crates/cw-coding/src/tools/written.rs", line) == []
+    assert sentences("crates/cw-library/src/a.rs", line) != []
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

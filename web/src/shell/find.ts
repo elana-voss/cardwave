@@ -1,5 +1,5 @@
 // What Search Cardwave shows of a hit (search-panel.ts draws it): the page each one opens (`addressOf`) and what of
-// that page is shown when it is there (`revealOf`: a persona's, a memory's or a document's row, a setting's line),
+// that page is shown when it is there (`reveal`: a persona's, a memory's or a document's row, a setting's line; `message`: a chat's message),
 // its round's drawing, and the groups in their order (`grouped`). The app's own pages and the settings on them are
 // found here, by their names and labels (`pageHits`), as the server does not know them: the pages of pages.ts that
 // have a place, and the settings' labels of setting-labels.ts, with those the caller adds (the voices). Words are
@@ -22,6 +22,8 @@ export interface Shown {
   address: string;
   /** A row's title or a setting's label on the page, scrolled to once it is there. */
   reveal: string | null;
+  /** A chat's message by its ID, scrolled to once it is there. */
+  message: string | null;
   picture: number | null;
   shape: IconName;
 }
@@ -31,6 +33,7 @@ export const groups = (): [Shown["kind"], string][] => ([
   ["character", wording("page-characters")],
   ["lorebook", wording("page-lorebooks")],
   ["chat", wording("page-chats")],
+  ["message", wording("find-messages")],
   ["persona", wording("page-personas")],
   ["memory", wording("page-memories")],
   ["document", wording("page-documents")],
@@ -41,6 +44,7 @@ const SHAPES: Record<Shown["kind"], IconName> = {
   character: "person",
   lorebook: "lorebook",
   chat: "chat",
+  message: "chat",
   persona: "persona",
   memory: "knowledge",
   document: "document",
@@ -80,9 +84,9 @@ export function pageHits(query: string, more: Record<string, string[]> = {}, loc
   const words = wordsOf(query);
   const kept = (label: string) => local || !ownersLabels().includes(label);
   const found = () => pages().filter(({ address }) => local || address !== OWNERS_PAGE);
-  const named = found().filter(({ name }) => holds(name, words)).map(({ address, name, line, shape }): Shown => ({ kind: "page", name, line, address, reveal: null, picture: null, shape }));
+  const named = found().filter(({ name }) => holds(name, words)).map(({ address, name, line, shape }): Shown => ({ kind: "page", name, line, address, reveal: null, message: null, picture: null, shape }));
   const settings = found().flatMap(({ address, name, shape }) =>
-    [...(onPage()[address] ?? []), ...(more[address] ?? [])].filter((label) => kept(label) && holds(label, words)).map((label): Shown => ({ kind: "page", name: label, line: name, address, reveal: label, picture: null, shape })),
+    [...(onPage()[address] ?? []), ...(more[address] ?? [])].filter((label) => kept(label) && holds(label, words)).map((label): Shown => ({ kind: "page", name: label, line: name, address, reveal: label, message: null, picture: null, shape })),
   );
   return [...named, ...settings];
 }
@@ -97,6 +101,7 @@ export function addressOf(hit: Hit): string {
       if (hit.book === null) return `#/library/lorebooks/${hit.id}${entry}`;
       return `#/library/${hit.id}/${hit.book ? encodeURIComponent(hit.book) : "lorebook"}${entry}`;
     case "chat":
+    case "message":
       return `#/chats/${hit.id}`;
     case "persona":
       return "#/library/personas";
@@ -107,16 +112,17 @@ export function addressOf(hit: Hit): string {
   }
 }
 
-/** A hit of the server's as the panel shows it: a chat called as among the latest chats, its line how long ago it was written in, as the list of chats says. */
+/** A hit of the server's as the panel shows it: a chat called as among the latest chats, its line how long ago it was written in, as the list of chats says; a message called as its chat. */
 export function shown(hit: Hit): Shown {
   const chat = hit.kind === "chat";
   const listed = hit.kind === "persona" || hit.kind === "memory" || hit.kind === "document";
   return {
     kind: hit.kind,
-    name: chat ? chatName({ names: hit.names, title: hit.name }) : hit.name,
+    name: chat || hit.kind === "message" ? chatName({ names: hit.names, title: hit.name }) : hit.name,
     line: chat && hit.when !== null ? ago(hit.when) : hit.known ? knownLine(hit.known) : hit.line,
     address: addressOf(hit),
     reveal: listed ? hit.name : null,
+    message: hit.kind === "message" ? hit.part : null,
     picture: hit.picture,
     shape: SHAPES[hit.kind],
   };

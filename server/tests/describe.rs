@@ -272,12 +272,7 @@ async fn a_result_that_cannot_be_kept_ends_the_describing() {
     let failed = says(500, JSON, r#"{"error":{"message":"out of credit"}}"#);
     let (server, api) = model(vec![failed]).await;
     import(&server).await;
-    let options = server.options();
-    let db = cw_store::Db::open(
-        &options.data_dir.join(cw_key::FILE_NAME),
-        options.key.given().unwrap(),
-    )
-    .unwrap();
+    let db = server.db();
     let full = "create trigger full_a before update on card_descriptions when new.state = 'failed'
             begin select raise(abort, 'database or disk is full'); end;
         create trigger full_b before insert on card_descriptions when new.state = 'failed'
@@ -630,11 +625,7 @@ async fn a_second_server_on_the_same_data_does_not_queue_cards_described_before_
     let answer = asked(json!([{ "need": "keep_company", "quote": "Mira", "level": 3 }]));
     let (server, api, id) = described_with(answer).await;
     let options = server.options();
-    let db = cw_store::Db::open(
-        &options.data_dir.join(cw_key::FILE_NAME),
-        options.key.given().unwrap(),
-    )
-    .unwrap();
+    let db = server.db();
     db.with(|c| c.execute("delete from card_needs", []))
         .unwrap();
     drop(db);
@@ -649,12 +640,7 @@ async fn a_second_server_on_the_same_data_does_not_queue_cards_described_before_
 async fn cards_described_before_the_list_are_queued_at_a_start() {
     let answer = asked(json!([{ "need": "keep_company", "quote": "Mira", "level": 3 }]));
     let (server, _api, id) = described_with(answer).await;
-    let options = server.options();
-    let db = cw_store::Db::open(
-        &options.data_dir.join(cw_key::FILE_NAME),
-        options.key.given().unwrap(),
-    )
-    .unwrap();
+    let db = server.db();
     db.with(|c| c.execute("delete from card_needs", []))
         .unwrap();
     drop(db);

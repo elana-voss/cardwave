@@ -13,6 +13,7 @@
 // models are asked once per page, and again after an Edit, a folder or a model downloaded or removed. Each part of a box is a function of
 // the page's shared state (`Page`), which `providersView` makes.
 import { wording } from "../language/language";
+import { setFieldOff, setOff } from "../off";
 import { account } from "../account";
 import { addProvider, changeProviderEntry, getFitModels, getProviderList, removeProvider, setThinking, setThisComputer, setWorkflow } from "../api/client";
 import type { EntryView } from "../api/generated/EntryView";
@@ -137,9 +138,11 @@ function kindLines(page: Page, provider: EntryView, picked: PickedView): HTMLEle
   const disabled = page.turning !== null;
   let control: HTMLElement = el("span");
   if (shown.control === "steps") {
-    control = selectField(shown.choices, shown.step, (step) => set({ step: step as ThinkingStep }), { ariaLabel, disabled }).node;
+    const steps = selectField(shown.choices, shown.step, (step) => set({ step: step as ThinkingStep }), { ariaLabel });
+    setOff(steps.field, disabled ? wording("off-wait") : null);
+    control = steps.node;
   } else if (shown.control === "switch") {
-    const on = switchBox({ checked: shown.on, ariaLabel, disabled });
+    const on = setFieldOff(switchBox({ checked: shown.on, ariaLabel }), disabled);
     on.onchange = () => set({ on: on.checked });
     control = on;
   }
@@ -163,7 +166,8 @@ function workflowLine(page: Page, provider: EntryView, names: string[]): HTMLEle
         page.finding = null;
         page.draw();
       }
-    }), { ariaLabel: wording("providers-workflow"), disabled: page.finding !== null });
+    }), { ariaLabel: wording("providers-workflow") });
+  setOff(field.field, page.finding !== null ? wording("off-wait") : null);
   const note = workflowNote(provider.workflow);
   return el("div", { className: "item item-sub workflow" }, el("div", { className: "item-text" }, el("span", { className: "item-label" }, wording("providers-workflow")), about, note && el("span", { className: "meta" }, note)), field.node);
 }

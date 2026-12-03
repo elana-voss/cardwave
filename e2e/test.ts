@@ -65,6 +65,10 @@ export const linesOf = (field: Locator) => field.locator("xpath=..").getByRole("
 /** The button called `name`, exactly. */
 export const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name, exact: true });
 
+/** The part of the chat panel (the "Chat details" panel) under the heading `heading`, such as "Characters" or "Lorebooks". */
+export const chatPanelPart = (page: Page, heading: string) =>
+  page.getByRole("complementary", { name: "Chat details" }).locator(".panel-part", { has: page.getByText(heading, { exact: true }) });
+
 /** The chat's message field: each message has a button "Message options", so a part of its label does not find it. */
 export const composer = (page: Page) => page.getByLabel("Message", { exact: true });
 

@@ -14,9 +14,9 @@ import { appendFileSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { APIRequestContext, Page, Request } from "@playwright/test";
 import { expect, test } from "./test";
-import { cardFile } from "./card";
+import { cardFile, pictureFile } from "./card";
 import { NOTHING, startFakeProvider, type FakeProvider } from "./fake-provider";
-import { setSettings } from "./stored";
+import { chatWith, setImages, setSettings } from "./stored";
 
 export const WIDTHS = [1440, 960, 800, 390] as const;
 export type Scheme = "light" | "dark";
@@ -183,7 +183,7 @@ export interface Seeded { card: number; chat: number; plain: number; lorebook: n
 
 /**
  * One of everything: a card with its lorebook and its chat, which has a memory (18 messages and one reply the helper remembers
- * from), a document attached and a tool the model wrote; a chat without a character, a lorebook with an entry
+ * from), a document attached and a tool the model wrote; two archived chats with more pictures than its page's row holds; a chat without a character, a lorebook with an entry
  * and a persona. The provider is stored first, so no screen leads to first run.
  */
 export async function seed(page: Page, request: APIRequestContext, api: FakeProvider): Promise<Seeded> {
@@ -220,6 +220,19 @@ export async function seed(page: Page, request: APIRequestContext, api: FakeProv
   await page.getByRole("menuitem", { name: "Attach picture or document", exact: true }).click();
   await (await chooser).setFiles({ name: "Coast notes.txt", mimeType: "text/plain", buffer: Buffer.from("The tide turns at nine.") });
   await expect.poll(async () => JSON.stringify(await (await request.get("/api/documents")).json())).toContain("Coast notes");
+  // Archived, and drawn at a provider deleted after, so no other screen changes.
+  await ok(setImages(request, { model: "gpt-image-1", base_url: api.url, api_key: "sk-images" }));
+  api.paints(pictureFile([832, 1216]));
+  for (const count of [9, 1]) {
+    const drawn = await chatWith(request, mira.card_id);
+    for (let n = 0; n < count; n++) {
+      api.next(["a lighthouse, storm"]);
+      await ok(request.post(`/api/chats/${drawn}/picture`, { data: {} }));
+    }
+    await ok(request.patch(`/api/chats/${drawn}`, { data: { archived: true } }));
+  }
+  const offered = (await ok(request.get("/api/provider-list"))).providers as { id: number }[];
+  await ok(request.delete(`/api/provider-list/${Math.max(...offered.map(({ id }) => id))}`));
   return { card: mira.card_id, chat, plain, lorebook, entry };
 }
 
@@ -338,8 +351,8 @@ export async function openers(page: Page, settle: () => Promise<void>, address: 
   const scope = shell ? "#view, #titlebar, #topbar" : "#view";
   const candidates = page.locator(`:is(${scope}) :is(button, summary, [role=button]):visible`);
   // A button is known by its words, else its label: the "Licence" of each row, the "Edit" of each field, open the same
-  // part; a line's name (`.row-link`) opens that line's item, the same part for every line of a list.
-  const key = (all: Element[]) => all.map((one) => (one.matches(".row-link") ? "a line's name" : ((one.textContent || "").trim() || one.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ")));
+  // part; a line's name (`.row-link`) opens that line's item, the same part for every line of a list; a picture's name holds how long ago it was made, which moves on.
+  const key = (all: Element[]) => all.map((one) => (one.matches(".row-link") ? "a line's name" : one.matches(".box-pic") ? "a chat's picture" : ((one.textContent || "").trim() || one.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ")));
   const deny = denies(english !== null);
   const names = await candidates.evaluateAll(key);
   const found: string[] = [];
@@ -352,7 +365,8 @@ export async function openers(page: Page, settle: () => Promise<void>, address: 
     return at < 0 ? null : candidates.nth(at);
   };
   const windows = page.locator(WINDOW).locator("visible=true");
-  const isOpen = async (label: string) => (await windows.count()) > 0 || (await (await button(label))?.getAttribute("aria-expanded")) === "true";
+  // The list of chats' "Select" opens no part: it picks on the page itself, until Escape.
+  const isOpen = async (label: string) => (await windows.count()) > 0 || (await page.locator("#view .picking").count()) > 0 || (await (await button(label))?.getAttribute("aria-expanded")) === "true";
   const back = async (label: string) => {
     for (let n = 0; n < 2 && (await isOpen(label)); n++) await page.keyboard.press("Escape");
     if ((await isOpen(label)) || !page.url().endsWith(address.slice(1))) {

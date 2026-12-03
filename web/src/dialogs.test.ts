@@ -1,6 +1,7 @@
 // What dialogs.ts decides, without a browser: `step`, `within`, and of `menuOn` a menu's groups, its choices and
 // its lines that cannot be picked.
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { isOff, offReason } from "./off";
 import { askUnder, menuDeleting, menuOn, step, within, type MenuItem } from "./dialogs";
 import { el } from "./dom";
 
@@ -118,10 +119,10 @@ describe("menuOn", () => {
     const [first, off, last] = [vi.fn(), vi.fn(), vi.fn()];
     const { list, lines, key } = opened([
       { label: "First", action: first },
-      { label: "Off", off: true, action: off },
+      { label: "Off", off: "Not now", action: off },
       { label: "Last", action: last },
     ]);
-    expect(lines.map((line) => line.ariaDisabled ?? null)).toEqual([null, "true", null]);
+    expect(lines.map(isOff)).toEqual([false, true, false]);
     // It is no disabled button: a press on one would take the focus out of the menu.
     expect(lines[1].disabled).toBe(false);
     expect(document.activeElement).toBe(lines[0]);
@@ -142,21 +143,27 @@ describe("menuOn", () => {
   test("whether a line can be picked is read anew each time the menu opens", () => {
     const later: MenuItem = { label: "Later", action: () => {} };
     const { button, lines } = opened([{ label: "First", action: () => {} }, later]);
-    expect(lines[1].ariaDisabled ?? null).toBeNull();
+    expect(isOff(lines[1])).toBe(false);
     button.click();
-    later.off = true;
+    later.off = "Not now";
     button.click();
-    expect(lines[1].ariaDisabled).toBe("true");
+    expect(isOff(lines[1])).toBe(true);
+    // The reason stands in the line's grey sub-line, not in a tip over the menu.
+    expect(lines[1].querySelector(".sub")?.textContent).toBe("Not now");
+    expect(lines[1].classList.contains("two")).toBe(true);
+    expect(offReason(lines[1])).toBeNull();
     button.click();
-    later.off = false;
+    later.off = undefined;
     button.click();
-    expect(lines[1].ariaDisabled ?? null).toBeNull();
+    expect(isOff(lines[1])).toBe(false);
+    expect(lines[1].querySelector<HTMLElement>(".sub")?.hidden).toBe(true);
+    expect(lines[1].classList.contains("two")).toBe(false);
   });
 
   test("a menu that begins with a line that cannot be picked opens with the focus on the first that can", () => {
     const none = () => {};
     const { lines } = opened([
-      { label: "Off", off: true, action: none },
+      { label: "Off", off: "Not now", action: none },
       { label: "On", action: none },
     ]);
     expect(document.activeElement).toBe(lines[1]);

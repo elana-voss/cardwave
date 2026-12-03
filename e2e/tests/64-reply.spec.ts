@@ -1,5 +1,6 @@
 import type { APIRequestContext } from "@playwright/test";
 import { expect, test } from "../test";
+import { chatWith } from "../stored";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
 
 // How a chat's replies are written: the side panel's box with Reply length and Code mode (only in a chat for work), kept for the chat and
@@ -20,10 +21,7 @@ async function chat(request: APIRequestContext): Promise<number> {
   const data = { title: "North Light", tags: [], creator: "", name: "Mira", greetings: ["You came in the storm."], description: "A lighthouse keeper.", personality: "", scenario: "", example_dialogue: "", creator_notes: "" };
   const made = await request.post("/api/cards/new", { data });
   expect(made.status(), await made.text()).toBe(201);
-  const card = await (await request.get(`/api/cards/${(await made.json()).card_id}`)).json();
-  const started = await request.post("/api/chats", { data: { characters: [{ version_id: card.card.version_id, character: card.characters[0].id }] } });
-  expect(started.status(), await started.text()).toBe(201);
-  return (await started.json()).chat.id;
+  return chatWith(request, (await made.json()).card_id);
 }
 
 test("the side panel sets the chat's reply length and Let the AI write tools", async ({ page, request }) => {
@@ -43,9 +41,7 @@ test("the side panel sets the chat's reply length and Let the AI write tools", a
   // A roleplay offers no tools to write; a chat without a character does (Claude, 2026-11-15).
   const code = page.getByRole("switch", { name: "Let the AI write tools" });
   await expect(code).toBeHidden();
-  const plain = await request.post("/api/chats", { data: { characters: [] } });
-  expect(plain.status(), await plain.text()).toBe(201);
-  await page.goto(`/#/chats/${(await plain.json()).chat.id}`);
+  await page.goto(`/#/chats/${await chatWith(request, [])}`);
   await length.press("ArrowRight");
   await expect(step).toHaveText("Long");
 

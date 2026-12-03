@@ -49,6 +49,8 @@ composer-message-improved = Mensagem melhorada.
 composer-message-written-for-you = Mensagem escrita para você.
 composer-message-2 = Mensagem para { $whom }
 composer-replies = { $name } responde
+composer-remove-the-quote = Remover a citação
+composer-write-a-message-to-go = Escreva uma mensagem para acompanhar a citação
 
 ## dictate (chat/dictate.ts)
 
@@ -85,6 +87,7 @@ messages-message-and-the-after = A mensagem e as { $after } depois dela foram ap
 messages-message-deleted = Mensagem excluída.
 messages-branch-from-here = Tentar outro caminho daqui
 messages-edit-message = Editar a mensagem
+messages-quote = Citar
 messages-stop-reading = Parar a leitura
 messages-read-aloud = Ler em voz alta
 messages-message-options = Opções da mensagem
@@ -141,6 +144,8 @@ panel-left-out = Não usado nesta conversa
 panel-in-trash-2 = Na Lixeira
 panel-used-in-last-reply = Usado na última resposta
 panel-used-in-this-reply = Usado nesta resposta
+panel-memorized-from-last-reply = Memorizado da última resposta
+panel-memorized-from-this-reply = Memorizado desta resposta
 panel-tools-used = Ferramentas usadas
 panel-call-not-allowed = não permitido
 panel-call-failed = falhou
@@ -158,7 +163,6 @@ panel-tool-make-picture = Criar imagem
 panel-tool-make-tool = Criar ferramenta
 panel-tool-cardwave = Cardwave
 panel-tool-cardwave-help = Ajuda do Cardwave
-panel-saved-to-memory = Salvo na memória
 panel-this-character-has-no = Este personagem não tem imagem.
 panel-show-portrait = Mostrar a imagem do personagem
 panel-add-lorebook-to-chat = Adicionar um lorebook a esta conversa
@@ -207,6 +211,7 @@ title-new-chat = Novo chat
 chat-open-in-cardwave = Abrir no Cardwave
 chat-compact-chat = Converse com sua companhia
 chat-read-replies-aloud = Ler as respostas em voz alta
+chat-reading-start = Mensagens anteriores não são mais enviadas à IA
 chat-no-voice = Nenhuma voz configurada: escolha uma em Configurações › Vozes
 chat-the-card-has-no = Este cartão não tem personagem para conversar. Escolha outro em Trocar de personagem.
 chat-message = Mensagem para { $name }
@@ -330,6 +335,7 @@ search-setup-reading-cards-left-2 = Lendo personagens · faltam { $left }
 ## find (shell/find.ts)
 
 find-pages = Páginas
+find-messages = Mensagens
 find-page = Página
 
 ## search-panel (shell/search-panel.ts)
@@ -337,8 +343,7 @@ find-page = Página
 search-panel-nothing-found-for = Nada encontrado para “{ $asked }”.
 search-panel-show-all = Mostrar todos os { $count }
 search-panel-open-in-a-new = Abrir em uma nova aba
-search-panel-what = Personagens, chats, lorebooks, memórias, documentos e páginas
-search-panel-not-messages = As palavras das mensagens não são buscadas; tente o personagem do chat.
+search-panel-what = Personagens, chats e suas mensagens, lorebooks, memórias, documentos e páginas
 
 ## advanced (views/advanced.ts)
 
@@ -365,6 +370,31 @@ chats-couldnt-load = Não foi possível carregar seus chats.
 chats-chat-character-or-card = Encontrar um chat ou personagem
 chats-with = com { $others }
 chats-from = em Personagens como { $join }
+chats-select = Selecionar
+chats-select-chats = Selecionar chats
+chats-selected = { $count ->
+    [one] { $count } selecionado
+    [many] { $count } selecionados
+   *[other] { $count } selecionados
+}
+chats-select-all = Selecionar tudo
+chats-select-none = Não selecionar nada
+chats-select-first = Selecione um chat primeiro
+chats-done-archived = { $count ->
+    [one] { $count } chat arquivado.
+    [many] { $count } chats arquivados.
+   *[other] { $count } chats arquivados.
+}
+chats-done-unarchived = { $count ->
+    [one] { $count } chat desarquivado.
+    [many] { $count } chats desarquivados.
+   *[other] { $count } chats desarquivados.
+}
+chats-done-trashed = { $count ->
+    [one] { $count } chat movido para a Lixeira.
+    [many] { $count } chats movidos para a Lixeira.
+   *[other] { $count } chats movidos para a Lixeira.
+}
 
 ## coding-task (views/coding-task.ts)
 

@@ -160,6 +160,11 @@ library-actions-add-lorebook-sub = Facts about the world the AI looks up while c
 library-actions-export = Export
 library-actions-export-card = Export as card file
 
+## play-as (card/play-as.ts)
+
+play-as = Play as this character
+play-as-done = “{ $name }” is now one of your personas.
+
 ## list-screen (library/list-screen.ts)
 
 list-screen-all = All
@@ -310,6 +315,13 @@ card-box-3d-figure = 3D figure
 card-box-none-the-companion-shows = None yet · Cardwave’s own figure stands in for the character
 card-box-expressions-none = None yet · the chat shows the character’s picture
 card-box-this-cards-chats = This character's chats
+card-pictures = Pictures from chats
+card-pictures-all-chats = All chats
+card-pictures-from = From { $chat }
+card-pictures-picture-from = Picture from { $chat }, { $when }
+card-pictures-newer = Newer picture
+card-pictures-older = Older picture
+card-pictures-show-all = Show all pictures
 
 ## importing (library/importing.ts)
 

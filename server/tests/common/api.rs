@@ -28,6 +28,10 @@ use tokio::time::{sleep, timeout};
 
 pub const JSON: &str = "application/json";
 
+/// One piece of a streamed reply, as OpenAI's API sends it ("Hm."), and the reply's end.
+pub const REPLY: &str =
+    "data: {\"choices\":[{\"delta\":{\"content\":\"Hm.\"}}]}\n\ndata: [DONE]\n\n";
+
 /// How long after the first piece of an answer the second comes: long enough to be read by itself.
 const PAUSE: Duration = Duration::from_millis(300);
 
@@ -52,6 +56,18 @@ pub struct Says {
     pub bytes: Option<Vec<u8>>,
     /// Whether the answer waits until the test calls `Api::release`.
     pub held: bool,
+}
+
+/// A reply of the one piece "OK", as OpenAI's API streams it.
+pub fn ok_stream() -> String {
+    let piece = serde_json::json!({ "choices": [{ "delta": { "content": "OK" } }] });
+    format!(
+        "data: {piece}
+
+data: [DONE]
+
+"
+    )
 }
 
 /// `says`, held until the test calls `Api::release`.

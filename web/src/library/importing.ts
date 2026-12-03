@@ -14,6 +14,7 @@
 // refused, as the window would show it in the app's place. A folder of cards' import, which the server runs, is
 // followed in the same panel (`followFolderImport`); an import of files that runs keeps the panel until it is done.
 import { getCardFolderImport } from "../api/client";
+import { setOff } from "../off";
 import type { FolderImport } from "../api/generated/FolderImport";
 import type { ImportNote } from "../api/generated/ImportNote";
 import { announce, closeButton, el, fileField, hasFiles, reason, toast } from "../dom";
@@ -171,7 +172,7 @@ function offering(offer: Offer, said: HTMLElement, slot: HTMLElement): void {
   said.textContent = wording("importing-brings-a-lorebook", { name: offer.name });
   const copy = el("button", { type: "button", className: "btn btn-secondary btn-fit" }, wording("card-box-copy-to-library"));
   copy.onclick = async () => {
-    copy.disabled = true;
+    setOff(copy, wording("off-wait"));
     try {
       const made = await offer.copy();
       said.classList.remove("c-danger");
@@ -181,7 +182,7 @@ function offering(offer: Offer, said: HTMLElement, slot: HTMLElement): void {
       // It can be tried again.
       said.classList.add("c-danger");
       said.textContent = reason(error);
-      copy.disabled = false;
+      setOff(copy, null);
     }
   };
   slot.replaceChildren(copy);

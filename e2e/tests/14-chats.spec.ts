@@ -1,5 +1,6 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { expect, test } from "../test";
+import { chatWith as startChat } from "../stored";
 import { cardFile, ccv4File } from "../card";
 
 // The list of chats: a chat's line shows its picture, the others in it, its card and the newest message, and
@@ -63,9 +64,7 @@ async function add(request: APIRequestContext, file: Buffer): Promise<number> {
 
 /** Starts a chat past the page, with the changes named. Returns its id. */
 async function start(request: APIRequestContext, characters: { version_id: number; character: string }[], change?: Record<string, boolean>): Promise<number> {
-  const response = await request.post("/api/chats", { data: { characters } });
-  expect(response.status(), await response.text()).toBe(201);
-  const { id } = (await response.json()).chat;
+  const id = await startChat(request, characters);
   if (change) expect((await request.patch(`/api/chats/${id}`, { data: change })).status()).toBe(200);
   return id;
 }
@@ -188,4 +187,54 @@ test("a long list of chats has in the page only the lines in and near the view, 
   await expect(lines.last()).toHaveAttribute("aria-posinset", "120");
   // The newest written first: the last line is the first chat started.
   await expect(lines.last().locator(".row-link")).toHaveAttribute("href", `#/chats/${Math.min(...made)}`);
+});
+
+test("Select picks several chats: two ticked go to the Trash together and one Undo brings both back; Escape clears a search first, then ends it", async ({ page, request }) => {
+  await chatWith(request, "Rook Kessler");
+  await chatWith(request, "Ivo Kessler", { favorite: true });
+  await chatWith(request, "Nell Kessler");
+  await open(page);
+  // The chats of the tests before are there too: the search, which stays while picking, leaves these three.
+  const search = page.getByRole("searchbox", { name: "Search chats" });
+  await search.fill("Kessler");
+  await expect(titles(page)).toHaveText(["Nell Kessler", "Ivo Kessler", "Rook Kessler"]);
+  const box = (name: string) => page.getByRole("checkbox", { name, exact: true });
+  const head = page.locator(".pbar h1");
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await expect(head).toHaveText("Select chats");
+  await expect(box("Nell Kessler")).toBeFocused();
+  await expect(page.getByRole("button", { name: "Sort" })).toHaveCount(0);
+  // Greyed with none picked, and telling why.
+  const trash = page.locator(".pbar").getByRole("button", { name: "Move to Trash" });
+  await trash.hover();
+  await expect(page.getByText("Select a chat first")).toBeVisible();
+
+  // Space and a click anywhere on the line tick, and no chat opens; the box is the line's one tab stop.
+  await box("Nell Kessler").press("Space");
+  await expect(box("Nell Kessler")).toBeChecked();
+  await page.keyboard.press("Tab");
+  await expect(box("Ivo Kessler")).toBeFocused();
+  await row(page, "Ivo Kessler").locator(".row-title").click();
+  await expect(head).toHaveText("2 selected");
+  await expect(page).toHaveURL(/#\/chats$/);
+  await trash.click();
+  const notice = page.locator("#toast");
+  await expect(notice).toContainText("2 chats moved to the Trash.");
+  await expect(titles(page)).toHaveText(["Rook Kessler"]);
+  await expect(page.getByRole("button", { name: "Select", exact: true })).toBeFocused();
+  await notice.getByRole("button", { name: "Undo" }).click();
+  await expect(titles(page)).toHaveText(["Nell Kessler", "Ivo Kessler", "Rook Kessler"]);
+
+  // The search works on while picking, the picks kept; its Escape clears it, the next one ends picking.
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await row(page, "Rook Kessler").click();
+  await search.fill("Rook Kessler");
+  await expect(titles(page)).toHaveText(["Rook Kessler"]);
+  await search.press("Escape");
+  await expect(search).toHaveValue("");
+  await expect(head).toHaveText("1 selected");
+  await search.press("Escape");
+  await expect(head).toHaveText("Chats");
+  await expect(page.getByRole("button", { name: "Select", exact: true })).toBeFocused();
+  await expect(page.locator(".pick")).toHaveCount(0);
 });

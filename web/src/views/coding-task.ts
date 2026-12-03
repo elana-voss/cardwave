@@ -7,6 +7,7 @@
 // in place. At 600 px the right column goes under the steps (styles.css). Read anew on `coding_task`, once a
 // burst of them has settled.
 import { answerTask, getTask, stopTask, undoTask } from "../api/client";
+import { setOff } from "../off";
 import type { FileChange } from "../api/generated/FileChange";
 import type { Step } from "../api/generated/Step";
 import type { Task } from "../api/generated/Task";
@@ -51,11 +52,12 @@ function sideColumn(
 ): HTMLElement {
   const running = now.state === "running";
   const checkpoints = now.steps.filter((step) => step.checkpoint && !step.undone).reverse();
-  const undoAll = el("button", { type: "button", className: "btn btn-quiet btn-fit", disabled: running || !checkpoints.length }, wording("coding-undo-all"));
+  const wait = running ? wording("off-wait") : null;
+  const undoAll = setOff(el("button", { type: "button", className: "btn btn-quiet btn-fit" }, wording("coding-undo-all")), wait ?? (checkpoints.length ? null : wording("off-nothing-to-undo")));
   const head = el("div", { className: "gh mb-6" }, el("span", { className: "label" }, wording("coding-task-checkpoints")), undoAll);
   undoAll.onclick = () => undo(head, wording("coding-put-the-folder-back"));
   const points = checkpoints.map((step) => {
-    const button = el("button", { type: "button", className: "btn btn-quiet btn-fit", disabled: running }, icon("undo", 16), wording("card-block-undo"));
+    const button = setOff(el("button", { type: "button", className: "btn btn-quiet btn-fit" }, icon("undo", 16), wording("card-block-undo")), wait);
     const line = el("div", { className: "item item-side-act" }, el("span", { className: "item-text" }, el("span", { className: "medium" }, checkpointName(step.checkpoint!)), el("span", { className: "meta" }, clock(step.started_at))), button);
     button.onclick = () => undo(line, wording("coding-task-put-the-folder-back", { toLowerCase: midSentence(checkpointName(step.checkpoint!)) }), step.id);
     return line;

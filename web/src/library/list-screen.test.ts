@@ -5,6 +5,7 @@
 // press until it moves; its failure of Cardwave itself says no more than that. readList tells, beside its words,
 // whether the section holds nothing at all, which the screens offer its first item for.
 import { readFileSync, readdirSync } from "node:fs";
+import { isOff } from "../off";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../api/client";
@@ -31,7 +32,7 @@ describe("listScreen", () => {
     expect(screen.notice.querySelector('[role="alert"]')?.textContent).toContain("Couldn't load your characters.");
     const controls = [...screen.tools.node.querySelectorAll<HTMLInputElement | HTMLButtonElement>("input, button")];
     expect(controls.length).toBeGreaterThan(1);
-    expect(controls.some((control) => control.disabled)).toBe(false);
+    expect(controls.some((control) => isOff(control))).toBe(false);
 
     fails = false;
     const again = [...screen.notice.querySelectorAll("button")].find((button) => button.textContent === "Try again")!;
@@ -39,7 +40,7 @@ describe("listScreen", () => {
     await new Promise((done) => setTimeout(done, 0));
     expect(shown).toEqual([["Una"]]);
     expect(screen.notice.querySelector('[role="alert"]')).toBeNull();
-    expect(controls.every((control) => !control.disabled)).toBe(true);
+    expect(controls.every((control) => !isOff(control))).toBe(true);
   });
 
   it("a list read anew that brings another item under a resting mouse takes no press until it moves; the same item stays pressable; after a touch the next tap is taken", async () => {

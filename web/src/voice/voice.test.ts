@@ -2,18 +2,21 @@
 // sentence whose sound stalls asked for again.
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-const asked: { text: string; signal: AbortSignal }[] = [];
+const asked: { text: string; card?: number; signal: AbortSignal }[] = [];
 /** The sound each asking sends, as 16-bit samples, before its answer stalls; none where it is not given. */
 const sends: number[][] = [];
+/** Whether each answer ends at once. */
+const quick = { on: false };
 vi.mock("../api/client", () => ({
-  // Each reading's answer sends what `sends` gives it, then never ends: the voice stalls.
-  speak: (text: { text: string }, signal: AbortSignal) => {
+  // Each reading's answer sends what `sends` gives it, then never ends, the voice stalled, but where `quick`.
+  speak: (text: { text: string; card?: number }, signal: AbortSignal) => {
     const samples = sends[asked.length] ?? [];
-    asked.push({ text: text.text, signal });
+    asked.push({ ...text, signal });
     return Promise.resolve({
       body: new ReadableStream({
         start: (c) => {
           if (samples.length) c.enqueue(new Uint8Array(Int16Array.from(samples).buffer));
+          if (quick.on) c.close();
           signal.addEventListener("abort", () => c.error(new DOMException("aborted", "AbortError")));
         },
       }),
@@ -21,7 +24,7 @@ vi.mock("../api/client", () => ({
   },
 }));
 
-const { FIRST_MS, STALL_MS, loudness, pcm, readAloud, sentences, spoken, stopReading } = await import("./voice");
+const { FIRST_MS, STALL_MS, loudness, inVoices, pcm, readAloud, sentences, spoken, stopReading } = await import("./voice");
 
 /** A Web Audio that plays nothing, and the first sample of each piece it was given. */
 function sound(): number[] {
@@ -44,6 +47,7 @@ afterEach(() => {
   vi.useRealTimers();
   asked.length = 0;
   sends.length = 0;
+  quick.on = false;
 });
 
 describe("reading aloud", () => {
@@ -74,7 +78,7 @@ describe("reading aloud", () => {
   test("a page that cannot play sound says so, and the reading is over", () => {
     // This page has no Web Audio, as a browser may refuse it.
     const ended = vi.fn();
-    readAloud("Hello.", 24_000, ended);
+    readAloud([{ text: "Hello." }], 24_000, ended);
     expect(ended).toHaveBeenCalledOnce();
     expect(ended.mock.calls[0][0]).toBeTruthy();
   });
@@ -83,7 +87,7 @@ describe("reading aloud", () => {
     vi.useFakeTimers();
     sound();
     const ended = vi.fn();
-    readAloud("First one. Second one.", 24_000, ended, { card: 3 });
+    readAloud([{ text: "First one. Second one.", reader: { card: 3 } }], 24_000, ended);
     await vi.advanceTimersByTimeAsync(0);
     expect(asked.map((one) => one.text)).toEqual(["First one."]);
     // Its first sound may take long, the model loading.
@@ -95,7 +99,32 @@ describe("reading aloud", () => {
     expect(ended).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(FIRST_MS);
     expect(ended).toHaveBeenCalledExactlyOnceWith("The voice stopped answering. Try again, or choose another voice in Settings › Voices.");
-    expect(asked).toHaveLength(2);
+    expect(asked.map((one) => one.card)).toEqual([3, 3]);
+  });
+
+  test("a message's speech is asked in the card's voice, its narration in the account's, in their order", async () => {
+    vi.useFakeTimers();
+    sound();
+    quick.on = true;
+    readAloud(inVoices('She looks up. "Come in, please. Sit." She waits.', 3), 24_000, () => {});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(asked.map(({ text, card }) => [text, card])).toEqual([
+      ["She looks up.", undefined],
+      ['"Come in, please.', 3],
+      ['Sit."', 3],
+      ["She waits.", undefined],
+    ]);
+    // No character's: the user's own message is read whole in the account's voice.
+    expect(inVoices('I say: *no*. "Go away now."')).toEqual([{ text: 'I say: no. "Go away now."' }]);
+  });
+
+  test("a line of signs alone is not asked for", async () => {
+    vi.useFakeTimers();
+    sound();
+    quick.on = true;
+    readAloud(inVoices('She nods.\n— "Come in, please."', 3), 24_000, () => {});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(asked.map((one) => one.text)).toEqual(["She nods.", '"Come in, please."']);
   });
 
   test("a sentence asked for again goes on after what was played of it", async () => {
@@ -103,7 +132,7 @@ describe("reading aloud", () => {
     const heard = sound();
     // The first asking sends two samples and stalls; the second sends the sentence from its start.
     sends.push([100, 200], [100, 200, 300, 400]);
-    readAloud("First one.", 24_000, () => {});
+    readAloud([{ text: "First one." }], 24_000, () => {});
     await vi.advanceTimersByTimeAsync(STALL_MS);
     expect(asked).toHaveLength(2);
     expect(heard).toEqual([100, 300]);
@@ -114,7 +143,7 @@ describe("reading aloud", () => {
     sound();
     stopReading();
     expect(loudness()).toBe(0);
-    const stop = readAloud("First one.", 24_000, () => {});
+    const stop = readAloud([{ text: "First one." }], 24_000, () => {});
     expect(loudness()).toBeCloseTo(0.5);
     stop();
     expect(loudness()).toBe(0);

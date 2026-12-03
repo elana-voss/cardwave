@@ -2,6 +2,7 @@
 // switch "Allow … for this chat", which with Allow lets the chat run such calls from then on; Escape is Deny), and
 // what it says (`askText`). A new tool the model wrote, and a coding task's call, are asked about without the switch.
 import { wording } from "../language/language";
+import { setOff, isOff } from "../off";
 import type { ToolAsk } from "../api/generated/ToolAsk";
 import { el, escapeFree, switchBox } from "../dom";
 import { spoken } from "../format";
@@ -37,10 +38,10 @@ export function askNode(ask: ToolAsk, name: string, send: (allow: boolean, forCh
   const always = switchBox({ ariaLabel: label });
   // One answer: the buttons cannot be pressed again while it is on its way.
   const answer = (allowed: boolean) => () => {
-    if (allow.disabled) return;
-    allow.disabled = deny.disabled = true;
+    if (isOff(allow)) return;
+    for (const one of [allow, deny]) setOff(one, wording("off-wait"));
     send(allowed, allowed && always.checked).catch((error) => {
-      allow.disabled = deny.disabled = false;
+      for (const one of [allow, deny]) setOff(one, null);
       failed(error);
     });
   };

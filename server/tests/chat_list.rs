@@ -12,9 +12,7 @@ use common::server::{Server, start};
 use cw_accounts::users;
 use cw_ccv4::png::{self, Container};
 use cw_chat::chats::{self, ChatSort, Find, NewChat};
-use cw_key::FILE_NAME;
 use cw_library::cards::Show;
-use cw_store::Db;
 use serde_json::{Value, json};
 
 /// The sample card under another title, with its first character under
@@ -83,17 +81,6 @@ async fn titles(server: &Server, query: &str) -> Vec<String> {
         .iter()
         .map(|chat| chat["title"].as_str().unwrap().to_string())
         .collect()
-}
-
-/// Runs `change` on the database of a running server, through a connection of its own.
-fn plant(server: &Server, change: impl FnOnce(&rusqlite::Connection) -> rusqlite::Result<usize>) {
-    let options = server.options();
-    let db = Db::open(
-        &options.data_dir.join(FILE_NAME),
-        options.key.given().unwrap(),
-    )
-    .unwrap();
-    db.with(|conn| change(conn)).unwrap();
 }
 
 #[tokio::test]
@@ -186,9 +173,7 @@ async fn the_list_leaves_out_the_trash_and_shows_archived_chats_only_when_asked_
         chats.push(chat);
     }
     // The archived ones were written in last: only a search puts them behind the others.
-    plant(&server, |conn| {
-        conn.execute("update chats set updated_at = id * 1000", [])
-    });
+    server.plant(|conn| conn.execute("update chats set updated_at = id * 1000", []));
 
     assert_eq!(titles(&server, "").await, ["Starred", "Plain"]);
     assert_eq!(titles(&server, "?show=all").await, ["Starred", "Plain"]);
@@ -298,7 +283,7 @@ async fn the_list_is_ordered_by_the_last_message_the_name_or_the_start() {
         (gamma, 300, 500),
         (again, 400, 400),
     ] {
-        plant(&server, |conn| {
+        server.plant(|conn| {
             conn.execute(
                 "update chats set created_at = ?2, updated_at = ?3 where id = ?1",
                 [chat, started, written],
@@ -337,9 +322,7 @@ async fn the_list_is_ordered_by_the_last_message_the_name_or_the_start() {
     );
 
     // Of chats written in or started at the same moment, the one made last comes first.
-    plant(&server, |conn| {
-        conn.execute("update chats set created_at = 700, updated_at = 700", [])
-    });
+    server.plant(|conn| conn.execute("update chats set created_at = 700, updated_at = 700", []));
     assert_eq!(ids(&server, "").await, [again, gamma, alpha, azure]);
     assert_eq!(
         ids(&server, "?sort=started").await,
@@ -389,9 +372,7 @@ async fn the_server_names_the_characters_of_older_chats_when_it_starts() {
     let (_, version) = add(&server, common::card_file()).await;
     chat_with(&server, &[(version, "mira"), (version, "bare")]).await;
     // As a build before the names were kept left it.
-    plant(&server, |conn| {
-        conn.execute("update chat_characters set name = null", [])
-    });
+    server.plant(|conn| conn.execute("update chat_characters set name = null", []));
     assert_eq!(list(&server, "").await[0]["names"], json!(["mira", "bare"]));
 
     let server = server.restart().await;

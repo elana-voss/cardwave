@@ -1,5 +1,6 @@
 import type { APIRequestContext, Page } from "@playwright/test";
-import { button, composer, expect, test } from "../test";
+import { button, chatPanelPart, composer, expect, test } from "../test";
+import { chatWith } from "../stored";
 import { cardFile, ccv4File } from "../card";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
 
@@ -86,9 +87,8 @@ const messages = (page: Page) => page.locator(".message");
 const panel = (page: Page) => page.getByRole("complementary", { name: "Chat details" });
 const lorebook = (page: Page, name: string) => panel(page).getByRole("switch", { name, exact: true });
 /** A part of the panel, by its name. */
-const part = (page: Page, name: string) => panel(page).locator(".panel-part", { has: page.getByText(name, { exact: true }) });
-const used = (page: Page) => part(page, "Used in last reply").locator(".item.used");
-const lorebookLines = (page: Page) => part(page, "Lorebooks").locator(".item");
+const used = (page: Page) => chatPanelPart(page, "Used in last reply").locator(".item.used");
+const lorebookLines = (page: Page) => chatPanelPart(page, "Lorebooks").locator(".item");
 /** What an import of several files says, at the window's foot, and its line of one file or item. */
 const importing = (page: Page) => page.getByRole("status", { name: "Import" });
 const imported = (page: Page, name: string) => importing(page).locator(".import-line", { hasText: name });
@@ -129,9 +129,7 @@ async function alter(request: APIRequestContext, id: number, change: Record<stri
 /** Starts a chat with one of the two characters, with these lorebooks of the library taken along. Returns its id. */
 async function start(request: APIRequestContext, who: "tam" | "ada", ...taken: number[]): Promise<number> {
   const character = who === "tam" ? "tam" : "ada-quill";
-  const response = await request.post("/api/chats", { data: { characters: [{ version_id: versions[who], character }] } });
-  expect(response.status(), await response.text()).toBe(201);
-  const chat: number = (await response.json()).chat.id;
+  const chat = await chatWith(request, [{ version_id: versions[who], character }]);
   for (const lorebook_id of taken) {
     expect((await request.post(`/api/chats/${chat}/lorebooks`, { data: { lorebook_id } })).status()).toBe(200);
   }
@@ -285,7 +283,7 @@ test("Add a lorebook offers the library's lorebooks in plain view, and the one c
   await expect(lorebookLines(page)).toHaveText(["River"]);
 
   // The "+" beside the part's name opens the library's lorebooks, by name: not the archived one, nor the one in the Trash.
-  const adder = part(page, "Lorebooks").getByRole("button", { name: "Add a lorebook to this chat" });
+  const adder = chatPanelPart(page, "Lorebooks").getByRole("button", { name: "Add a lorebook to this chat" });
   await adder.click();
   await expect(page.getByRole("menuitem")).toHaveText(["Harbour", "Moor"]);
   await item(page, "Harbour").click();
@@ -372,7 +370,7 @@ test("“+” attaches a lorebook of the library to a card, and its × detaches 
   // The card menu's lines stand in groups under rules: the chat's, what adds to the character, the card's own, Move to Trash.
   const lines = await page.locator(".pop[role=menu]:visible > *").evaluateAll((all) => all.map((line) => (line.tagName === "HR" ? "rule" : (line.ariaLabel ?? line.textContent))));
   // New chat stands first where an earlier test left the card a chat.
-  expect(lines.filter((line) => line !== "New chat")).toEqual(["Add a way to chat…", "Translate the character…", "rule", "Add a lorebook", "Add expressions", "Add a 3D figure", "Add a document", "rule", "Export as card file", "Archive", "rule", "Move to Trash"]);
+  expect(lines.filter((line) => line !== "New chat")).toEqual(["Add a way to chat…", "Translate the character…", "rule", "Add a lorebook", "Add expressions", "Add a 3D figure", "Add a document", "rule", "Play as this character", "Export as card file", "Archive", "rule", "Move to Trash"]);
   await item(page, "Add a lorebook").click();
   await expect(noneYet(page)).toBeVisible();
   await expect(page.getByRole("menuitem")).toHaveText(["Harbour", "Moor"]);
@@ -466,9 +464,7 @@ test("a lorebook is made one for every chat in its settings, and given to a pers
 
   // A chat as that persona has both beside the card's own, each with its switch, no × and in grey why it is there;
   // one as nobody has World alone.
-  const response = await request.post("/api/chats", { data: { characters: [{ version_id: versions.tam, character: "tam" }], persona_id: persona } });
-  expect(response.status()).toBe(201);
-  await openChat(page, (await response.json()).chat.id);
+  await openChat(page, await chatWith(request, [{ version_id: versions.tam, character: "tam" }], { persona_id: persona }));
   await expect(lorebookLines(page)).toHaveText(["River", "World every chat", "Moor persona"]);
   await expect(lorebookLines(page).locator(".meta")).toHaveText(["every chat", "persona"]);
   await expect(lorebook(page, "Moor persona")).toBeChecked();

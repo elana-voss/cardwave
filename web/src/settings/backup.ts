@@ -9,6 +9,7 @@
 // then takes the place of all the app holds, and the server tells every page, which starts anew (`restored` in
 // main.ts); a backup made while Cardwave asked for its password on opening brings that lock back.
 import { wording } from "../language/language";
+import { setOff } from "../off";
 import { ApiError, restoreBackup, saveBackup } from "../api/client";
 import { announce, el, fileField } from "../dom";
 import { formDialog } from "../dialogs";
@@ -105,7 +106,7 @@ export function backupLine(home: () => HTMLElement): { nodes: HTMLElement[]; sho
   let on = false;
   const backUp = () => (on ? keep() : backupDialog(home()));
   const nodes = [
-    el("div", { className: "item" }, el("div", { className: "item-text" }, el("span", { className: "item-label" }, LABELS.settings.backup), says), el("button", { type: "button", className: "btn btn-secondary on-box", disabled: true, onclick: backUp }, wording("backup-back-up"))),
+    el("div", { className: "item" }, el("div", { className: "item-text" }, el("span", { className: "item-label" }, LABELS.settings.backup), says), setOff(el("button", { type: "button", className: "btn btn-secondary on-box", onclick: backUp }, wording("backup-back-up")), wording("off-wait"))),
     el(
       "div",
       { className: "item" },
@@ -115,7 +116,7 @@ export function backupLine(home: () => HTMLElement): { nodes: HTMLElement[]; sho
   ];
   const show = (password: boolean) => {
     on = password;
-    nodes[0].querySelector("button")!.disabled = false;
+    setOff(nodes[0].querySelector("button")!, null);
     says.textContent = password ? wording("backup-about-own") : wording("backup-about-chosen");
   };
   return { nodes, show };

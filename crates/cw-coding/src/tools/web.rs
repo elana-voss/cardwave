@@ -69,7 +69,7 @@ impl Web {
     /// Where `url` is asked: itself, or the test's stand-in.
     fn at(&self, url: &Url) -> String {
         match &self.stand_in {
-            Some(at) => cw_provider::stand_in::address(at, url.as_str()),
+            Some(at) => cw_platform::http::stand_in_address(at, url.as_str()),
             None => url.to_string(),
         }
     }

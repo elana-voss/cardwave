@@ -2,6 +2,9 @@
 // web/src/setup/models-step.ts), for a spec that prepares through `request`. Each answers the first refusal,
 // else what the server shows of it (`PUT /api/provider`, `GET /api/images`), so a spec asks its `status()`.
 // `setSettings` changes the settings and fails the spec itself, with the server's answer, where they are refused.
+// `chatWith` starts a chat past the page (`POST /api/chats`) with a card's first character or the given ones,
+// fails the spec with the server's answer where it is refused, and answers the chat's id; what a spec adds to a chat
+// (a message, a patch, a lorebook) it does itself after it.
 import { expect, type APIRequestContext, type APIResponse } from "@playwright/test";
 
 /** Stores the chat model as first run's "Confirm" does (`PUT /api/provider`). */
@@ -26,4 +29,22 @@ export async function setImages(request: APIRequestContext, own: { model: string
 export async function setSettings(request: APIRequestContext, data: object): Promise<void> {
   const set = await request.patch("/api/settings", { data });
   expect(set.status(), await set.text()).toBe(200);
+}
+
+/** A character of a card as `POST /api/chats` names it: the card's version and the character's id there. */
+export type Cast = { version_id: number; character: string };
+
+/**
+ * Starts a chat and answers its id. `who` is a card's number (its first character) or the characters themselves
+ * (none: a chat without a character); `extra` is what else the request carries (`persona_id`).
+ */
+export async function chatWith(request: APIRequestContext, who: number | Cast[], extra: object = {}): Promise<number> {
+  let characters = who;
+  if (typeof who === "number") {
+    const shown = await (await request.get(`/api/cards/${who}`)).json();
+    characters = [{ version_id: shown.card.version_id, character: shown.characters[0].id }];
+  }
+  const response = await request.post("/api/chats", { data: { characters, ...extra } });
+  expect(response.status(), await response.text()).toBe(201);
+  return (await response.json()).chat.id;
 }

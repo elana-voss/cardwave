@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::{
-    Blocks, Change, Kind, Owner, Storage, TEXT_LIMIT, changes, index, is_read, kept_form,
-    owner_name, persona_name, read_chat, read_form, stand_in, system,
+    Blocks, Change, Kind, Owner, Storage, TEXT_LIMIT, changes, index, kept_form, owner_name,
+    persona_name, read_chat, read_form, stand_in, system,
 };
 use crate::chats::{self, Chat};
 
@@ -145,7 +145,7 @@ pub(super) fn views(
 fn said_moments(db: &dyn crate::chats::Storage, chat: &Chat) -> anyhow::Result<Vec<i64>> {
     Ok(chats::path_to(db, chat.id, chat.head_id)?
         .iter()
-        .filter(|m| is_read(m))
+        .filter(|m| crate::chats::transcript::is_read(m))
         .map(|m| m.created_at)
         .collect())
 }

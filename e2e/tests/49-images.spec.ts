@@ -1,7 +1,7 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, modelLine, test } from "../test";
 import { PICTURE, startFakeProvider, type FakeProvider } from "../fake-provider";
-import { setProvider, setImages } from "../stored";
+import { setProvider, setImages, chatWith } from "../stored";
 
 // Images: the image model set up from the settings' line "Images" and its picker of the kind, which offers the
 // models of every provider (a stand-in does not say its models' kinds, so all of them), and a picture made in a chat from "+" › "Make a picture", which comes as the character's
@@ -24,10 +24,7 @@ async function chat(request: APIRequestContext): Promise<number> {
   const data = { title: "North Light", tags: [], creator: "", name: "Mira", greetings: ["*She looks up from the lamp.* You came in the storm."], description: "A lighthouse keeper.", personality: "", scenario: "", example_dialogue: "", creator_notes: "" };
   const made = await request.post("/api/cards/new", { data });
   expect(made.status(), await made.text()).toBe(201);
-  const card = await (await request.get(`/api/cards/${(await made.json()).card_id}`)).json();
-  const started = await request.post("/api/chats", { data: { characters: [{ version_id: card.card.version_id, character: card.characters[0].id }] } });
-  expect(started.status(), await started.text()).toBe(201);
-  return (await started.json()).chat.id;
+  return chatWith(request, (await made.json()).card_id);
 }
 
 test("the image model is picked from the provider's image models, and a picture of the scene comes into the chat", async ({ page, request }) => {

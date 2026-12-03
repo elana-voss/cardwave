@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { cardFile } from "../card";
-import { button, chooseView, composer, expect, modelLine, say, test } from "../test";
+import { button, chatPanelPart, chooseView, composer, expect, modelLine, say, test } from "../test";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
 import { setProvider } from "../stored";
 
@@ -110,8 +110,7 @@ test("Add a character makes the chat a group, and both answer", async ({ page })
   await expect(picker.locator(".pick-list .row")).toHaveCount(1);
   await picker.getByRole("button", { name: "Add Halden", exact: true }).click();
   await expect(page.locator("dialog")).toHaveCount(0);
-  const panel = page.getByRole("complementary", { name: "Chat details" });
-  const cast = panel.locator(".panel-part", { has: page.getByText("Characters", { exact: true }) }).locator(".item .item-text");
+  const cast = chatPanelPart(page, "Characters").locator(".item .item-text");
   await expect(cast).toContainText(["Mira", "Halden"]);
 
   api.next(["Reef's quiet tonight."]);

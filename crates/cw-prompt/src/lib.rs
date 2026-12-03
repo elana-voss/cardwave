@@ -9,12 +9,15 @@
 pub mod builder;
 pub mod lorebook;
 pub mod macros;
+mod pictures;
 pub mod tokens;
 
 use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+
+pub use pictures::{Picture, pictures_whole};
 
 /// Chat variables written and read by macros (`{{setvar}}`, `{{.x}}`, `{{$x}}`).
 pub type Variables = HashMap<String, String>;
@@ -61,9 +64,9 @@ pub enum Role {
 /// picture of about a megapixel, as no provider says it before it is sent.
 pub(crate) const PICTURE_TOKENS: usize = 1000;
 
-/// One message of the prompt sent to the model. One with pictures (data
-/// URLs) is sent as OpenAI's API has a message that shows some: its content a
-/// list of its text, where it has any, and the pictures.
+/// One message of the prompt sent to the model, with the pictures (data URLs)
+/// sent with it. How it is sent is the provider's form's (cw-provider's typed
+/// messages).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PromptMessage {
     pub role: Role,
@@ -83,29 +86,6 @@ impl PromptMessage {
             pictures: Vec::new(),
             drawn_anew: false,
         }
-    }
-}
-
-impl Serialize for PromptMessage {
-    fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
-        use serde::ser::SerializeMap;
-        let mut map = to.serialize_map(Some(2))?;
-        map.serialize_entry("role", &self.role)?;
-        if self.pictures.is_empty() {
-            map.serialize_entry("content", &self.content)?;
-        } else {
-            // Some providers refuse an empty text part, so a message of pictures alone has none.
-            let text = (!self.content.is_empty())
-                .then(|| serde_json::json!({ "type": "text", "text": self.content }));
-            let parts: Vec<serde_json::Value> = text
-                .into_iter()
-                .chain(self.pictures.iter().map(
-                    |url| serde_json::json!({ "type": "image_url", "image_url": { "url": url } }),
-                ))
-                .collect();
-            map.serialize_entry("content", &parts)?;
-        }
-        map.end()
     }
 }
 
@@ -267,8 +247,9 @@ pub struct ChatMessage {
     pub token_count: Option<usize>,
     /// False for a placeholder still being generated; those never reach the model.
     pub complete: bool,
-    /// The pictures the user attached to it, as data URLs, sent with it.
-    pub pictures: Vec<String>,
+    /// The pictures the user attached to it; which of them are sent whole:
+    /// [`pictures_whole`].
+    pub pictures: Vec<Picture>,
 }
 
 impl ChatMessage {

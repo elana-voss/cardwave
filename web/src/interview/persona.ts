@@ -2,6 +2,7 @@
 // user, each line ticked, and which persona it goes to, the one in use or a new one. Add appends the ticked lines to
 // its description; Not now, Escape and the × add nothing. No facts, no dialog.
 import { createPersona, changePersona, listPersonas } from "../api/client";
+import { setOff } from "../off";
 import type { Persona } from "../api/generated/Persona";
 import { account } from "../account";
 import { dialog } from "../dialogs";
@@ -42,7 +43,7 @@ export async function offerPersona(facts: string[]): Promise<void> {
   const add = el("button", { type: "button", className: "btn btn-primary" }, wording("interview-persona-add"));
   const notNow = el("button", { type: "button", className: "btn btn-secondary" }, wording("interview-persona-not-now"));
   const lines = ticks.map(({ fact, box }) => {
-    box.onchange = () => (add.disabled = !ticks.some((one) => one.box.checked));
+    box.onchange = () => setOff(add, ticks.some((one) => one.box.checked) ? null : wording("off-tick-first"));
     return el("label", { className: "flex ai-c g-10" }, box, fact);
   });
   const shut = dialog(
@@ -53,7 +54,7 @@ export async function offerPersona(facts: string[]): Promise<void> {
   );
   notNow.onclick = () => shut.close();
   add.onclick = () => {
-    add.disabled = true;
+    setOff(add, wording("off-wait"));
     const persona = personas.find((one) => String(one.id) === chosen) ?? null;
     const given = ticks.filter((one) => one.box.checked).map((one) => one.fact);
     void addTo(persona, given).then(
@@ -62,7 +63,7 @@ export async function offerPersona(facts: string[]): Promise<void> {
         announce(wording("interview-persona-added", { persona: name }));
       },
       (error: unknown) => {
-        add.disabled = false;
+        setOff(add, null);
         announce(reason(error));
       },
     );

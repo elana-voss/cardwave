@@ -2,71 +2,139 @@
 //
 // The group "Other devices": the switch "Reachable in the home network" (`setNetwork`), which asks in a dialog
 // before it is switched on, and while it is on the
-// line "Address" with the address another device opens and "Copy", and where Tailscale is up here the line "From
-// anywhere" with its address and "Copy"; under the group that it stays inside the network, and while it is on with
+// line "Address" with the address another device opens and "Copy", under it, with an address, its QR code for a phone's
+// camera, and where Tailscale is up here the line "From
+// anywhere" with its address and "Copy"; while Windows Firewall blocks other devices (`blocked`, read again at each focus
+// of the window), a line that says so with the button that allows them; under the group that it stays inside the network, and while it is on with
 // no Tailscale address, how Tailscale opens it from anywhere, its site a link. The group "Other programs" is mcp.ts's. The group "Accounts", with "Add account" in its line (accounts.ts): a line per account, its letter, its
 // name and, of this computer's, "This computer · can add and remove accounts"; another's has a menu with "Reset password" (a dialog) and "Delete account", which asks in the
 // menu's place as the Trash does and deletes the account with all it holds. Why something failed stands in red
 // over the group it is of.
 import { wording } from "../language/language";
+import { setOff, setFieldOff } from "../off";
 import { rereadAccounts, addAccountDialog, watchAccounts } from "../settings/accounts";
-import { deleteAccount, getNetwork, resetPassword, setNetwork } from "../api/client";
+import { allowInFirewall, deleteAccount, getNetwork, resetPassword, setNetwork } from "../api/client";
 import type { AccountLine } from "../api/generated/AccountLine";
 import type { NetworkState } from "../api/generated/NetworkState";
-import { announce, copyText, el, failure, group, item, noticeBox, oneAtATime, reason, switchBox, type View } from "../dom";
+import { announce, copyText, el, failure, group, item, newest, noticeBox, oneAtATime, reason, switchBox, type View } from "../dom";
 import { formDialog, menuDeleting } from "../dialogs";
 import { initialOf } from "../format";
 import { icon } from "../icons";
 import { mcpGroup } from "../settings/mcp";
 import { accountTabs } from "../shell/account-tabs";
+import { qrCode } from "../qr";
 import { LABELS } from "../setting-labels";
 
 /** Tailscale's site as every language names it in "server-tailscale", and where its link leads. */
 const TAILSCALE_SITE = "tailscale.com";
 const TAILSCALE_DOWNLOAD = "https://tailscale.com/download";
 
-/** The group "Other devices". `home` is the screen its dialog stands in. */
-export function devicesGroup(home: () => HTMLElement): HTMLElement {
+/** What the line of the QR code of `address` holds. */
+const codeOf = (address: string) => [
+  qrCode(address, wording("server-qr", { address })),
+  el("div", { className: "item-text" }, el("span", { className: "meta" }, wording("server-qr-about"))),
+];
+
+/** The line that says Windows Firewall blocks other devices, with the button that allows them. */
+function firewallLine() {
+  const allow = el("button", { type: "button", className: "btn btn-secondary on-box" }, wording("server-firewall-allow"));
+  const once = el("span", { className: "meta" }, wording("server-firewall-once"));
+  const blocks = el("span", { className: "item-label" });
+  const node = el("div", { className: "item" }, el("div", { className: "item-text" }, blocks, once), allow);
+  return {
+    node,
+    allow,
+    /** Shows or hides the line; `still`: Windows blocks all the same, so the button would do nothing. */
+    show(shown: boolean, still: boolean): void {
+      node.hidden = !shown;
+      blocks.textContent = still ? wording("server-firewall-still") : wording("server-firewall-blocks");
+      once.hidden = allow.hidden = still;
+    },
+  };
+}
+
+/** The hint on how Tailscale opens the server from anywhere; its site is a link, which in the desktop app opens in the browser (desktop's `on_new_window`). */
+function tailscaleHint(): HTMLElement {
+  const [before, after] = wording("server-tailscale").split(TAILSCALE_SITE);
+  const site = el("a", { href: TAILSCALE_DOWNLOAD, target: "_blank", rel: "noopener noreferrer" }, TAILSCALE_SITE);
+  return el("p", { className: "hint mt-8" }, before ?? "", ...(after === undefined ? [] : [site, after]));
+}
+
+/** The group "Other devices". `home` is the screen its dialog stands in; `left` stops the reading at the window's focus. */
+export function devicesGroup(home: () => HTMLElement): { node: HTMLElement; left(): void } {
   const wrong = noticeBox();
   const attempt = oneAtATime(wrong);
   const label = LABELS.server.network;
-  const toggle = switchBox({ ariaLabel: label, disabled: true });
+  const toggle = setFieldOff(switchBox({ ariaLabel: label }), true);
   const at = el("span", { className: "meta" });
   const copy = el("button", { type: "button", className: "btn btn-secondary on-box" }, wording("server-copy"));
   const address = item(LABELS.server.address, at, copy);
+  const code = el("div", { className: "item" });
   const far = el("span", { className: "meta" });
   const copyFar = el("button", { type: "button", className: "btn btn-secondary on-box" }, wording("server-copy"));
   const anywhere = item(wording("server-anywhere"), far, copyFar);
+  const firewall = firewallLine();
+  const { allow } = firewall;
+  // Whether Windows had the user's permission and blocks all the same (a policy): the button would do nothing.
+  let still = false;
   const inside = el("p", { className: "hint mt-8" }, wording("server-inside"));
-  // Tailscale's site in the hint is a link; in the desktop app it opens in the browser (desktop's `on_new_window`).
-  const [before, after] = wording("server-tailscale").split(TAILSCALE_SITE);
-  const site = el("a", { href: TAILSCALE_DOWNLOAD, target: "_blank", rel: "noopener noreferrer" }, TAILSCALE_SITE);
-  const tailscale = el("p", { className: "hint mt-8" }, before ?? "", ...(after === undefined ? [] : [site, after]));
+  const tailscale = tailscaleHint();
   const show = (now: NetworkState) => {
     toggle.checked = now.on;
-    toggle.disabled = false;
+    setFieldOff(toggle, false);
     address.hidden = !now.on;
     at.textContent = now.address ?? wording("server-no-network");
-    copy.disabled = !now.address;
+    setOff(copy, now.address ? null : wording("off-no-network"));
+    code.hidden = !(now.on && now.address);
+    code.replaceChildren(...(now.address ? codeOf(now.address) : []));
     anywhere.hidden = !(now.on && now.anywhere);
     far.textContent = now.anywhere ?? "";
+    // With the block gone, why it could not be lifted says nothing any more.
+    if (!firewall.node.hidden && !now.blocked) wrong.replaceChildren();
+    still = still && now.blocked;
+    firewall.show(now.on && now.blocked, still);
     inside.hidden = !anywhere.hidden;
     tailscale.hidden = !now.on || !!now.anywhere;
   };
-  show({ on: false, address: null, anywhere: null });
-  toggle.disabled = true;
-  // The switch cannot be pressed while its change is on its way, so it never shows what the server does not hold.
-  const store = (on: boolean) =>
+  show({ on: false, address: null, anywhere: null, blocked: false });
+  setFieldOff(toggle, true);
+  // A reading is shown only where no change was stored, or is on its way, since it was sent.
+  const readings = newest();
+  let storing = false;
+  // The switch cannot be pressed while a change is on its way, so it never shows what the server does not hold.
+  const change = (to: () => Promise<NetworkState>, failed: () => void, done: () => void) =>
     attempt(async () => {
-      toggle.disabled = true;
+      storing = true;
+      setFieldOff(toggle, true);
       try {
-        show(await setNetwork(on));
+        const now = await to();
+        readings.take();
+        done();
+        show(now);
       } catch (error) {
-        toggle.checked = !on;
-        toggle.disabled = false;
+        failed();
+        setFieldOff(toggle, false);
         throw error;
+      } finally {
+        storing = false;
       }
     });
+  const store = (on: boolean) => change(() => setNetwork(on), () => (toggle.checked = !on), () => (still = false));
+  const read = (failed: (error: unknown) => void) => {
+    const mine = readings.ask();
+    getNetwork().then((now) => void (!storing && readings.take(mine) && show(now)), failed);
+  };
+  // Windows' own question at the first switching on, and its settings, are answered outside the window. A failed
+  // reading leaves what is shown.
+  const again = () => void (storing || read(() => undefined));
+  window.addEventListener("focus", again);
+  allow.onclick = async () => {
+    setOff(allow, wording("server-firewall-once"));
+    const focused = document.activeElement === allow;
+    await change(allowInFirewall, () => undefined, () => (still = true));
+    setOff(allow, null);
+    if (focused && (firewall.node.hidden || allow.hidden)) copy.focus();
+  };
   toggle.onchange = () => {
     if (!toggle.checked) return void store(false);
     // Switched on, it asks first; until "Switch on" it stays off.
@@ -85,16 +153,17 @@ export function devicesGroup(home: () => HTMLElement): HTMLElement {
   };
   copy.onclick = () => attempt(() => copyText(at.textContent ?? ""));
   copyFar.onclick = () => attempt(() => copyText(far.textContent ?? ""));
-  getNetwork().then(show, (error) => wrong.replaceChildren(failure(reason(error))));
+  read((error) => wrong.replaceChildren(failure(reason(error))));
   const switchLine = el("label", { className: "item" }, el("span", { className: "item-text" }, el("span", { className: "item-label" }, label), el("span", { className: "meta" }, wording("server-network-about"))), toggle);
-  return group(
+  const node = group(
     wording("server-other-devices"),
     null,
     wrong,
-    el("div", { className: "group" }, switchLine, address, anywhere),
+    el("div", { className: "group" }, switchLine, address, firewall.node, code, anywhere),
     inside,
     tailscale,
   );
+  return { node, left: () => window.removeEventListener("focus", again) };
 }
 
 /** The group "Accounts". `home` is the screen its dialogs stand in. */
@@ -154,6 +223,7 @@ function accountsGroup(home: () => HTMLElement): { node: HTMLElement; left(): vo
 }
 
 export function serverView(): View {
+  const devices = devicesGroup(() => node);
   const accounts = accountsGroup(() => node);
   const programs = mcpGroup(() => node);
   const tabs = accountTabs("#/account/server");
@@ -161,11 +231,12 @@ export function serverView(): View {
     "section",
     { className: "main g-24" },
     tabs.node,
-    el("div", { className: "page-col" }, devicesGroup(() => node), programs.node, accounts.node),
+    el("div", { className: "page-col" }, devices.node, programs.node, accounts.node),
   );
   return {
     node: node,
     left: () => {
+      devices.left();
       accounts.left();
       programs.left();
       tabs.left();

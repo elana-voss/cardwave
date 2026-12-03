@@ -11,7 +11,8 @@
 //! process, a reply under way too (`end_with_last`). The page draws the title
 //! bar (`window_*`); a link opened in a new window goes to the system's
 //! browser (`outside`); `open_page` opens a third window, `page`. Updates:
-//! update.rs; the microphone on Linux: microphone.rs.
+//! update.rs; the system's notifications: notify.rs; the microphone on Linux:
+//! microphone.rs. Started to let devices in through the firewall, it does that alone.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -20,6 +21,7 @@ mod commands;
 mod downloads;
 #[cfg(target_os = "linux")]
 mod microphone;
+mod notify;
 mod update;
 
 use std::path::{Path, PathBuf};
@@ -28,7 +30,8 @@ use std::time::Duration;
 
 use cardwave_server::{DEFAULT_PORTS, Options, bind_local, router, serve, stand_ins};
 use commands::COMMANDS;
-use cw_platform::logs;
+use cw_platform::{firewall, logs};
+use notify::{notify, open_windows_notifications, windows_notifications};
 use tauri::generate_handler;
 use tauri::ipc::CapabilityBuilder;
 use tauri::webview::NewWindowResponse;
@@ -65,6 +68,10 @@ struct Companion {
 }
 
 fn main() -> tauri::Result<()> {
+    // Started with administrator rights to let other devices in: that alone, before anything else is loaded.
+    if let Some(code) = firewall::elevated(DEFAULT_PORTS) {
+        std::process::exit(code);
+    }
     let scratch = std::env::var_os(DATA_DIR_ENV).map(PathBuf::from);
     let mut builder = tauri::Builder::default();
     // A second start brings the open window up and ends: two would share one
@@ -86,6 +93,7 @@ fn main() -> tauri::Result<()> {
         .manage(downloads::Named::default())
         .manage(update::Pending::default())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_notification::init())
         .invoke_handler(commands!(generate_handler))
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
@@ -127,6 +135,7 @@ fn start(
     // `llama-server` comes with the app, filled in by `tools/llama.py`.
     let llama = app.path().resource_dir()?.join("llama");
     let mut options = Options::product(data_dir, Some(web_dir), llama)?;
+    options.network.firewall = firewall::of_this_computer();
     // A test's scratch folder has its own Documents, so the user's is never imported.
     if let Some(dir) = &scratch {
         options.documents = Some(dir.join("Documents"));

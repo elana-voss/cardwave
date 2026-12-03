@@ -1,14 +1,18 @@
 //! The account's own voices and its characters' (`api/voices.rs`,
 //! `voice::own`): a voice is made of a recording, brought to the shipped ones'
 //! form, renamed and deleted, and reads as any voice; a card's character
-//! reads in its voice, else the account's. The stand-in voice of
+//! reads in its voice, else in one it gets by itself, narration in the
+//! account's. The stand-in voice of
 //! `voice::Setup::stand_in` speaks, never Pocket TTS.
 
 mod common;
 
+use std::collections::BTreeSet;
+
 use common::embedder::Embedder;
 use common::server::{Server, start_voicing};
-use cw_voice::{self as voice, Setup};
+use cw_voice::own::{Character, voice_of};
+use cw_voice::{self as voice, Gender, Setup};
 use reqwest::Method;
 use serde_json::{Value, json};
 
@@ -53,6 +57,105 @@ async fn voicing() -> (Embedder, Server) {
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
     (stand_in, server)
+}
+
+/// What a text is read as: the stand-in's tone differs by voice.
+async fn heard(server: &Server, body: Value) -> Vec<u8> {
+    let answer = common::server::client()
+        .post(format!("http://{}/api/voice/speak", server.addr))
+        .json(&body)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(answer.status(), 200);
+    answer.bytes().await.unwrap().to_vec()
+}
+
+/// Describes the card `card_id` as of characters of `genders`.
+fn described(server: &Server, card_id: i64, genders: &[&str]) {
+    let people: Vec<Value> = genders.iter().map(|g| json!({ "gender": g })).collect();
+    let facets = json!({ "characters": people }).to_string();
+    let db = server.db();
+    db.with(|conn| {
+        conn.execute(
+            "insert or replace into card_descriptions (card_id, state, facets, updated_at) values (?1, 'described', ?2, 0)",
+            (card_id, &facets),
+        )
+    })
+    .unwrap();
+}
+
+#[tokio::test]
+async fn a_card_without_a_voice_is_read_in_one_of_its_gender_and_narration_in_the_accounts() {
+    let (_stand_in, server) = voicing().await;
+    let mira = card(&server, "Mira", "North Light").await;
+    let of = |body: Value| heard(&server, body);
+    let by_itself = of(json!({ "text": "one", "card": mira })).await;
+    let narration = of(json!({ "text": "one" })).await;
+    assert_eq!(
+        narration,
+        of(json!({ "text": "one", "voice": "alba" })).await
+    );
+    assert_ne!(by_itself, narration);
+    // Another account's card, or none: the default.
+    assert_eq!(narration, of(json!({ "text": "one", "card": 9999 })).await);
+
+    for (genders, gender) in [
+        (&["female", "female"][..], Some(Gender::Female)),
+        (&["male"][..], Some(Gender::Male)),
+        (&["female", "male"][..], None),
+        (&["trans-female"][..], None),
+        (&[][..], None),
+    ] {
+        described(&server, mira, genders);
+        let db = server.db();
+        let found = cw_library::describe::one_gender(&db, mira).unwrap();
+        assert_eq!(found, gender, "{genders:?}");
+        let character = Some(Character { card: mira, gender });
+        let voice = voice_of(&db, 0, None, character, None, "en").unwrap();
+        let asked = json!({ "text": "one", "voice": voice.id() });
+        let read = of(json!({ "text": "one", "card": mira })).await;
+        assert_eq!(read, of(asked).await, "{genders:?}");
+    }
+}
+
+#[test]
+fn a_card_without_a_voice_gets_one_by_itself_of_its_gender_then_of_the_language() {
+    let scratch = common::Scratch::new();
+    let got = |gender, account: &str, code: &str| -> BTreeSet<String> {
+        let voice = |card| {
+            let character = Some(Character { card, gender });
+            let chosen = voice_of(
+                &scratch.db,
+                scratch.user,
+                None,
+                character,
+                Some(account),
+                code,
+            );
+            chosen.unwrap().id().to_string()
+        };
+        assert!((1..60).all(|card| voice(card) == voice(card)));
+        (1..60).map(voice).collect()
+    };
+    let set = |ids: &[&str]| -> BTreeSet<String> { ids.iter().map(|id| id.to_string()).collect() };
+    // The default is never one of them, nor one whose gender is not known.
+    assert_eq!(
+        got(Some(Gender::Male), "paul", "en"),
+        set(&["charles", "michael"])
+    );
+    let any = got(None, "vera", "en");
+    assert!(any.contains("alba") && any.contains("paul") && any.contains("george"));
+    assert!(!any.contains("vera") && !any.contains("lena"), "{any:?}");
+    // In German: the German ones, and where the default is the only fit, any of the gender.
+    assert_eq!(got(None, "alba", "de"), set(&["jonas", "lena"]));
+    assert_eq!(got(Some(Gender::Female), "alba", "de"), set(&["lena"]));
+    let women = got(Some(Gender::Female), "lena", "de");
+    assert!(
+        women.contains("vera") && women.contains("elise"),
+        "{women:?}"
+    );
+    assert!(!women.contains("lena") && !women.contains("jonas"));
 }
 
 async fn speak(server: &Server, body: Value) -> u16 {
@@ -224,28 +327,32 @@ async fn a_characters_voice_reads_its_messages_until_it_is_taken_away() {
 }
 
 #[test]
-fn a_text_reads_in_the_voice_asked_else_the_cards_else_the_accounts_else_the_first() {
-    use cw_voice::own::{Storage as _, voice_of};
+fn a_text_reads_in_the_voice_asked_else_the_cards_else_for_no_card_the_accounts_else_the_first() {
+    use cw_voice::own::Storage as _;
     let scratch = common::Scratch::new();
     let (db, me) = (&scratch.db, scratch.user);
     let card = common::import_whole(db, me, &common::card_file())
         .unwrap()
         .card_id;
     let id = |asked: Option<&str>, card: Option<i64>, account: Option<&str>| {
-        voice_of(db, me, asked, card, account)
+        let character = card.map(|card| Character { card, gender: None });
+        voice_of(db, me, asked, character, account, "en")
             .unwrap()
             .id()
             .to_string()
     };
-    assert_eq!(id(None, Some(card), None), "alba");
-    assert_eq!(id(None, Some(card), Some("vera")), "vera");
+    assert_eq!(id(None, None, None), "alba");
+    let by_itself = id(None, Some(card), Some("vera"));
+    assert_ne!(by_itself, "vera");
     assert!(db.set_character_voice(me, card, Some("marius")).unwrap());
     assert_eq!(id(None, Some(card), Some("vera")), "marius");
     assert_eq!(id(Some("anna"), Some(card), Some("vera")), "anna");
     assert_eq!(id(None, None, Some("vera")), "vera");
     // A voice that is gone counts as none.
     assert!(db.set_character_voice(me, card, Some("own-77")).unwrap());
-    assert_eq!(id(None, Some(card), Some("vera")), "vera");
-    assert_eq!(id(None, Some(card), Some("own-78")), "alba");
-    assert!(voice_of(db, me, Some("own-77"), None, None).is_err());
+    assert_eq!(id(None, Some(card), Some("vera")), by_itself);
+    assert!(db.set_character_voice(me, card, Some("at:nova")).unwrap());
+    assert_eq!(id(None, Some(card), Some("vera")), by_itself);
+    assert_eq!(id(None, None, Some("own-78")), "alba");
+    assert!(voice_of(db, me, Some("own-77"), None, None, "en").is_err());
 }

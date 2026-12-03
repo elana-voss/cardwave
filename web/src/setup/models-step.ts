@@ -16,6 +16,7 @@
 // folder of cards step 3 held and imports its cards; a start before it comes back to step 3 (`startStep`);
 // views/setup.ts makes the state (`Setup`).
 import { wording } from "../language/language";
+import { setOff } from "../off";
 import { failureWords } from "../language/errors";
 import { changeSettings, getProvider, getProviderList, getSettings, pickModels, setProvider } from "../api/client";
 import type { NamedPicks } from "../api/generated/NamedPicks";
@@ -206,7 +207,7 @@ export function show(s: Setup): void {
   const workerFailed = s.workerCheck.failed() && `${s.workerCheck.failed()} ${wording("setup-helper-falls-back")}`;
   s.workerLine.show(worker, workerFailed, wording("setup-change"), s.workerCheck.passed());
   s.images.draw();
-  s.confirm.disabled = greyed(state);
+  setOff(s.confirm, state.open ? wording("off-wait") : greyed(state) ? wording("off-chat-model-first") : null);
 }
 
 /** Asks the model its small question, at the address and with the key of step 1. */

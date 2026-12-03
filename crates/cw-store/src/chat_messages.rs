@@ -1,233 +1,69 @@
 //! A chat's messages as SQLite keeps them (`chats::messages::Storage`): a
 //! tree by `parent_id`, the chat's `head_id` the newest in view, a deleted one
-//! hidden by `deleted_from` until it is purged.
+//! hidden by `deleted_from` until it is purged. A reply's end marks its chat
+//! unread (`mark_unread`) where it brought something new. The SQL shared with
+//! other files is in `chat_message_sql`, the export's and the prompt state's
+//! storage in `chat_message_ports`.
 
 use anyhow::{anyhow, ensure};
-use cw_chat::chats::export::WrittenOut;
 use cw_chat::chats::messages::Storage;
 use cw_chat::chats::{
-    BUSY, Chat, ContextUse, Ending, IN_TRASH, Message, MessageView, NOT_IN_CHAT, NewMessage,
+    BUSY, Chat, Ending, Fitted, IN_TRASH, Message, MessageView, NOT_IN_CHAT, NewMessage,
 };
 use cw_coding::tools::used::UsedCall;
+use cw_core::NotFound;
 use cw_core::{Code, Fail};
-use cw_core::{NotFound, now_ms};
 use cw_prompt::Role;
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{OptionalExtension, params};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 
+use crate::chat_message_sql::{
+    AFTER, ANCESTORS, MESSAGE_COLUMNS, VIEW_COLUMNS, end_unwritten, insert_message, mark_unread,
+    message, message_view, newest_below, other_version, purge, remove_empty,
+};
 use crate::chats::{chat_of, writing};
 use crate::{Db, json};
 
-fn role_name(role: Role) -> &'static str {
-    match role {
-        Role::System => "system",
-        Role::User => "user",
-        Role::Assistant => "assistant",
-    }
-}
-
-pub(super) fn message(row: &Row<'_>) -> rusqlite::Result<Message> {
-    let role = match row.get::<_, String>(2)?.as_str() {
-        "user" => Role::User,
-        "assistant" => Role::Assistant,
-        _ => Role::System,
-    };
-    Ok(Message {
-        id: row.get(0)?,
-        parent_id: row.get(1)?,
-        role,
-        speaker_id: row.get(3)?,
-        content: row.get(4)?,
-        complete: row.get(5)?,
-        token_count: row
-            .get::<_, Option<i64>>(6)?
-            .and_then(|n| usize::try_from(n).ok()),
-        created_at: row.get(7)?,
-    })
-}
-
-fn message_view(row: &Row<'_>) -> rusqlite::Result<MessageView> {
-    let swipes: String = row.get(8)?;
-    // What cannot be read is shown as none: the chat opens all the same.
-    let lore = json::column(row, 9, "a reply's lorebook entries")?;
-    let memories: String = row.get(10)?;
-    let message = message(row)?;
-    let used: Option<i64> = row.get(12)?;
-    let size: Option<i64> = row.get(13)?;
-    let context = used.zip(size).map(|(used, size)| ContextUse {
-        used: usize::try_from(used).unwrap_or(0),
-        size: usize::try_from(size).unwrap_or(0),
-    });
-    Ok(MessageView {
-        tokens: message
-            .token_count
-            .unwrap_or_else(|| cw_prompt::tokens::estimate(&message.content)),
-        context,
-        message,
-        swipes: swipes.split(',').filter_map(|id| id.parse().ok()).collect(),
-        lore: lore.unwrap_or_default(),
-        memories: json::or_none(Some(&memories), "a reply's memories").unwrap_or_default(),
-        picture: row.get(11)?,
-        task_id: row.get(14)?,
-        model: row.get(15)?,
-        sent: json::column(row, 16, "a reply's parts' tokens")?,
-        calls: json::column(row, 17, "a reply's tool calls")?.unwrap_or_default(),
-        attachments: json::column(row, 18, "a reply's attachments")?.unwrap_or_default(),
-        provider: row.get(19)?,
-        times: json::column(row, 20, "a reply's times")?,
-        ending: Ending::named(&row.get::<_, String>(21)?),
-    })
-}
-
-/// Adds a message below `parent` and makes it the chat's head. `state` is a
-/// [`Snapshot`] the message starts with.
-pub(super) fn insert_message(
-    conn: &Connection,
-    chat_id: i64,
-    parent: Option<i64>,
-    new: &NewMessage<'_>,
-    state: Option<&str>,
-) -> rusqlite::Result<i64> {
-    let now = now_ms();
-    conn.execute(
-        "insert into messages (chat_id, parent_id, role, speaker_id, content, complete, state, created_at)
-         values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-        params![chat_id, parent, role_name(new.role), new.speaker_id, new.content, new.complete, state, now],
-    )?;
-    let id = conn.last_insert_rowid();
-    conn.execute(
-        "update chats set head_id = ?2, updated_at = ?3 where id = ?1",
-        params![chat_id, id, now],
-    )?;
-    Ok(id)
-}
-
-/// Deletes for good what a chat's deletion kept hidden. Nothing that is there
-/// hangs below it, as a deletion takes all that follows a message.
-pub(super) fn purge(tx: &Connection, chat_id: i64) -> rusqlite::Result<()> {
-    tx.execute(
-        "delete from messages where chat_id = ?1 and deleted_from is not null",
-        [chat_id],
-    )?;
-    Ok(())
-}
-
-/// Removes a reply that ended without text. Nothing hangs below it: its chat
-/// took no other message while it was being generated. If the chat's head was
-/// on it, the head moves to `head`.
-fn remove_empty(tx: &Connection, message_id: i64, head: Option<i64>) -> rusqlite::Result<()> {
-    let chat_id: i64 = tx.query_row(
-        "delete from messages where id = ?1 returning chat_id",
-        [message_id],
-        |r| r.get(0),
-    )?;
-    // Removing the message the head pointed at has left the chat without one.
-    tx.execute(
-        "update chats set head_id = ?2 where id = ?1 and head_id is null",
-        params![chat_id, head],
-    )?;
-    Ok(())
-}
-
-/// Ends the incomplete messages of one chat or of all. Returns their ids,
-/// each with whether the message is still there. Those of all say they broke
-/// off; one chat's are the user's Stop and keep how they ended before.
-fn end_unwritten(
-    conn: &mut Connection,
-    chat_id: Option<i64>,
-) -> rusqlite::Result<Vec<(i64, bool)>> {
-    let tx = conn.transaction()?;
-    let unwritten: Vec<(i64, String, Option<i64>)> = tx
-        .prepare(
-            "select m.id, m.content, coalesce(
-                (select max(s.id) from messages s
-                 where s.chat_id = m.chat_id and s.parent_id is m.parent_id and s.id <> m.id
-                   and s.deleted_from is null),
-                m.parent_id)
-             from messages m where m.complete = 0 and (?1 is null or m.chat_id = ?1)",
-        )?
-        .query_map([chat_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
-        .collect::<rusqlite::Result<_>>()?;
-    let mut ended = Vec::new();
-    for (message_id, content, head) in unwritten {
-        let kept = !content.trim().is_empty();
-        if kept {
-            // Only a start's end of every chat is a cut-off; one chat's is the user's Stop.
-            tx.execute(
-                "update messages set complete = 1, ending = coalesce(?2, ending) where id = ?1",
-                params![
-                    message_id,
-                    chat_id.is_none().then_some(Ending::BrokeOff.name())
-                ],
+impl Db {
+    /// Keeps the list a message of `user` has in `column` (a column's name of this
+    /// file's, never input) as `change` leaves it; an empty one is kept as none. One
+    /// that cannot be read, told in the log as `what`, starts anew.
+    fn change_list<T: Serialize + DeserializeOwned>(
+        &self,
+        user: i64,
+        message_id: i64,
+        column: &str,
+        what: &str,
+        change: impl FnOnce(&mut Vec<T>),
+    ) -> anyhow::Result<()> {
+        // One connection, taken for the whole call: nothing comes between the read and the write.
+        self.with(|conn| {
+            let mine = "where id = ?1 and chat_id in (select id from chats where user_id = ?2)";
+            let before: Option<Option<String>> = conn
+                .query_row(
+                    &format!("select {column} from messages {mine}"),
+                    params![message_id, user],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            let Some(before) = before else {
+                return Ok(());
+            };
+            let mut list: Vec<T> = json::or_none(before.as_deref(), what).unwrap_or_default();
+            change(&mut list);
+            let list = match list.is_empty() {
+                true => None,
+                false => Some(json::to(&list)?),
+            };
+            conn.execute(
+                &format!("update messages set {column} = ?3 {mine}"),
+                params![message_id, user, list],
             )?;
-        } else {
-            remove_empty(&tx, message_id, head)?;
-        }
-        ended.push((message_id, kept));
+            Ok(())
+        })?;
+        Ok(())
     }
-    tx.commit()?;
-    Ok(ended)
-}
-
-pub(super) const MESSAGE_COLUMNS: &str =
-    "m.id, m.parent_id, m.role, m.speaker_id, m.content, m.complete, m.token_count, m.created_at";
-
-/// Columns after [`MESSAGE_COLUMNS`]: the ids of the message and its swipes,
-/// oldest first, the lorebook entries its prompt held, and the texts the
-/// memory saved from the blocks its end had read (`memory`), whether it is a
-/// picture (`images`), the context its prompt took, the coding task whose
-/// card it is (`coding`), the model it was asked of, its prompt's parts'
-/// tokens, the pages and files it read, its attachments (JSON), whom its
-/// model was asked of, how long it took and how its writing ended (`Ending`).
-const VIEW_COLUMNS: &str = "(select group_concat(s.id order by s.id) from messages s
-     where s.chat_id = m.chat_id and s.parent_id is m.parent_id and s.deleted_from is null), m.lore,
-     (select json_group_array(x.value) from (select j.value from memory_blocks b, json_each(b.saved) j
-      where b.message_id = m.id order by b.id, j.key) x),
-     exists (select 1 from pictures p where p.message_id = m.id), m.context_used, m.context_size,
-     (select t.id from coding_tasks t where t.message_id = m.id), m.model, m.sent, m.calls,
-     (select json_group_array(json_object('id', a.id, 'name', a.name, 'picture', json(a.picture)))
-      from (select id, name, case when picture is null then 'false' else 'true' end picture
-            from attachments where message_id = m.id order by id) a), m.provider, m.times, m.ending";
-
-/// The messages from `?1` up to the first one of its chat, with their distance.
-pub(super) const ANCESTORS: &str = "with recursive path (id, distance) as (
-        select ?1, 0
-        union all
-        select m.parent_id, path.distance + 1 from messages m join path on m.id = path.id
-        where m.parent_id is not null
-     )";
-
-/// The newest message not deleted in `message_id`'s subtree, itself included.
-fn newest_below(conn: &Connection, message_id: i64) -> rusqlite::Result<i64> {
-    conn.query_row(
-        "with recursive below (id) as (
-            select ?1
-            union all
-            select m.id from messages m join below on m.parent_id = below.id
-            where m.deleted_from is null
-         )
-         select max(id) from below",
-        [message_id],
-        |r| r.get(0),
-    )
-}
-
-/// The version of `message_id` shown in its place when it alone is deleted:
-/// the one before it, else the one after it; none where it has no other.
-fn other_version(
-    conn: &Connection,
-    chat_id: i64,
-    parent: Option<i64>,
-    message_id: i64,
-) -> rusqlite::Result<Option<i64>> {
-    conn.query_row(
-        "select coalesce(
-            (select max(id) from messages where chat_id = ?1 and parent_id is ?2
-             and deleted_from is null and id < ?3),
-            (select min(id) from messages where chat_id = ?1 and parent_id is ?2
-             and deleted_from is null and id > ?3))",
-        params![chat_id, parent, message_id],
-        |r| r.get(0),
-    )
 }
 
 impl Storage for Db {
@@ -239,58 +75,77 @@ impl Storage for Db {
         Ok(self.with(|conn| end_unwritten(conn, chat_id))?)
     }
 
-    fn keep_used(
-        &self,
-        user: i64,
-        message_id: i64,
-        lore: Option<&str>,
-        context: ContextUse,
-        sent: &str,
-    ) -> anyhow::Result<()> {
+    fn keep_lore(&self, user: i64, message_id: i64, lore: Option<&str>) -> anyhow::Result<()> {
         self.with(|conn| {
             conn.execute(
-                "update messages set lore = ?2, context_used = ?4, context_size = ?5, sent = ?6
-                 where id = ?1 and chat_id in (select id from chats where user_id = ?3)",
+                "update messages set lore = ?3
+                 where id = ?1 and chat_id in (select id from chats where user_id = ?2)",
+                params![message_id, user, lore],
+            )
+        })?;
+        Ok(())
+    }
+
+    fn keep_fitted(&self, user: i64, message_id: i64, fitted: &Fitted) -> anyhow::Result<()> {
+        let sent = json::to(&fitted.sent)?;
+        self.with(|conn| {
+            conn.execute(
+                "update messages set context_used = ?3, context_size = ?4, sent = ?5,
+                   context_ratio = ?6
+                 where id = ?1 and chat_id in (select id from chats where user_id = ?2)",
                 params![
                     message_id,
-                    lore,
                     user,
-                    context.used as i64,
-                    context.size as i64,
-                    sent
+                    fitted.context.used as i64,
+                    fitted.context.size as i64,
+                    sent,
+                    fitted.ratio
                 ],
             )
         })?;
         Ok(())
     }
 
-    fn keep_calls(&self, user: i64, message_id: i64, calls: &[UsedCall]) -> anyhow::Result<()> {
-        // One connection, taken for the whole call: nothing comes between the read and the write.
-        self.with(|tx| {
-            let mine = "where id = ?1 and chat_id in (select id from chats where user_id = ?2)";
-            let before: Option<Option<String>> = tx
-                .query_row(
-                    &format!("select calls from messages {mine}"),
-                    params![message_id, user],
-                    |r| r.get(0),
-                )
-                .optional()?;
-            let Some(before) = before else {
-                return Ok(());
-            };
-            // Those from before the reply was continued, where they can be read, come first.
-            let mut all: Vec<UsedCall> =
-                json::or_none(before.as_deref(), "a reply's tool calls").unwrap_or_default();
-            all.extend_from_slice(calls);
-            let all = serde_json::to_string(&all)
-                .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
-            tx.execute(
-                &format!("update messages set calls = ?3 {mine}"),
-                params![message_id, user, all],
-            )?;
-            Ok(())
+    fn keep_start(&self, user: i64, message_id: i64, start: Option<i64>) -> anyhow::Result<()> {
+        self.with(|conn| {
+            conn.execute(
+                "update messages set history_start = ?3
+                 where id = ?1 and chat_id in (select id from chats where user_id = ?2)",
+                params![message_id, user, start],
+            )
         })?;
         Ok(())
+    }
+
+    fn keep_read(
+        &self,
+        user: i64,
+        message_id: i64,
+        read: &[String],
+        continued: bool,
+    ) -> anyhow::Result<()> {
+        self.change_list(
+            user,
+            message_id,
+            "memories_read",
+            "a reply's memories read",
+            |all: &mut Vec<String>| {
+                if !continued {
+                    all.clear();
+                }
+                for line in read {
+                    if !all.contains(line) {
+                        all.push(line.clone());
+                    }
+                }
+            },
+        )
+    }
+
+    fn keep_calls(&self, user: i64, message_id: i64, calls: &[UsedCall]) -> anyhow::Result<()> {
+        self.change_list(user, message_id, "calls", "a reply's tool calls", |all| {
+            all.extend_from_slice(calls)
+        })
     }
 
     fn append_message(&self, user: i64, chat_id: i64, new: &NewMessage<'_>) -> anyhow::Result<i64> {
@@ -357,7 +212,13 @@ impl Storage for Db {
                          where m.id = ?1 and c.user_id = ?2 and m.deleted_from is null"
                     ),
                     [message_id, user],
-                    |r| Ok((message(r)?, r.get::<_, i64>(8)?, r.get::<_, bool>(9)?)),
+                    |r| {
+                        Ok((
+                            message(r)?,
+                            r.get::<_, i64>(AFTER)?,
+                            r.get::<_, bool>(AFTER + 1)?,
+                        ))
+                    },
                 )
                 .optional()?;
             let Some((original, chat_id, trashed)) = original else {
@@ -372,10 +233,9 @@ impl Storage for Db {
                 return Ok(Err(BUSY.into()));
             }
             let swipe = NewMessage {
-                role: original.role,
                 speaker_id: original.speaker_id,
-                content,
                 complete,
+                ..NewMessage::new(original.role, content)
             };
             let id = insert_message(&tx, chat_id, original.parent_id, &swipe, None)?;
             tx.commit()?;
@@ -585,6 +445,7 @@ impl Storage for Db {
         content: &str,
         ending: Option<Ending>,
         head_before: Option<i64>,
+        fresh: bool,
     ) -> anyhow::Result<Option<bool>> {
         let ended = self.with(|conn| {
             let tx = conn.transaction()?;
@@ -593,6 +454,10 @@ impl Storage for Db {
                  where id = ?1 and complete = 0 and chat_id in (select id from chats where user_id = ?3)",
                 params![message_id, content, user, ending.map(Ending::name)],
             )?;
+            if changed == 1 && fresh {
+                // Before a removal, which takes the message's chat with it.
+                mark_unread(&tx, message_id)?;
+            }
             let removed = changed == 1 && content.trim().is_empty();
             if removed {
                 remove_empty(&tx, message_id, head_before)?;
@@ -671,6 +536,44 @@ impl Storage for Db {
         Ok(())
     }
 
+    fn keep_reported(&self, user: i64, message_id: i64, reported: usize) -> anyhow::Result<()> {
+        self.with(|conn| {
+            conn.execute(
+                "update messages set context_reported = ?3
+                 where id = ?1 and chat_id in (select id from chats where user_id = ?2)",
+                params![message_id, user, reported as i64],
+            )
+        })?;
+        Ok(())
+    }
+
+    fn last_reported(
+        &self,
+        user: i64,
+        chat_id: i64,
+        model: &str,
+        provider: &str,
+    ) -> anyhow::Result<Option<(usize, usize)>> {
+        let kept = self.with(|conn| {
+            conn.query_row(
+                "select m.context_used, m.context_reported from messages m
+                 join chats c on c.id = m.chat_id
+                 where m.chat_id = ?1 and c.user_id = ?2 and m.model = ?3 and m.provider = ?4
+                   and m.context_used is not null and m.context_reported is not null
+                 order by m.id desc limit 1",
+                params![chat_id, user, model, provider],
+                |row| {
+                    Ok((
+                        row.get::<_, i64>(0)? as usize,
+                        row.get::<_, i64>(1)? as usize,
+                    ))
+                },
+            )
+            .optional()
+        })?;
+        Ok(kept)
+    }
+
     fn keep_times(&self, user: i64, message_id: i64, times: &str) -> anyhow::Result<()> {
         self.with(|conn| {
             conn.execute(
@@ -678,83 +581,6 @@ impl Storage for Db {
                  where id = ?1 and chat_id in (select id from chats where user_id = ?2)",
                 params![message_id, user, times],
             )
-        })?;
-        Ok(())
-    }
-}
-
-impl cw_chat::chats::export::Storage for Db {
-    fn chat_written_out(&self, user: i64, chat_id: i64) -> anyhow::Result<Option<WrittenOut>> {
-        Ok(self.with(|conn| {
-            let Some(chat) = chat_of(conn, user, chat_id)? else { return Ok(None) };
-            let characters = crate::chat_characters::cast_of(conn, chat_id)?;
-            let mut query = conn.prepare(&format!(
-                "{ANCESTORS} select {MESSAGE_COLUMNS}, m.id = shown.id from path
-                 join messages shown on shown.id = path.id
-                 join messages m on m.chat_id = shown.chat_id and m.parent_id is shown.parent_id
-                 where shown.chat_id = ?2
-                   and m.complete and m.deleted_from is null and m.role = shown.role and m.speaker_id is shown.speaker_id
-                 order by path.distance desc, m.id"
-            ))?;
-            let messages = query
-                .query_map(params![chat.head_id, chat_id], |r| Ok((message(r)?, r.get(8)?)))?
-                .collect::<rusqlite::Result<_>>()?;
-            Ok(Some((chat, characters, messages)))
-        })?)
-    }
-}
-
-impl cw_chat::chats::inputs::Storage for Db {
-    fn state_above(&self, head: i64) -> anyhow::Result<Option<String>> {
-        Ok(self.with(|conn| {
-            conn.query_row(
-                &format!(
-                    "{ANCESTORS} select m.state from path join messages m on m.id = path.id
-                     where path.distance > 0 and m.state is not null order by path.distance limit 1"
-                ),
-                [head],
-                |r| r.get(0),
-            )
-            .optional()
-        })?)
-    }
-
-    fn message_state(
-        &self,
-        chat_id: i64,
-        message_id: Option<i64>,
-    ) -> anyhow::Result<Option<Option<String>>> {
-        Ok(self.with(|conn| {
-            conn.query_row(
-                "select state from messages where id = ?1 and chat_id = ?2",
-                params![message_id, chat_id],
-                |r| r.get(0),
-            )
-            .optional()
-        })?)
-    }
-
-    fn keep_prompt_state(
-        &self,
-        chat_id: i64,
-        newest: Option<i64>,
-        state: &str,
-        counted: &[(i64, i64)],
-    ) -> anyhow::Result<()> {
-        self.with(|conn| {
-            let tx = conn.transaction()?;
-            tx.execute(
-                "update messages set state = ?2 where id = ?1 and chat_id = ?3",
-                params![newest, state, chat_id],
-            )?;
-            let mut update = tx.prepare(
-                "update messages set token_count = ?2 where id = ?1 and chat_id = ?3 and token_count is null",
-            )?;
-            for (id, tokens) in counted {
-                update.execute(params![id, tokens, chat_id])?;
-            }
-            drop(update);
-            tx.commit()
         })?;
         Ok(())
     }

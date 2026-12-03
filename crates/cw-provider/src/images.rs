@@ -74,6 +74,7 @@ fn by_host(base_url: &str) -> Option<ImageApi> {
     match list::own_api(base_url)? {
         OwnApi::OpenRouter => Some(ImageApi::OpenRouter),
         OwnApi::NanoGpt => Some(ImageApi::OpenAi),
+        OwnApi::Anthropic => None,
     }
 }
 

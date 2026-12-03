@@ -35,6 +35,12 @@ web_pictures: boolean,
  */
 check_updates: boolean, 
 /**
+ * Whether the desktop app tells the system when a reply is ready or
+ * failed, or a tool waits for the user's permission, while none of its
+ * windows has the focus; on at first.
+ */
+notifications: boolean, 
+/**
  * The voice a message is read aloud in (`voice::own`), where one was chosen.
  */
 voice: string | null, 

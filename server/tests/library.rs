@@ -7,9 +7,7 @@ use common::Scratch;
 use common::server::{Server, event, start};
 use cw_ccv4::display;
 use cw_ccv4::png::{self, Container};
-use cw_key::FILE_NAME;
 use cw_library::cards::{self, Find, Show, Sort};
-use cw_store::Db;
 use serde_json::{Value, json};
 
 /// The sample card under another title, with another name for its first
@@ -527,12 +525,7 @@ async fn the_server_lists_older_cards_in_full_when_it_starts() {
     let server = start().await;
     add(&server, common::card_file()).await;
     {
-        let options = server.options();
-        let db = Db::open(
-            &options.data_dir.join(FILE_NAME),
-            options.key.given().unwrap(),
-        )
-        .unwrap();
+        let db = server.db();
         db.with(|conn| conn.execute("delete from card_index", []))
             .unwrap();
     }

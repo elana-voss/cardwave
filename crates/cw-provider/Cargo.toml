@@ -25,3 +25,7 @@ cw-key.workspace = true
 cw-platform.workspace = true
 cw-prompt.workspace = true
 cw-modelfiles.workspace = true
+
+[dev-dependencies]
+# The one stand-in HTTP server of the tests, unit and integration.
+wiremock.workspace = true

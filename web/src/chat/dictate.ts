@@ -9,6 +9,7 @@
 // microphone is let go when recording ends, also by the browser, and when the field leaves the page (another tab
 // shown, a chat left), whose last words still go into the field (G4); after each hearing the model's state is read again.
 import { getDictation, hear, loadDictation } from "../api/client";
+import { setOff } from "../off";
 import { announce, el, reason } from "../dom";
 import { icon } from "../icons";
 import { microphone } from "../voice/microphone";
@@ -101,8 +102,8 @@ export function dictateButton(field: HTMLTextAreaElement): { node: HTMLButtonEle
       button.classList.remove("recording");
       const said = pauses.rest();
       if (said) send(said);
-      button.disabled = true;
       label(wording("dictate-writing-what-was-said"));
+      setOff(button, wording("off-wait"));
       void heard.then(() => {
         if (!wrote && !failed && button.isConnected) announce(wording("dictate-nothing-was-heard"));
         reset();
@@ -118,15 +119,15 @@ export function dictateButton(field: HTMLTextAreaElement): { node: HTMLButtonEle
     label(wording("dictate-stop-dictating"));
   };
   const reset = () => {
-    button.disabled = false;
+    setOff(button, null);
     label(wording("dictate-dictate"));
   };
   button.onclick = () => {
     if (end) return end();
-    button.disabled = true;
+    setOff(button, wording("off-wait"));
     void record()
       .catch((error: unknown) => announce(reason(error)))
-      .finally(() => (button.disabled = false));
+      .finally(() => setOff(button, null));
   };
   read();
   return { node: button, read };

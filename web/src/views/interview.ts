@@ -11,6 +11,7 @@
 //
 // Trap: past the thread the read-back stands in `holder`, which `paint` alone repaints: `draw`'s scroll would jump.
 import { ApiError, correctInterview, getInterview, readBackInterview, stepInterview, writeInterview } from "../api/client";
+import { setRegionOff } from "../off";
 import type { Interview } from "../api/generated/Interview";
 import type { InterviewText } from "../api/generated/InterviewText";
 import type { InterviewMove as Move } from "../api/generated/InterviewMove";
@@ -198,7 +199,7 @@ export function interviewView(): View {
     });
   }
 
-  const greyed = (className: string, ...parts: HTMLElement[]) => el("div", { className, ariaDisabled: "true", inert: true }, ...parts);
+  const greyed = (className: string, ...parts: HTMLElement[]) => setRegionOff(el("div", { className }, ...parts));
 
   function closedOrOpen(state: Reading): HTMLElement {
     if (!state.private.open) {

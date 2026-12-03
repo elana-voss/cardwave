@@ -160,6 +160,11 @@ library-actions-add-lorebook-sub = Fakta tentang dunia yang dicari AI saat chat
 library-actions-export = Ekspor
 library-actions-export-card = Ekspor sebagai file kartu
 
+## play-as (card/play-as.ts)
+
+play-as = Bermain sebagai karakter ini
+play-as-done = “{ $name }” kini salah satu personamu.
+
 ## list-screen (library/list-screen.ts)
 
 list-screen-all = Semua
@@ -310,6 +315,13 @@ card-box-3d-figure = Figur 3D
 card-box-none-the-companion-shows = Belum ada · figur bawaan Cardwave mewakili karakter
 card-box-expressions-none = Belum ada · chat menampilkan gambar karakter
 card-box-this-cards-chats = Chat karakter ini
+card-pictures = Gambar dari chat
+card-pictures-all-chats = Semua chat
+card-pictures-from = Dari { $chat }
+card-pictures-picture-from = Gambar dari { $chat }, { $when }
+card-pictures-newer = Gambar yang lebih baru
+card-pictures-older = Gambar yang lebih lama
+card-pictures-show-all = Tampilkan semua gambar
 
 ## importing (library/importing.ts)
 

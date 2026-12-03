@@ -383,7 +383,7 @@ describe("selectField", () => {
   const CHOICES = [
     { value: "a", label: "Ada", group: "People" },
     { value: "b", label: "Bo" },
-    { value: "c", label: "Cy", off: true },
+    { value: "c", label: "Cy", off: "Not now" },
   ];
   /** The field's menu lines, by their words. */
   const lines = (node: HTMLElement) => [...node.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')];
@@ -394,7 +394,7 @@ describe("selectField", () => {
     document.body.append(select.node);
     expect(select.field.id).toBe("who");
     expect(select.field.textContent).toBe("Ada");
-    expect(lines(select.node).map((line) => [line.textContent, line.ariaChecked])).toEqual([["Ada", "true"], ["Bo", "false"], ["Cy", "false"]]);
+    expect(lines(select.node).map((line) => [line.textContent, line.ariaChecked])).toEqual([["Ada", "true"], ["Bo", "false"], ["CyNot now", "false"]]);
     expect(select.node.querySelector(".menu-group")?.textContent).toBe("People");
     lines(select.node)[1].click();
     expect([select.value, took, select.field.textContent]).toEqual(["b", ["b"], "Bo"]);

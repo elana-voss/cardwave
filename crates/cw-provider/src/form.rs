@@ -18,7 +18,7 @@ use cw_core::{Code, Detail, Fail};
 use serde_json::{Map, Value, json};
 
 use crate::reply::{Ending, Finish};
-use crate::{Http, Provider, Request, ask_request, refusal_of};
+use crate::{Http, Message, Provider, Request, Shape, ask_request, refusal_of};
 
 /// The limit of a call that names no other.
 pub const LIMIT: u32 = 4_000;
@@ -100,18 +100,15 @@ pub async fn ask(
 ) -> anyhow::Result<Value> {
     let mut asked = provider.clone().limited(question.limit);
     asked.sampling.temperature = Some(question.temperature.unwrap_or(TEMPERATURE));
-    let shape = json!({
-        "type": "json_schema",
-        "json_schema": {
-            "name": name_of(question.role),
-            "strict": true,
-            "schema": question.schema,
-        },
-    });
+    let name = name_of(question.role);
+    let shape = Shape {
+        name: &name,
+        schema: &question.schema,
+    };
     let (mut format, mut tell, mut tries) = (true, false, 0);
     while tries < TRIES {
         let prompt = messages(question, tell || !format);
-        let shape = format.then_some(&shape);
+        let shape = format.then_some(shape);
         let (words, ending) = match read(http, &asked, &prompt, shape).await {
             Ok(read) => read,
             Err(failure) if refused_as_declining(&failure) => {
@@ -149,7 +146,7 @@ pub async fn ask(
 }
 
 /// The call's two messages; `tell` adds the fields to the system message.
-fn messages(question: &Question<'_>, tell: bool) -> Value {
+fn messages(question: &Question<'_>, tell: bool) -> [Message; 2] {
     let system = match tell {
         true => format!(
             "{}
@@ -159,18 +156,15 @@ fn messages(question: &Question<'_>, tell: bool) -> Value {
         ),
         false => question.system.to_string(),
     };
-    json!([
-        { "role": "system", "content": system },
-        { "role": "user", "content": question.user },
-    ])
+    [Message::system(system), Message::user(question.user)]
 }
 
 /// One whole answer and how it ended.
 async fn read(
     http: &Http,
     provider: &Provider,
-    prompt: &Value,
-    shape: Option<&Value>,
+    prompt: &[Message],
+    shape: Option<Shape<'_>>,
 ) -> anyhow::Result<(String, Ending)> {
     let request = Request {
         shape,

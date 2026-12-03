@@ -8,30 +8,19 @@
 
 mod common;
 
-use common::api::{Api, JSON, Says, says};
+use common::api::{Api, REPLY, Says, says};
+use common::pictures::{answer, refused};
 use common::server::{Server, start};
 use serde_json::{Value, json};
 
-const REPLY: &str =
-    "data: {\"choices\":[{\"delta\":{\"content\":\"A lamp.\"}}]}\n\ndata: [DONE]\n\n";
-
 /// A model's answer to whether it sees: a word.
 fn seen() -> Says {
-    says(
-        200,
-        JSON,
-        &json!({ "choices": [{ "message": { "content": "Grey." } }] }).to_string(),
-    )
+    answer("Grey.")
 }
 
-/// A chat with Mira at the stand-in `api`. Answers its address.
+/// A chat with Mira at the stand-in `api`, without a helper. Answers its address.
 async fn chat_at(server: &Server, api: &Api) -> String {
-    let provider = json!({ "base_url": api.url, "model": "test-model", "api_key": "sk-test" });
-    assert_eq!(server.put("/api/provider", provider).await.0, 200);
-    let (_, card) = server.upload("/api/cards", common::card_file()).await;
-    let new = json!({ "characters": [{ "version_id": card["version_id"], "character": "mira" }] });
-    let (_, view) = server.post("/api/chats", new).await;
-    format!("/api/chats/{}", view["chat"]["id"])
+    common::pictures::chat_at(server, api, None).await
 }
 
 #[tokio::test]
@@ -71,8 +60,14 @@ async fn a_picture_goes_with_its_message_to_a_model_that_sees() {
 
     let (status, _) = server.post(&format!("{chat}/generate"), json!({})).await;
     assert_eq!(status, 202);
-    let asked = api.until_asked(2).await.body;
-    let body: Value = serde_json::from_str(&asked).unwrap();
+    // Asked: whether it sees, the picture's description and the reply, the last two in either order.
+    api.until_asked(3).await;
+    let reply = api
+        .asked()
+        .into_iter()
+        .skip(1)
+        .find(|asked| !asked.body.contains("Describe this picture."));
+    let body: Value = serde_json::from_str(&reply.expect("no reply asked").body).unwrap();
     let messages = body["messages"].as_array().unwrap();
     let mine = messages
         .iter()
@@ -96,12 +91,7 @@ async fn a_picture_goes_with_its_message_to_a_model_that_sees() {
 #[tokio::test]
 async fn a_model_that_cannot_see_takes_no_picture_and_says_so() {
     let server = start().await;
-    let refused = says(
-        400,
-        JSON,
-        r#"{"error":{"message":"image input is not supported"}}"#,
-    );
-    let api = Api::start(refused).await;
+    let api = Api::start(refused()).await;
     let chat = chat_at(&server, &api).await;
     let (status, said) = server
         .upload(
@@ -112,11 +102,13 @@ async fn a_model_that_cannot_see_takes_no_picture_and_says_so() {
     assert_eq!(status, 400, "{said}");
     assert_eq!(
         said["error"],
-        "test-model cannot see pictures, so it takes none"
+        "test-model cannot see pictures, and the helper model could not describe this one"
     );
     // A refusal is not kept: it may pass, as a model still loading does.
     let path = format!("{chat}/attachments?name=lamp.png");
     assert_eq!(server.upload(&path, common::picture()).await.0, 400);
+    // Each time only whether it sees: no helper is set, and the chat model
+    // found not to see is not asked for a description.
     assert_eq!(api.asked().len(), 2);
 }
 
@@ -226,28 +218,6 @@ async fn the_chat_lists_what_waits_so_a_page_opened_again_shows_it() {
     );
 }
 
-/// A photo `width` by `height` as a JPEG of fine detail, as a camera's is,
-/// with the EXIF orientation `turned` (6: turned a quarter clockwise) where given.
-fn photo(width: u32, height: u32, turned: Option<u8>) -> Vec<u8> {
-    let picture = image::RgbImage::from_fn(width, height, |x, y| {
-        let noise = (x.wrapping_mul(7919) ^ y.wrapping_mul(104_729)) % 61;
-        image::Rgb([(x % 256) as u8, (y % 256) as u8, (noise * 4) as u8])
-    });
-    let mut file = Vec::new();
-    let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut file, 95);
-    picture.write_with_encoder(encoder).unwrap();
-    let Some(turned) = turned else { return file };
-    // An APP1 segment of one IFD entry, Orientation (0x0112), right after SOI.
-    let mut exif = b"Exif\0\0II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0".to_vec();
-    exif.extend_from_slice(&[turned, 0, 0, 0, 0, 0, 0, 0]);
-    let length = (exif.len() + 2) as u16;
-    let mut segment = vec![0xFF, 0xE1];
-    segment.extend_from_slice(&length.to_be_bytes());
-    segment.extend_from_slice(&exif);
-    file.splice(2..2, segment);
-    file
-}
-
 /// A picture attached, as it is kept for the chat: its kind and its size.
 async fn attached(server: &Server, chat: &str, file: Vec<u8>) -> (String, Vec<u8>, (u32, u32)) {
     let path = format!("{chat}/attachments?name=photo.jpg");
@@ -265,7 +235,7 @@ async fn a_large_photo_is_kept_smaller_once_so_each_turn_sends_less() {
     let server = start().await;
     let api = Api::start(seen()).await;
     let chat = chat_at(&server, &api).await;
-    let whole = photo(2400, 1800, None);
+    let whole = common::photo(2400, 1800, None);
     let (kind, kept, size) = attached(&server, &chat, whole.clone()).await;
     assert_eq!((kind.as_str(), size), ("image/jpeg", (1568, 1176)));
     assert!(
@@ -281,6 +251,6 @@ async fn a_photo_turned_by_its_camera_is_kept_upright() {
     let server = start().await;
     let api = Api::start(seen()).await;
     let chat = chat_at(&server, &api).await;
-    let (_, _, size) = attached(&server, &chat, photo(2400, 1800, Some(6))).await;
+    let (_, _, size) = attached(&server, &chat, common::photo(2400, 1800, Some(6))).await;
     assert_eq!(size, (1176, 1568));
 }

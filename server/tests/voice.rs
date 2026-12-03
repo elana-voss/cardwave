@@ -487,11 +487,18 @@ async fn a_voice_at_a_provider_reads_without_a_download_in_whole_samples_in_the_
     speak(&server, json!({ "text": "Hello.", "voice": "at:af_bella" })).await;
     assert_eq!(spoken(&api)[2]["voice"], "af_bella");
 
+    // A character without a voice gets one other than the narrator's.
+    let card = json!({ "title": "North Light", "tags": [], "creator": "", "name": "Mira", "greetings": ["Hello."], "description": "", "personality": "", "scenario": "", "example_dialogue": "", "creator_notes": "" });
+    let (_, made) = server.post("/api/cards/new", card).await;
+    let body = json!({ "text": "Hello.", "card": made["card_id"] });
+    speak(&server, body).await;
+    assert_eq!(spoken(&api)[3]["voice"], "af_bella");
+
     // A text longer than one request takes is asked in two, its sound one.
     let long = "word ".repeat(900);
     let (status, sound) = speak(&server, json!({ "text": long })).await;
     assert_eq!((status, sound), (200, b"abcdabcd".to_vec()));
-    assert_eq!(spoken(&api).len(), 5);
+    assert_eq!(spoken(&api).len(), 6);
 
     // Back to this computer's voice, which is not downloaded.
     assert_eq!(

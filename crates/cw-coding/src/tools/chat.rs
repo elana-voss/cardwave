@@ -7,12 +7,14 @@
 //! is its module and a line in `ALL`.
 
 use cw_library::settings::Tools;
-use serde_json::Value;
+use cw_provider::Tool;
 
 /// What a chat tool's call runs with.
 pub struct Turn<'a> {
     /// The call's arguments as the model wrote them.
     pub arguments: &'a str,
+    /// The account's tools settings.
+    pub tools: &'a Tools,
     pub store: &'a dyn crate::ports::Storage,
     /// The chat the reply is in, where it is in one.
     pub chat_id: Option<i64>,
@@ -29,7 +31,7 @@ pub struct ChatTool {
     /// Whether the settings switch it on.
     pub on: fn(&Tools) -> bool,
     /// The tool as the model is told of it.
-    pub definition: fn() -> Value,
+    pub definition: fn() -> Tool,
     /// What the model is told of it before the latest message while it is on, where anything.
     pub note: Option<fn() -> String>,
     /// What a call's arguments asked, as "Used in this reply" shows it.
@@ -52,11 +54,10 @@ pub fn named(name: &str) -> Option<&'static ChatTool> {
 /// Whether a request offered `definitions` is sent no Reply length: where any
 /// tool is offered whose call's arguments a limit could cut, all but a chat
 /// tool's that are `short`.
-pub fn cuts(definitions: &[Value]) -> bool {
-    definitions.iter().any(|definition| {
-        let name = definition["function"]["name"].as_str().unwrap_or_default();
-        !named(name).is_some_and(|tool| tool.short)
-    })
+pub fn cuts(definitions: &[Tool]) -> bool {
+    definitions
+        .iter()
+        .any(|definition| !named(&definition.name).is_some_and(|tool| tool.short))
 }
 
 #[cfg(test)]

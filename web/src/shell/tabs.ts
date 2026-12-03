@@ -102,14 +102,15 @@ function scrolled(node: HTMLElement): [Element, number, number][] {
 
 /**
  * Puts the scroll kept of a page made anew back as its parts are drawn, every frame for `PUT_BACK_MS`: a page
- * drawn again on an answer (a chat on the server's first word) would lose it. The user's own move ends it; `done`
+ * drawn again on an answer (a chat on the server's first word) would lose it. The user's own move, or a hit of
+ * Search Cardwave shown in it (`revealed`, search-panel.ts), ends it; `done`
  * is told when it ends.
  */
 function putBack(node: HTMLElement, scroll: Scroll[], done: () => void): void {
   const end = Date.now() + PUT_BACK_MS;
   const moved = new AbortController();
   moved.signal.addEventListener("abort", done);
-  for (const type of ["wheel", "pointerdown", "keydown", "touchstart"]) node.addEventListener(type, () => moved.abort(), { capture: true, signal: moved.signal });
+  for (const type of ["wheel", "pointerdown", "keydown", "touchstart", "revealed"]) node.addEventListener(type, () => moved.abort(), { capture: true, signal: moved.signal });
   const frame = () => {
     if (moved.signal.aborted) return;
     for (const [key, top, left] of scroll) {

@@ -2,7 +2,7 @@ import type { APIRequestContext } from "@playwright/test";
 import { expect, test } from "../test";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
 import { NOW, picture, stopClock } from "../pictures";
-import { setSettings } from "../stored";
+import { setSettings, chatWith } from "../stored";
 
 // Code mode: the model writes a tool in a chat, which waits over the message field with its code until the user
 // allows it, and calls it; Settings › Advanced › "Tools the AI wrote" lists it, its panel shows its code and how
@@ -24,10 +24,7 @@ async function chat(request: APIRequestContext): Promise<number> {
   const data = { title: "North Light", tags: [], creator: "", name: "Mira", greetings: ["You came in the storm."], description: "A lighthouse keeper.", personality: "", scenario: "", example_dialogue: "", creator_notes: "" };
   const made = await request.post("/api/cards/new", { data });
   expect(made.status(), await made.text()).toBe(201);
-  const card = await (await request.get(`/api/cards/${(await made.json()).card_id}`)).json();
-  const started = await request.post("/api/chats", { data: { characters: [{ version_id: card.card.version_id, character: card.characters[0].id }] } });
-  expect(started.status(), await started.text()).toBe(201);
-  const id = (await started.json()).chat.id;
+  const id = await chatWith(request, (await made.json()).card_id);
   expect((await request.put(`/api/chats/${id}/reply`, { data: { reply_length: 350, code_mode: true } })).status()).toBe(200);
   return id;
 }

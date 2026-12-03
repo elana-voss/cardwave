@@ -72,7 +72,7 @@ pub async fn of(http: &Client, base_url: &str, key: &str) -> Catalog {
     let url = if nanogpt {
         format!("{base_url}/models?detailed=true")
     } else {
-        format!("{base_url}/models")
+        models::list_url(base_url)
     };
     // Any other provider's picture models are on its one list.
     let own_list = openrouter || nanogpt || serves_pictures(api);
@@ -228,7 +228,7 @@ fn listed_model(id: String, said: &Said, openrouter: bool, nanogpt: bool) -> Off
             true => has("image"),
             false => guessed.image,
         },
-        thinks: said.thinks.unwrap_or(guessed.thinks),
+        thinks: said.listed.thinks.unwrap_or(guessed.thinks),
         search: facts::searches(&id),
         voice: facts::speaks(&id),
         said: openrouter || nanogpt || facts::of_models_dev(&id).is_some(),
@@ -246,10 +246,11 @@ mod tests {
         Said {
             output: output.map(|kinds| kinds.iter().map(|kind| kind.to_string()).collect()),
             input: None,
-            thinks,
+            listed: crate::steps::Listed {
+                thinks,
+                ..Default::default()
+            },
             tags: None,
-            mandatory: false,
-            efforts: None,
         }
     }
 

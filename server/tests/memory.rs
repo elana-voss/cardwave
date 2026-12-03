@@ -14,8 +14,7 @@ use common::memory::{
     Fake, NOTHING, chat, fill, memories, memory_of, pass_failed, passes, remembered, reply, say,
     setup,
 };
-use common::server::{Server, WAIT, start, start_searching};
-use cw_key::FILE_NAME;
+use common::server::{Server, WAIT, params, start, start_searching};
 use cw_store::Db;
 use reqwest::Method;
 use serde_json::{Value, json};
@@ -272,12 +271,7 @@ async fn a_reply_whose_documents_do_not_read_is_still_given_its_memory_note() {
     remembered(&mut socket).await;
 
     // The documents' pieces can no longer be read.
-    let options = server.options();
-    let db = Db::open(
-        &options.data_dir.join(FILE_NAME),
-        options.key.given().unwrap(),
-    )
-    .unwrap();
+    let db = server.db();
     db.with(|conn| conn.execute_batch("drop table document_pieces"))
         .unwrap();
     fake.finds(NOTHING);
@@ -528,12 +522,7 @@ async fn memories_are_listed_newest_first_and_an_undo_after_a_later_block_puts_o
 
 /// The database of `server` and the memory of the memory view ID `id`.
 fn store_of(server: &Server, id: &str) -> (Db, i64) {
-    let options = server.options();
-    let db = Db::open(
-        &options.data_dir.join(FILE_NAME),
-        options.key.given().unwrap(),
-    )
-    .unwrap();
+    let db = server.db();
     (db, id.split_once('.').unwrap().0.parse().unwrap())
 }
 
@@ -711,16 +700,11 @@ async fn a_texts_vector_unused_for_30_days_is_let_go_at_the_start() {
     let day = 24 * 60 * 60 * 1000_i64;
     let now = chrono::Utc::now().timestamp_millis();
     let plant = |hash: &[u8], used_at: i64| {
-        let options = server.options();
-        let db = Db::open(
-            &options.data_dir.join(FILE_NAME),
-            options.key.given().unwrap(),
-        )
-        .unwrap();
+        let db = server.db();
         db.with(|conn| {
             conn.execute(
                 "insert into text_vectors (hash, embedding, used_at) values (?1, x'00000000', ?2)",
-                rusqlite::params![hash, used_at],
+                params![hash, used_at],
             )
         })
         .unwrap();
@@ -728,12 +712,7 @@ async fn a_texts_vector_unused_for_30_days_is_let_go_at_the_start() {
     plant(b"old", now - 31 * day);
     plant(b"new", now - 29 * day);
     let server = server.restart().await;
-    let options = server.options();
-    let db = Db::open(
-        &options.data_dir.join(FILE_NAME),
-        options.key.given().unwrap(),
-    )
-    .unwrap();
+    let db = server.db();
     let kept: Vec<Vec<u8>> = db
         .with(|conn| {
             let mut query = conn.prepare("select hash from text_vectors order by hash")?;

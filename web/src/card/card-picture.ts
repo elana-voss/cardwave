@@ -9,6 +9,7 @@
 // card a new version; the page is read anew after it, and the picture drawn anew even while a text is written
 // (`redraw`). The picture is the card's own, never a character's avatar among its files.
 import { cardImageUrl, cardPictures, cardPictureUrl, getImages, makeCardPicture, pictureFromFile, pictureWords, useCardPicture } from "../api/client";
+import { setOff, setFieldOff } from "../off";
 import type { CardPicture } from "../api/generated/CardPicture";
 import type { PictureChanged } from "../api/generated/PictureChanged";
 import { after, load, type Card } from "./card-page";
@@ -36,8 +37,7 @@ const cameFrom = (): Record<CardPicture["source"], string> => ({ imported: wordi
 /** The card has just been made while its picture is drawn: "Make a picture" opens to a click, without drawing the page anew. */
 export function pictureMade(hero: ParentNode): void {
   for (const button of hero.querySelectorAll<HTMLButtonElement>(".make-wait")) {
-    button.disabled = false;
-    button.removeAttribute("title");
+    setOff(button, null);
   }
 }
 
@@ -53,11 +53,11 @@ export function heroPicture(c: Card): HTMLElement {
   const pick = el("button", { type: "button", className: "pic-choose", ariaLabel: choosing().label, onclick: () => field.click() });
   const made = c.id !== null;
   // Grey until the card is made, and why.
-  const waits = made ? undefined : wording("card-picture-name-first");
-  const make = el("button", { type: "button", className: "rbtn make-wait", disabled: !made, title: waits, onclick: () => void makeDialog(c) }, icon("picture", 16), wording("card-picture-make-a-picture"));
+  const waits = made ? null : wording("card-picture-name-first");
+  const make = setOff(el("button", { type: "button", className: "rbtn make-wait", onclick: () => void makeDialog(c) }, icon("picture", 16), wording("card-picture-make-a-picture")), waits);
   // A card not made yet has had no other picture; a made one offers them once it is known to have had one.
   const earlier = made && el("button", { type: "button", className: "rbtn", hidden: true, onclick: () => void earlierDialog(c) }, icon("clock", 16), wording("card-picture-earlier-pictures"));
-  const blankMake = el("button", { type: "button", className: "btn btn-secondary on-box make-wait", disabled: !made, title: waits, onclick: () => void makeDialog(c) }, icon("picture", 16), wording("card-picture-make-a-picture"));
+  const blankMake = setOff(el("button", { type: "button", className: "btn btn-secondary on-box make-wait", onclick: () => void makeDialog(c) }, icon("picture", 16), wording("card-picture-make-a-picture")), waits);
   // A card made that shows none may have had pictures: they are brought back as from a picture (Claude).
   const blankEarlier = made && el("button", { type: "button", className: "btn btn-secondary on-box", hidden: true, onclick: () => void earlierDialog(c) }, icon("clock", 16), wording("card-picture-earlier-pictures"));
   node.append(
@@ -207,13 +207,14 @@ async function makeDialog(c: Card): Promise<void> {
     frame.classList.toggle("waiting", busy === "making" || !picture);
     steps.hidden = made.length < 2;
     count.textContent = wording("card-picture-of", { at: at + 1, count: made.length });
-    back.disabled = !!busy || at === 0;
-    next.disabled = !!busy || at >= made.length - 1;
-    words.disabled = busy === "reading";
+    const wait = busy ? wording("off-wait") : null;
+    setOff(back, wait ?? (at === 0 ? wording("off-first-one") : null));
+    setOff(next, wait ?? (at >= made.length - 1 ? wording("off-last-one") : null));
+    setFieldOff(words, busy === "reading");
     words.placeholder = busy === "reading" ? wording("card-picture-reading-the-card") : "";
-    use.disabled = !!busy || !picture;
-    another.disabled = !!busy || !words.value.trim();
-    again.disabled = !!busy;
+    setOff(use, wait ?? (picture ? null : wording("off-make-first")));
+    setOff(another, wait ?? (words.value.trim() ? null : wording("off-write-first")));
+    setOff(again, wait);
   };
   words.oninput = draw;
   back.onclick = () => ((at = Math.max(0, at - 1)), draw());
@@ -274,7 +275,7 @@ async function earlierDialog(c: Card): Promise<void> {
   const id = c.id;
   if (id === null) return;
   const why = noticeBox();
-  const use = el("button", { type: "button", className: "btn btn-primary", disabled: true }, wording("card-picture-use-this-picture"));
+  const use = setOff(el("button", { type: "button", className: "btn btn-primary" }, wording("card-picture-use-this-picture")), wording("off-choose-first"));
   const tiles = el("div", { className: "thumbs" });
   const box = dialog(c.node, wording("card-picture-earlier-pictures"), tiles, why, foot(() => box, use));
   box.classList.add("earlier-dialog");
@@ -294,7 +295,7 @@ async function earlierDialog(c: Card): Promise<void> {
         tile.onclick = () => {
           chosen = picture;
           for (const one of tiles.children) one.setAttribute("aria-pressed", String(one === tile));
-          use.disabled = picture.in_use;
+          setOff(use, picture.in_use ? wording("off-in-use") : null);
         };
         return tile;
       }),

@@ -1,9 +1,9 @@
 // The chat's messages: the list of the branch in view (`drawMessages`), and a message with its tools: versions,
-// Regenerate, Continue (steered by the field's words, `goOn`), "Generate reply", and its menu "Message options" (copy, branch, edit, read aloud, delete),
+// Regenerate, Continue (steered by the field's words, `goOn`), "Generate reply", and its menu "Message options" (copy, branch, edit, quote, read aloud, delete),
 // in `.tools` after a reply's (i), its statistics (stats.ts).
 //
 // A message is `article.message`: `.message-head` (`.avatar`, `.speaker`, whose tooltip says its tokens),
-// `.bubble > .text` (narration.ts) or a picture with its own menu (pictures.ts), what the user attached over the
+// `.bubble > .text` (narration.ts, under a sent quote, quote.ts; "Quote" takes the selection caught as the menu opens) or a picture with its own menu (pictures.ts), what the user attached over the
 // bubble (`.attached-stack`), and `.actions`. Its menu places itself in the window
 // (`menuOn` with `float`), and stays open as the list is drawn anew (`openMenu`). A click on a reply, not on one of its controls or its words being selected, chooses it
 // (`.chosen`, `choose`), for the side panel's "Used in this reply"; a second click lets it go. The user's round is the persona's, else the account's; a chat
@@ -12,8 +12,10 @@
 // model thinks before a reply's first word, one grey line under its head says the newest sentence of its thinking in
 // the bubble's place (`showThinking`, `.thinking`). A reply without words yet has the typing sign in its bubble
 // (`typingSign`), and so has the bubble that stands in its place from Send until its message comes (`asked`). A reply
-// cut off or broken off says so in a line under its bubble, from what the message keeps (ending.ts).
+// cut off or broken off says so in a line under its bubble, from what the message keeps (ending.ts). The line where
+// the AI's reading begins is placed among the messages by reading-start.ts.
 import { showRound } from "../account";
+import { setOff } from "../off";
 import type { ChatCharacter } from "../api/generated/ChatCharacter";
 import type { ChatView } from "../api/generated/ChatView";
 import type { MessageView } from "../api/generated/MessageView";
@@ -28,12 +30,14 @@ import { deleteItem } from "../library/library-actions";
 import { narrated } from "../narration";
 import { markdown } from "../card/card-text";
 import { chatLayout } from "../theme";
-import { readAloud, spoken, stopReading } from "../voice/voice";
+import { inVoices, readAloud, spoken, stopReading } from "../voice/voice";
 import { speakerOf } from "./panel";
 import { attachedTo, avatar, pictureOf } from "./pictures";
+import { placeReadingLine } from "./reading-start";
 import { statsButton } from "./stats";
 import { forget, keep, kept } from "../unsaved";
 import { typed } from "./composer";
+import { keepQuote, quotedText, selectedIn, sentQuote } from "./quote";
 import { act, branch, failed, idle, reply, show, tell, type Screen } from "./screen";
 import { wording } from "../language/language";
 
@@ -53,6 +57,7 @@ export function drawMessages(s: Screen): void {
     }),
   );
   if (s.asked !== null && (messages.at(-1)?.id ?? -1) === s.asked) s.list.append(waitingNode(s));
+  placeReadingLine(s);
   if (typing) {
     const area = s.list.querySelector("textarea");
     area?.focus();
@@ -103,20 +108,28 @@ export const replierName = (view: ChatView, message: MessageView | undefined): s
  * without one by the account's.
  */
 function head(s: Screen, message: MessageView): HTMLElement {
-  const by = (picture: HTMLElement | null, ...name: (Node | string | undefined)[]) =>
-    el("div", { className: "msg-head" }, picture, el("span", { className: "speaker semi", title: wording("messages-tokens", { count: message.tokens }) }, ...name));
-  if (message.role === "system") return by(null, wording("theme-system"));
+  const by = (picture: HTMLElement | null) =>
+    el("div", { className: "msg-head" }, picture, el("span", { className: "speaker semi", title: wording("messages-tokens", { count: message.tokens }) }, speakerName(s, message)));
+  if (message.role === "system") return by(null);
   const { persona, characters } = s.view!;
   if (message.role === "assistant") {
     const one = speakerOf(characters, message.speaker_id);
-    return by(one ? avatar(one) : characters.length ? null : aiRound(), replierName(s.view!, message));
+    return by(one ? avatar(one) : characters.length ? null : aiRound());
   }
   const me = el("span", { className: `initial initial-sm avatar own${persona ? " of-persona" : ""}`, ariaHidden: "true" });
   if (persona) showRound(me, persona);
   else if (s.account) showRound(me, s.account);
+  return by(me);
+}
+
+/** The name a message's head shows: the character's, the persona's, else the account's or "You"; also a quote's. */
+function speakerName(s: Screen, message: MessageView): string {
+  if (message.role === "system") return wording("theme-system");
+  const { persona, characters } = s.view!;
+  if (message.role === "assistant") return replierName(s.view!, message);
   // The user's name stands alone, no "(you)" (the owner, 2026-11-17). Without a character the user is the account.
-  if (persona) return by(me, persona.name);
-  return by(me, !characters.length && s.account ? s.account.name : wording("messages-you-2"));
+  if (persona) return persona.name;
+  return !characters.length && s.account ? s.account.name : wording("messages-you-2");
 }
 
 function messageNode(s: Screen, message: MessageView, isNewest: boolean): HTMLElement {
@@ -146,10 +159,10 @@ function messageNode(s: Screen, message: MessageView, isNewest: boolean): HTMLEl
   const inside = message.picture
     ? pictureOf(s, message, () => void deleteFrom(s, message))
     : el("div", { className: "text" }, ...(message.complete || message.content ? written(s.view!, message) : [typingSign()]));
-  const bubble = el("div", { className: `bubble${message.picture ? " painted" : ""} ${mine ? "msg-indent-end" : "msg-indent"}` }, inside);
-  // What the user attached stands over the bubble; a message of nothing else has no bubble.
+  const bubble = el("div", { className: `bubble${message.picture ? " painted" : ""} ${mine ? "msg-indent-end" : "msg-indent"}` }, sentQuote(message), inside);
+  // What the user attached stands over the bubble; a message of nothing else, not even a quote, has no bubble.
   const attached = attachedTo(message);
-  const body = attached ? el("div", { className: "attached-stack flex f-col g-8 minw0" }, attached, ...(message.content.trim() ? [bubble] : [])) : bubble;
+  const body = attached ? el("div", { className: "attached-stack flex f-col g-8 minw0" }, attached, ...(message.content.trim() || message.quote ? [bubble] : [])) : bubble;
   const tools = done && !message.picture ? el("div", { className: "tools flex reveal" }, statsButton(s.node, message), more(s, message, isNewest)) : null;
   shown.append(el("div", { className: mine ? "bubble-row jc-e" : "bubble-row" }, ...(mine ? [tools, body] : [body, tools])));
   if (s.thinking?.id === message.id) thinkingLine(shown, s.thinking.line);
@@ -205,18 +218,18 @@ function thinkingLine(shown: HTMLElement, line: string): void {
   shown.classList.add("thinking");
 }
 
-/** Reads `message` aloud, after stopping what was read before, a character's reply in its card's voice; the menu says "Stop reading" meanwhile. */
+/** Reads `message` aloud, after stopping what was read before, a character's speech in its card's voice; the menu says "Stop reading" meanwhile. */
 function read(s: Screen, message: MessageView): void {
   s.reading = message.id;
   s.render();
   const characters = s.view!.characters;
   const one = message.role === "assistant" && characters.length ? speakerOf(characters, message.speaker_id) : undefined;
-  readAloud(spoken(message.content), s.voice!.rate, (why) => {
+  readAloud(inVoices(message.content, one?.card_id), s.voice!.rate, (why) => {
     if (why) failed(s, why);
     if (s.reading === message.id) s.reading = null;
     else if (!why) return;
     s.render();
-  }, one ? { card: one.card_id } : {});
+  });
 }
 
 /** Not every page may write to the clipboard (a page served over plain http may not). */
@@ -248,11 +261,13 @@ const deleteFrom = (s: Screen, message: MessageView, only = false) =>
  * no message of a chat in the Trash has one.
  */
 function more(s: Screen, message: MessageView, isNewest: boolean): HTMLElement {
-  const still = !idle(s);
+  const still = idle(s) ? undefined : wording("off-reply");
   const items: MenuItem[] = [
-    { label: wording("mcp-copy"), shape: "copy", action: () => void copy(s, message.content) },
+    { label: wording("mcp-copy"), shape: "copy", action: () => void copy(s, quotedText(message.content, message.quote)) },
     ...(isNewest ? [] : [{ label: wording("messages-branch-from-here"), shape: "branch" as const, off: still, action: () => branch(s, message.id) }]),
     { label: wording("messages-edit-message"), shape: "edit", action: () => edit(s, message) },
+    // A message of attachments alone shows no words to quote.
+    ...(message.content.trim() ? [{ label: wording("messages-quote"), shape: "reply" as const, action: () => quote(s, message, caughtFor(s, message) ?? shownText(button) ?? message.content) }] : []),
     // The voice reads once it is downloaded, or at once where it is at a provider.
     ...(!(s.voice?.state === "ready" || s.voice?.at_provider) || !spoken(message.content).trim()
       ? []
@@ -264,8 +279,37 @@ function more(s: Screen, message: MessageView, isNewest: boolean): HTMLElement {
     { ...deleteItem(() => void deleteFrom(s, message)), off: still, ...(message.swipes.length > 1 ? { label: wording("messages-delete-versions", { count: message.swipes.length }) } : {}) },
   ];
   const button = el("button", { type: "button", className: "btn btn-quiet btn-icon", ariaLabel: wording("messages-message-options") }, icon("more"));
+  const take = () => caught.set(s, { id: message.id, words: selectedIn(textOf(button)) });
+  button.addEventListener("pointerdown", take);
+  button.addEventListener("keydown", take);
   // In Plain the button ends the name's line, and the menu opens back from there.
   return menuOn(button, items, chatLayout() === "plain" ? "end" : true);
+}
+
+/**
+ * The words selected in a message's text as its menu opened, by screen: the click on the menu may take the selection
+ * away, and the list drawn anew under the open menu makes its button and items anew.
+ */
+const caught = new WeakMap<Screen, { id: number; words: string | null }>();
+
+/** The words caught as the menu of `message` opened; null where none were selected. */
+const caughtFor = (s: Screen, message: MessageView) => {
+  const words = caught.get(s);
+  return words?.id === message.id ? words.words : null;
+};
+
+/** The words element of the message whose menu `button` is. */
+const textOf = (button: HTMLElement) => button.closest("article")?.querySelector(".bubble .text") ?? null;
+
+/** The words the message of the menu `button` shows, plain; null where it shows none. */
+const shownText = (button: HTMLElement) => textOf(button)?.textContent?.trim() || null;
+
+/** Puts `words` of `message` in the strip above the field for the next message, in place of a quote waiting there. */
+function quote(s: Screen, message: MessageView, words: string): void {
+  s.quote = { words, from: message.id, name: speakerName(s, message) };
+  keepQuote(s);
+  s.render();
+  s.input.focus();
 }
 
 /**
@@ -276,11 +320,10 @@ function more(s: Screen, message: MessageView, isNewest: boolean): HTMLElement {
 function actions(s: Screen, message: MessageView, isNewest: boolean): HTMLElement | null {
   const row = el("div", { className: "acts reveal" });
   // While the characters reply by themselves, as while a reply or the user's message is written, a message is only read.
-  const free = idle(s);
+  const still = idle(s) ? null : wording("off-reply");
   /** An action as its icon, named for screen readers and on hover. */
-  const button = (label: string, shape: IconName, run: () => void, enabled = free, title = label) => {
-    const added = iconButton(label, title, shape, run);
-    added.disabled = !enabled;
+  const button = (label: string, shape: IconName, run: () => void, off = still, title = label) => {
+    const added = setOff(iconButton(label, title, shape, run), off);
     row.append(added);
   };
   const { swipes } = message;
@@ -291,20 +334,20 @@ function actions(s: Screen, message: MessageView, isNewest: boolean): HTMLElemen
       act(s, async () => {
         s.view = await moveHead(s.chatId, { message_id: swipes[at + step], follow: true });
       });
-    button(wording("messages-previous-version"), "left", to(-1), free && at > 0);
+    button(wording("messages-previous-version"), "left", to(-1), still ?? (at > 0 ? null : wording("off-first-one")));
     row.append(el("span", { className: "count meta", title: wording("messages-version-of", { at: at + 1, count: swipes.length }) }, wording("card-texts-greeting-at", { at: at + 1, count: swipes.length })));
-    button(wording("messages-next-version"), "right", to(1), free && at < swipes.length - 1);
+    button(wording("messages-next-version"), "right", to(1), still ?? (at < swipes.length - 1 ? null : wording("off-last-one")));
   }
   if (isNewest && message.role === "assistant") {
     button(wording("messages-write-again"), "regenerate", () => act(s, () => reply(s, { regenerate: true })));
     // A reply without words has nothing to go on from.
-    if (message.content.trim() && !message.picture) button(wording("messages-continue-reply"), "continue", () => act(s, () => goOn(s)), free, wording("messages-continue-uses-what-you"));
+    if (message.content.trim() && !message.picture) button(wording("messages-continue-reply"), "continue", () => act(s, () => goOn(s)), still, wording("messages-continue-uses-what-you"));
   }
   // It shows after a reply failed, and in a chat of several characters under the newest message whoever
   // wrote it: there one of them may reply to another.
   const several = (s.view?.characters.length ?? 0) > 1;
   if (isNewest && (message.role === "user" || several)) {
-    row.append(el("button", { type: "button", className: "btn btn-quiet btn-sm generate", disabled: !free, onclick: () => act(s, () => reply(s)) }, icon("reply", 14), wording("messages-generate-reply")));
+    row.append(setOff(el("button", { type: "button", className: "btn btn-quiet btn-sm generate", onclick: () => act(s, () => reply(s)) }, icon("reply", 14), wording("messages-generate-reply")), still));
   }
   return row.childElementCount ? row : null;
 }

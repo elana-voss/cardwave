@@ -49,6 +49,10 @@ dice: boolean,
  */
 names: boolean, 
 /**
+ * The names the names tool never gives, as the user wrote them (`tools::names::excluded`).
+ */
+excluded_names: string, 
+/**
  * The folder of files and commands, as the user gave it.
  */
 folder: string | null, };

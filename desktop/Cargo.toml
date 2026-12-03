@@ -29,6 +29,14 @@ anyhow.workspace = true
 rfd = { version = "0.15", default-features = false, features = ["gtk3"] }
 # A second start brings the open window up instead (`main`).
 tauri-plugin-single-instance = "2"
+# The system's notification when a reply is ready, failed or a tool waits (`notify`), from Rust alone: the
+# pages get none of its commands. Pinned: src/notify.rs's `app_id` copies this version's own rule.
+tauri-plugin-notification = "=2.8.1"
+
+# Windows' own setting of the app's notifications (src/notify.rs alone): the version and the feature
+# tauri-winrt-notification already brings.
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = ["UI_Notifications"] }
 
 # The microphone in the window (src/microphone.rs): the WebKitGTK that Tauri itself uses, so nothing new is built.
 [target.'cfg(target_os = "linux")'.dependencies]

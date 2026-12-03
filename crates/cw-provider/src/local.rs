@@ -170,7 +170,7 @@ pub(crate) fn folder_at(base_url: &str) -> Option<PathBuf> {
 
 /// Whether `base_url` is This computer's.
 pub fn at(base_url: &str) -> bool {
-    crate::host(base_url).is_some_and(|(host, _)| host == HOST)
+    crate::typed::host(base_url).is_some_and(|(host, _)| host == HOST)
 }
 
 /// Whether `request` is for This computer.

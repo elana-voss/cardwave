@@ -14,6 +14,7 @@ import { tagWord } from "../content-level";
 import { el, latest, noticeBox, pill, searchField } from "../dom";
 import { sheet } from "../dialogs";
 import { icon } from "../icons";
+import { isOff, setOff } from "../off";
 import { wording } from "../language/language";
 
 /** With more tags than this to choose from, they can be searched. */
@@ -69,16 +70,16 @@ export function sortFilter<S extends string>(
     const order = (value: S) => {
       sort = value;
       for (const [at, node] of orders.entries()) node.ariaPressed = String(sorts[at][0] === value);
-      if (!tagged) clear.disabled = sort === own;
+      if (!tagged) setOff(clear, sort === own ? wording("off-nothing-chosen") : null);
     };
     const orders = sorts.map(([value, label]) => pill(label, value === sort, () => order(value)));
     const why = waits?.();
-    if (why) for (const one of orders) one.disabled = true;
+    if (why) for (const one of orders) setOff(one, why);
 
     const apply = el("button", { type: "button", className: "btn btn-primary" }, wording("sort-filter-apply"));
-    const clear = el("button", { type: "button", className: "btn btn-secondary", disabled: true }, wording("sort-filter-clear-all"));
+    const clear = setOff(el("button", { type: "button", className: "btn btn-secondary" }, wording("sort-filter-clear-all")), wording("off-nothing-chosen"));
     const tagged = read && tagsPart(read, asked.tags ?? [], clear, () => box.querySelector("button")?.focus());
-    if (!tagged) clear.disabled = sort === own;
+    if (!tagged) setOff(clear, sort === own ? wording("off-nothing-chosen") : null);
     // With nothing left to clear it cannot be pressed, so the focus goes on to what is done next.
     clear.onclick = () => {
       if (tagged) tagged.clear();
@@ -148,11 +149,11 @@ function tagsPart(read: (tags: string[]) => Promise<TagCount[]>, first: string[]
     (found) => {
       // As the server writes them now, which is how their pills are called: a tag is given up by its pill's name.
       tags = found.filter((tag) => tag.chosen).map(({ tag }) => tag);
-      clear.disabled = tags.length === 0;
+      setOff(clear, tags.length === 0 ? wording("off-nothing-chosen") : null);
       lines = found.map(({ tag, cards, chosen }) => {
         const node = pill(tagWord(tag), chosen, () => choose(chosen ? tags.filter((other) => other !== tag) : [...tags, tag], () => focus(tag)));
         // One that would leave no card cannot be pressed; one that is chosen can always be given up.
-        node.disabled = cards === 0 && !chosen;
+        setOff(node, cards === 0 && !chosen ? wording("off-tag-no-cards") : null);
         return { tag, node };
       });
       find.hidden = lines.length <= FIND_FROM;
@@ -169,8 +170,8 @@ function tagsPart(read: (tags: string[]) => Promise<TagCount[]>, first: string[]
    * tag that can be pressed, else where `lost` puts it: never to nothing.
    */
   function focus(held: string): void {
-    const own = lines.find(({ tag, node }) => tag === held && !node.disabled)?.node;
-    const first = lines.find(({ node }) => !node.hidden && !node.disabled)?.node;
+    const own = lines.find(({ tag, node }) => tag === held && !isOff(node))?.node;
+    const first = lines.find(({ node }) => !node.hidden && !isOff(node))?.node;
     const next = own ?? (find.hidden ? first : field);
     if (next) next.focus();
     else lost();
@@ -179,7 +180,7 @@ function tagsPart(read: (tags: string[]) => Promise<TagCount[]>, first: string[]
   /** Makes `chosen` the panel's choice of tags, and says where the focus goes when the tags are drawn anew. */
   function choose(chosen: string[], then: () => void): void {
     tags = chosen;
-    clear.disabled = tags.length === 0;
+    setOff(clear, tags.length === 0 ? wording("off-nothing-chosen") : null);
     // At once, before the server has said which tags are left: the pills say what was pressed.
     for (const { tag, node } of lines) node.ariaPressed = String(tags.includes(tag));
     after = then;

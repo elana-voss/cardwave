@@ -10,7 +10,7 @@ bottom to top: an area imports only the shared parts, its own files and areas of
 areas use each other (two in one layer do not import each other). Tests count as their module's area. Read
 are every relative path in a string ("../chat/title", vi.mock's too) of the .ts files.
 
-A library in WRAPPED is named (imported, its types too) only in the area that wraps it and in the files of
+A library in WRAPPED is named (imported, its types too) only in the area or file that wraps it and in the files of
 REMAINDER, which still name it; tests may name it to build what they feed their module (a three.js scene).
 """
 
@@ -35,8 +35,8 @@ LAYERS = [
     ["views"],
     ["main"],
 ]
-# Each library and the area that wraps it.
-WRAPPED = {"three": "figures", "@pixiv/three-vrm": "figures"}
+# Each library and the area, or the one shared file, that wraps it.
+WRAPPED = {"three": "figures", "@pixiv/three-vrm": "figures", "uqr": "qr.ts"}
 # The files outside its area that still name a wrapped library (the audit by Fable over 167-171, finding 3).
 REMAINDER = {"companion/figure.ts", "companion/clips.ts", "companion/ground.ts"}
 LIBRARY = re.compile(r"""(?:\bfrom\s*|\bimport\s*\(?\s*)(["'])((?:@[^/"'\n]+/)?[^./"'\n][^/"'\n]*)(?:/[^"'\n]*)?\1""")
@@ -78,7 +78,7 @@ def library_uses():
                 for n, line in enumerate(text, 1):
                     for m in LIBRARY.finditer(line):
                         lib = m.group(2)
-                        if lib in WRAPPED and area(rel) != WRAPPED[lib]:
+                        if lib in WRAPPED and WRAPPED[lib] not in (area(rel), rel):
                             yield rel, n, lib
 
 
@@ -93,7 +93,7 @@ def main(args):
             print(f"{a} -> {b} {count}" + (" cycle" if (b, a) in edges else ""))
         return 0
     bad = [f"web/src/{rel}:{n}: {spec} ({a} -> {b})" for rel, n, spec, a, b in imports() if forbidden(a, b)]
-    bad += [f"web/src/{rel}:{n}: {lib} (only {WRAPPED[lib]}/ names it)" for rel, n, lib in library_uses()]
+    bad += [f"web/src/{rel}:{n}: {lib} (only {WRAPPED[lib]} names it)" for rel, n, lib in library_uses()]
     if bad:
         print("\n".join(bad))
     return 1 if bad else 0

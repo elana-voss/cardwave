@@ -1,5 +1,5 @@
 //! A model's thinking, told apart from its reply: what a provider sends as
-//! `reasoning_content` or `reasoning` beside the reply's text (`provider::read_event`),
+//! `reasoning_content` or `reasoning` beside the reply's text (`openai::read`),
 //! and a `<think>…</think>` part the text begins with (`Inline`). Thinking is
 //! never stored, so it stays out of memory, copy, search and later prompts; a
 //! chat shows only its newest sentence while the model thinks

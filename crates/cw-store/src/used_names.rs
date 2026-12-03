@@ -1,10 +1,12 @@
-//! The names a chat's names tool used (`tools::names::Storage`):
-//! `chat_used_names`, a row per name, which goes with its chat.
+//! What a chat's names tool asks (`tools::names::Storage`): the names it used
+//! (`chat_used_names`, a row per name, which goes with its chat) and those of
+//! the chat's people.
 
 use cw_coding::tools::names::Storage;
 use rusqlite::params;
 
 use crate::Db;
+use crate::chat_characters::cast_of;
 
 impl Storage for Db {
     fn used_names(&self, chat_id: i64) -> anyhow::Result<(Vec<String>, Vec<String>)> {
@@ -40,6 +42,20 @@ impl Storage for Db {
                 }
             }
             done.commit()
+        })?)
+    }
+
+    fn people_names(&self, chat_id: i64) -> anyhow::Result<Vec<String>> {
+        Ok(self.with(|conn| {
+            let cast = cast_of(conn, chat_id)?;
+            let mut names: Vec<String> = cast.into_iter().map(|(_, name)| name).collect();
+            let mut persona = conn.prepare_cached(
+                "select p.name from chats c join personas p on p.id = c.persona_id where c.id = ?1",
+            )?;
+            for name in persona.query_map([chat_id], |row| row.get(0))? {
+                names.push(name?);
+            }
+            Ok(names)
         })?)
     }
 }

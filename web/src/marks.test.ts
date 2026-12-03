@@ -60,6 +60,14 @@ test("single quotes are no speech, nor a quotation mark right after a digit, whi
   expect(marks("「彼は『はい』と」")).toBe("<s>「彼は<s>『はい』</s>と」</s>");
 });
 
+test("a quote in another sign within a quote, and an inch mark, do not end it", () => {
+  expect(marks('“She said "go away" to me,” he says.')).toBe('<s>“She said "go away" to me,”</s> he says.');
+  expect(marks("„Er sagt «geh» zu mir“, sagt sie.")).toBe("<s>„Er sagt «geh» zu mir“</s>, sagt sie.");
+  expect(marks('“Hi" he says. “Go”')).toBe('<s>“Hi"</s> he says. <s>“Go”</s>');
+  expect(marks(`"I am 5'4" tall," she says.`)).toBe(`<s>"I am 5'4" tall,"</s> she says.`);
+  expect(marks(`"I am 5'4" she says. "Yes."`)).toBe(`<s>"I am 5'4"</s> she says. <s>"Yes."</s>`);
+});
+
 test("crossing marks: the one begun later ends with the earlier, its own end shows as written", () => {
   expect(marks('*She says "hello* there"')).toBe('<i>She says <s>"hello</s></i> there"');
   expect(marks('"She *nods" and smiles*')).toBe('<s>"She <i>nods</i>"</s> and smiles*');

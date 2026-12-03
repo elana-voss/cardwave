@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio::time::timeout;
 
+use super::model::TITLE;
 use super::server::{Server, Socket, WAIT, event};
 
 pub const DONE: &[u8] = b"data: [DONE]\n\n";
@@ -87,6 +88,21 @@ impl Provider {
     }
 
     /// The next request the server makes.
+    /// The chat's next request for a reply, its title asked aside answered
+    /// with "A chat" (`chats::title`).
+    pub async fn next_reply(&mut self) -> Asked {
+        loop {
+            let asked = self.next().await;
+            if !has(&asked.body["messages"], TITLE) {
+                return asked;
+            }
+            asked
+                .answer
+                .send([says("A chat").as_slice(), DONE].concat())
+                .unwrap();
+        }
+    }
+
     pub async fn next(&mut self) -> Asked {
         timeout(WAIT, self.asked.recv())
             .await

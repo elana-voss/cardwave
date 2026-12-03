@@ -16,7 +16,6 @@ use common::Scratch;
 use common::server::{Server, start};
 use cw_accounts::users;
 use cw_ccv4::png::{self, Container};
-use cw_key::FILE_NAME;
 use cw_library::cards;
 use cw_library::thumbnails::{self, Kept, Size, Turns};
 use cw_library::trash;
@@ -105,16 +104,6 @@ fn make(db: &Db, user: i64, version: i64) -> Option<Vec<u8>> {
     thumbnails::make(db, turn, user, version, Size::Row).unwrap()
 }
 
-/// The database of a running server, through a connection of its own.
-fn database(server: &Server) -> Db {
-    let options = server.options();
-    Db::open(
-        &options.data_dir.join(FILE_NAME),
-        options.key.given().unwrap(),
-    )
-    .unwrap()
-}
-
 #[tokio::test]
 async fn a_list_gets_the_picture_scaled_down_to_fill_its_box_in_its_own_shape() {
     let server = start().await;
@@ -180,7 +169,7 @@ async fn a_picture_no_larger_than_the_box_is_answered_as_it_is() {
         assert_eq!(headers["content-type"], "image/png");
     }
     // Nothing is kept for them.
-    assert_eq!(kept(&database(&server)), []);
+    assert_eq!(kept(&server.db()), []);
 }
 
 #[tokio::test]
@@ -280,7 +269,7 @@ async fn a_small_picture_is_made_once_and_kept_with_the_picture_it_is_of() {
     let (card, first) = (imported["card_id"].clone(), imported["version_id"].clone());
     let first = first.as_i64().unwrap();
     let (_, small) = server.download(&address(first, "96x128")).await;
-    let db = database(&server);
+    let db = server.db();
     assert_eq!(kept(&db), [(96, 128)]);
 
     // It is read from there the next time, not made again.
@@ -338,7 +327,7 @@ async fn small_pictures_of_a_size_no_list_asks_for_go_at_the_start() {
     let version = add(&server, file(fields(1200, 1500))).await;
     server.download(&address(version, "96x128")).await;
     {
-        let db = database(&server);
+        let db = server.db();
         db.with(|conn| {
             conn.execute(
                 "insert into thumbnails select blob_id, 40, 60, data from thumbnails",
@@ -350,7 +339,7 @@ async fn small_pictures_of_a_size_no_list_asks_for_go_at_the_start() {
     }
 
     let server = server.restart().await;
-    assert_eq!(kept(&database(&server)), [(96, 128)]);
+    assert_eq!(kept(&server.db()), [(96, 128)]);
 }
 
 #[tokio::test]
@@ -370,7 +359,7 @@ async fn a_picture_that_cannot_be_read_is_answered_whole() {
         assert_eq!(answered, broken);
         assert_eq!(headers["content-type"], "image/png");
     }
-    assert_eq!(kept(&database(&server)), []);
+    assert_eq!(kept(&server.db()), []);
 }
 
 #[tokio::test]
@@ -382,7 +371,7 @@ async fn a_picture_of_too_many_pixels_is_answered_whole() {
     let (headers, answered) = server.download(&address(version, "96x128")).await;
     assert_eq!(answered, vast);
     assert_eq!(headers["content-type"], "image/png");
-    assert_eq!(kept(&database(&server)), []);
+    assert_eq!(kept(&server.db()), []);
 
     // Just under them it is made small.
     let large = file(GrayImage::new(8000, 3999));
@@ -445,7 +434,7 @@ async fn pictures_asked_for_at_once_are_each_made_and_kept_once() {
         assert!(width >= wide && height >= high, "{address}");
         assert!(width == wide || height == high, "{address}");
     }
-    let boxes = kept(&database(&server));
+    let boxes = kept(&server.db());
     assert_eq!(boxes.len(), 12, "{boxes:?}");
 }
 
@@ -473,7 +462,7 @@ async fn the_cache_is_as_large_as_its_small_pictures_and_is_cleared_without_the_
     server.download(&address(little, "96x128")).await;
     assert_eq!(cached(&server).await, both);
 
-    let db = database(&server);
+    let db = server.db();
     let pictures = |db: &Db| -> i64 {
         db.with(|conn| conn.query_row("select count(*) from blobs", [], |r| r.get(0)))
             .unwrap()

@@ -3,6 +3,8 @@
 // servers on this computer it offers. The server is a stand-in (`../api/client`): the list of providers is
 // `LIST`, and a test says what a search or an asking for models answers.
 import { beforeEach, expect, test, vi } from "vitest";
+import { isOff, offReason } from "../off";
+import { wording } from "../language/language";
 import { findProvider, getProviders, listModels } from "../api/client";
 import type { KnownProvider } from "../api/generated/KnownProvider";
 import type { ProviderView } from "../api/generated/ProviderView";
@@ -90,7 +92,7 @@ const NOTHING = { recognised: false, several: false, byHand: false, unknown: fal
 test("without a key the step says nothing of one and cannot go on, but for a server on this computer", async () => {
   await make();
   expect(state()).toEqual(NOTHING);
-  expect(button("Continue").disabled).toBe(true);
+  expect(isOff(button("Continue"))).toBe(true);
   // The empty field says what is missing; the way elsewhere stands beside Continue; what a server on this
   // computer answers comes under its line, before Continue.
   expect([step.key.placeholder, elsewhere.parentElement, elsewhere.hidden]).toEqual(["Paste your key here", button("Continue").parentElement, false]);
@@ -104,7 +106,7 @@ test("a key that is recognised names its provider, and Continue goes on with tha
   key("  sk-or-v1-0123456789abcdef ");
   expect(state()).toEqual({ ...NOTHING, recognised: true });
   expect(part(".recognised b").textContent).toBe("OpenRouter");
-  expect(button("Continue").disabled).toBe(false);
+  expect(isOff(button("Continue"))).toBe(false);
   submit();
   expect(went).toEqual([{ base_url: "https://openrouter.ai/api/v1", key: { api_key: "sk-or-v1-0123456789abcdef" } }]);
 });
@@ -119,12 +121,12 @@ test("a key that several providers' keys begin as has the user choose between th
     ["OpenAI", "false"],
   ]);
   // Not before one is chosen.
-  expect(button("Continue").disabled).toBe(true);
+  expect(isOff(button("Continue"))).toBe(true);
   submit();
   expect(went).toEqual([]);
   pills()[1].click();
   expect(pills().map((pill) => pill.ariaPressed)).toEqual(["false", "true"]);
-  expect(button("Continue").disabled).toBe(false);
+  expect(isOff(button("Continue"))).toBe(false);
   submit();
   expect(went).toEqual([{ base_url: "https://api.openai.com/v1", key: { api_key: "sk-0123456789abcdef" } }]);
   // Another key is another choice: the one made is not kept for a key that is one provider's.
@@ -132,7 +134,7 @@ test("a key that several providers' keys begin as has the user choose between th
   expect(state()).toEqual({ ...NOTHING, recognised: true });
   key("sk-0123456789abcdefg");
   expect(pills().map((pill) => pill.ariaPressed)).toEqual(["false", "false"]);
-  expect(button("Continue").disabled).toBe(true);
+  expect(isOff(button("Continue"))).toBe(true);
 });
 
 test("a key that is not recognised has the provider set by hand, and so has one the user says is another's, until another key is typed", async () => {
@@ -141,7 +143,7 @@ test("a key that is not recognised has the provider set by hand, and so has one 
   expect(state()).toEqual({ ...NOTHING, byHand: true, unknown: true, noKey: false });
   // "Find by name" first, which goes on by what it finds: Continue stays, greyed, Enter in the key's field goes
   // nowhere, and the way elsewhere is not there beside the switch's "Enter address".
-  expect([shows('input[name="find"]'), shows('input[name="base_url"]'), button("Continue").disabled, elsewhere.hidden]).toEqual([true, false, true, true]);
+  expect([shows('input[name="find"]'), shows('input[name="base_url"]'), isOff(button("Continue")), elsewhere.hidden]).toEqual([true, false, true, true]);
   submit();
   expect(went).toEqual([]);
 
@@ -359,7 +361,7 @@ test("until the list of providers has come nothing is said of a key", async () =
   step.node.hidden = false;
   key("0123456789abcdef");
   expect(state()).toEqual({ ...NOTHING, noKey: false });
-  expect(button("Continue").disabled).toBe(true);
+  expect(offReason(button("Continue"))).toBe(wording("off-wait"));
   come(LIST);
   await vi.waitFor(() => expect(state()).toEqual({ ...NOTHING, byHand: true, unknown: true, noKey: false }));
 });

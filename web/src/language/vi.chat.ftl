@@ -49,6 +49,8 @@ composer-message-improved = Đã cải thiện tin nhắn.
 composer-message-written-for-you = Đã viết tin nhắn giúp bạn.
 composer-message-2 = Nhắn cho { $whom }
 composer-replies = { $name } trả lời
+composer-remove-the-quote = Bỏ trích dẫn
+composer-write-a-message-to-go = Viết tin nhắn kèm theo trích dẫn
 
 ## dictate (chat/dictate.ts)
 
@@ -85,6 +87,7 @@ messages-message-and-the-after = Đã xóa tin nhắn và { $after } sau nó.
 messages-message-deleted = Đã xóa tin nhắn.
 messages-branch-from-here = Thử hướng khác từ đây
 messages-edit-message = Sửa tin nhắn
+messages-quote = Trích dẫn
 messages-stop-reading = Dừng đọc
 messages-read-aloud = Đọc to
 messages-message-options = Tùy chọn tin nhắn
@@ -141,6 +144,8 @@ panel-left-out = Không dùng trong cuộc trò chuyện này
 panel-in-trash-2 = Trong Thùng rác
 panel-used-in-last-reply = Đã dùng ở câu trả lời trước
 panel-used-in-this-reply = Đã dùng ở câu trả lời này
+panel-memorized-from-last-reply = Đã ghi nhớ từ câu trả lời trước
+panel-memorized-from-this-reply = Đã ghi nhớ từ câu trả lời này
 panel-tools-used = Công cụ đã dùng
 panel-call-not-allowed = không được phép
 panel-call-failed = thất bại
@@ -158,7 +163,6 @@ panel-tool-make-picture = Tạo ảnh
 panel-tool-make-tool = Tạo công cụ
 panel-tool-cardwave = Cardwave
 panel-tool-cardwave-help = Trợ giúp Cardwave
-panel-saved-to-memory = Đã lưu vào ký ức
 panel-this-character-has-no = Nhân vật này không có ảnh.
 panel-show-portrait = Hiện ảnh nhân vật
 panel-add-lorebook-to-chat = Thêm một sổ bối cảnh vào cuộc trò chuyện này
@@ -207,6 +211,7 @@ title-new-chat = Cuộc trò chuyện mới
 chat-open-in-cardwave = Mở trong Cardwave
 chat-compact-chat = Trò chuyện với bạn đồng hành
 chat-read-replies-aloud = Đọc to câu trả lời
+chat-reading-start = Các tin nhắn trước không còn được gửi cho AI
 chat-no-voice = Chưa thiết lập giọng nói: hãy chọn một giọng trong Cài đặt › Giọng nói
 chat-the-card-has-no = Thẻ này không có nhân vật để trò chuyện. Hãy chọn nhân vật khác bằng Đổi nhân vật.
 chat-message = Nhắn cho { $name }
@@ -330,6 +335,7 @@ search-setup-reading-cards-left-2 = Đang đọc nhân vật · còn { $left }
 ## find (shell/find.ts)
 
 find-pages = Trang
+find-messages = Tin nhắn
 find-page = Trang
 
 ## search-panel (shell/search-panel.ts)
@@ -337,8 +343,7 @@ find-page = Trang
 search-panel-nothing-found-for = Không tìm thấy gì cho “{ $asked }”.
 search-panel-show-all = Hiện cả { $count }
 search-panel-open-in-a-new = Mở trong tab mới
-search-panel-what = Nhân vật, cuộc trò chuyện, sổ bối cảnh, ký ức, tài liệu và trang
-search-panel-not-messages = Nội dung tin nhắn không được tìm; hãy thử tìm nhân vật của cuộc trò chuyện.
+search-panel-what = Nhân vật, cuộc trò chuyện và tin nhắn, sổ bối cảnh, ký ức, tài liệu và trang
 
 ## advanced (views/advanced.ts)
 
@@ -365,6 +370,23 @@ chats-couldnt-load = Không tải được các cuộc trò chuyện của bạn
 chats-chat-character-or-card = Tìm cuộc trò chuyện hoặc nhân vật
 chats-with = với { $others }
 chats-from = trong Nhân vật là { $join }
+chats-select = Chọn
+chats-select-chats = Chọn cuộc trò chuyện
+chats-selected = { $count ->
+   *[other] Đã chọn { $count }
+}
+chats-select-all = Chọn tất cả
+chats-select-none = Bỏ chọn tất cả
+chats-select-first = Hãy chọn một cuộc trò chuyện trước
+chats-done-archived = { $count ->
+   *[other] Đã lưu trữ { $count } cuộc trò chuyện.
+}
+chats-done-unarchived = { $count ->
+   *[other] Đã bỏ lưu trữ { $count } cuộc trò chuyện.
+}
+chats-done-trashed = { $count ->
+   *[other] Đã chuyển { $count } cuộc trò chuyện vào Thùng rác.
+}
 
 ## coding-task (views/coding-task.ts)
 

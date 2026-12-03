@@ -163,6 +163,11 @@ library-actions-add-lorebook-sub = Fakten über die Welt, die die KI beim Chatte
 library-actions-export = Exportieren
 library-actions-export-card = Als Kartendatei exportieren
 
+## play-as (card/play-as.ts)
+
+play-as = Diesen Charakter spielen
+play-as-done = „{ $name }“ ist jetzt eine deiner Personas.
+
 ## list-screen (library/list-screen.ts)
 
 list-screen-all = Alle
@@ -313,6 +318,13 @@ card-box-3d-figure = 3D-Figur
 card-box-none-the-companion-shows = Noch keine · Cardwaves eigene Figur steht für den Charakter
 card-box-expressions-none = Noch keine · der Chat zeigt das Bild des Charakters
 card-box-this-cards-chats = Chats dieses Charakters
+card-pictures = Bilder aus Chats
+card-pictures-all-chats = Alle Chats
+card-pictures-from = Aus { $chat }
+card-pictures-picture-from = Bild aus { $chat }, { $when }
+card-pictures-newer = Neueres Bild
+card-pictures-older = Älteres Bild
+card-pictures-show-all = Alle Bilder anzeigen
 
 ## importing (library/importing.ts)
 

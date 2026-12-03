@@ -20,7 +20,10 @@ macro_rules! commands {
             open_logs,
             download_name,
             update_check,
-            update_install
+            update_install,
+            notify,
+            windows_notifications,
+            open_windows_notifications
         )
     };
 }

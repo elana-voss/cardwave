@@ -162,6 +162,11 @@ library-actions-add-lorebook-sub = AI 在聊天时查阅的关于世界的设定
 library-actions-export = 导出
 library-actions-export-card = 导出为角色卡文件
 
+## play-as (card/play-as.ts)
+
+play-as = 扮演这个角色
+play-as-done = “{ $name }”现在是你的人设之一。
+
 ## list-screen (library/list-screen.ts)
 
 list-screen-all = 全部
@@ -312,6 +317,13 @@ card-box-3d-figure = 3D 形象
 card-box-none-the-companion-shows = 还没有 · 用 Cardwave 自带的形象代表角色
 card-box-expressions-none = 还没有 · 聊天中显示角色的图片
 card-box-this-cards-chats = 这个角色的聊天
+card-pictures = 聊天中的图片
+card-pictures-all-chats = 所有聊天
+card-pictures-from = 来自 { $chat }
+card-pictures-picture-from = 来自 { $chat } 的图片，{ $when }
+card-pictures-newer = 较新的图片
+card-pictures-older = 较旧的图片
+card-pictures-show-all = 显示所有图片
 
 ## importing (library/importing.ts)
 

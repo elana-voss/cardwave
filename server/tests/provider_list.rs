@@ -10,7 +10,7 @@
 mod common;
 
 use axum::http::Method;
-use common::api::{Api, JSON, openrouter_mandatory, says};
+use common::api::{Api, JSON, ok_stream, openrouter_mandatory, says};
 use common::server::{Server, event, start};
 use serde_json::{Value, json};
 
@@ -210,10 +210,7 @@ async fn each_kind_is_at_one_provider_and_the_background_at_the_chat_model_is_no
 
 #[tokio::test]
 async fn thinking_is_turned_off_by_the_first_form_the_provider_takes() {
-    let piece = format!(
-        "data: {}\n\ndata: [DONE]\n\n",
-        json!({ "choices": [{ "delta": { "content": "OK" } }] })
-    );
+    let piece = ok_stream();
     let refused = says(400, JSON, r#"{"error":{"message":"unknown parameter"}}"#);
     // It refuses OpenAI's form and takes OpenRouter's.
     let api = Api::start_each(vec![refused.clone(), says(200, STREAM, &piece)]).await;
@@ -268,14 +265,7 @@ async fn thinking_is_turned_off_by_the_first_form_the_provider_takes() {
 
 #[tokio::test]
 async fn a_models_thinking_stays_with_it_when_another_is_taken() {
-    let piece = format!(
-        "data: {}
-
-data: [DONE]
-
-",
-        json!({ "choices": [{ "delta": { "content": "OK" } }] })
-    );
+    let piece = ok_stream();
     let api = Api::start(says(200, STREAM, &piece)).await;
     let server = start().await;
     let id = add(&server, json!({ "base_url": api.url })).await;
@@ -294,10 +284,7 @@ data: [DONE]
 
 #[tokio::test]
 async fn a_provider_at_a_new_address_forgets_how_its_models_think() {
-    let piece = format!(
-        "data: {}\n\ndata: [DONE]\n\n",
-        json!({ "choices": [{ "delta": { "content": "OK" } }] })
-    );
+    let piece = ok_stream();
     let api = Api::start(says(200, STREAM, &piece)).await;
     let server = start().await;
     let id = add(&server, json!({ "base_url": api.url })).await;

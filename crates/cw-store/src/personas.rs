@@ -65,7 +65,6 @@ impl Storage for Db {
             tx.commit()?;
             Ok(id)
         })?;
-        *self.text_vectors() = None;
         Ok(id)
     }
 
@@ -110,7 +109,6 @@ impl Storage for Db {
             tx.commit()?;
             Ok(changed)
         })?;
-        *self.text_vectors() = None;
         Ok(changed == 1)
     }
 

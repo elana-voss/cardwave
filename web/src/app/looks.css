@@ -41,7 +41,7 @@
 :where(:root[data-theme="downtempo"]) .main h2 { color: #c9b8ff; font-weight: 600; }
 :where(:root[data-theme="downtempo"]) :is(.nav, .nav-chat, .rail-ic)[aria-current=page] { background: rgb(178 150 255 / 16%); color: #fff; }
 :where(:root[data-theme="downtempo"]) .create, :where(:root[data-theme="downtempo"]) .btn-primary { background: linear-gradient(135deg, #7fd1c7, #b296ff); color: #15142a; border: none; box-shadow: 0 6px 18px rgb(127 209 199 / 25%); }
-:where(:root[data-theme="downtempo"]) .btn-primary:hover:not(:disabled) { filter: brightness(1.08); box-shadow: 0 8px 24px rgb(178 150 255 / 35%); }
+:where(:root[data-theme="downtempo"]) .btn-primary:hover:not(:disabled, [aria-disabled=true]) { filter: brightness(1.08); box-shadow: 0 8px 24px rgb(178 150 255 / 35%); }
 :where(:root[data-theme="downtempo"]) .bubble { background: rgb(42 41 68 / 80%); }
 :where(:root[data-theme="downtempo"]) .composer { background: rgb(36 35 59 / 85%); box-shadow: 0 8px 30px rgb(5 4 20 / 35%); }
 :where(:root[data-theme="downtempo"]) :focus-visible { outline: 2px solid rgb(127 209 199 / 80%) !important; outline-offset: 2px; }
@@ -74,8 +74,8 @@
 :where(:root[data-theme="outrun"]) h1 { font-family: var(--display); font-weight: 400; color: #ffffff; }
 :where(:root[data-theme="outrun"]) .main h2 { font-weight: 600; color: #ff9bdb; }
 :where(:root[data-theme="outrun"]) :is(.nav, .nav-chat, .rail-ic)[aria-current=page] { background: #2f1a66; color: #ffffff; }
-:where(:root[data-theme="outrun"]) .create, :where(:root[data-theme="outrun"]) .btn-primary:not(:disabled, [aria-disabled=true]), :where(:root[data-theme="outrun"]) .send:not(:disabled) { background: #ffb454; border-color: #ffb454; color: #2a0f00; font-weight: 600; box-shadow: 0 2px 0 #b8681f; }
-:where(:root[data-theme="outrun"]) .create:hover, :where(:root[data-theme="outrun"]) .btn-primary:not(:disabled, [aria-disabled=true]):hover, :where(:root[data-theme="outrun"]) .send:not(:disabled):hover { background: #ffc878; border-color: #ffc878; color: #2a0f00; }
+:where(:root[data-theme="outrun"]) .create, :where(:root[data-theme="outrun"]) .btn-primary:not(:disabled, [aria-disabled=true]), :where(:root[data-theme="outrun"]) .send:not(:disabled, [aria-disabled=true]) { background: #ffb454; border-color: #ffb454; color: #2a0f00; font-weight: 600; box-shadow: 0 2px 0 #b8681f; }
+:where(:root[data-theme="outrun"]) .create:hover, :where(:root[data-theme="outrun"]) .btn-primary:not(:disabled, [aria-disabled=true]):hover, :where(:root[data-theme="outrun"]) .send:not(:disabled, [aria-disabled=true]):hover { background: #ffc878; border-color: #ffc878; color: #2a0f00; }
 :where(:root[data-theme="outrun"]) .bubble { background: #22104d; border: 1px solid #3a2470; }
 :where(:root[data-theme="outrun"]) .me .bubble { background: #2f1a66; }
 :where(:root[data-theme="outrun"]) .composer { background: #1c0d42; border: 1px solid #4a3488; }
@@ -176,7 +176,7 @@
 :where(:root[data-theme="neonwave-dark"]) #titlebar { background: rgb(12 6 32 / 84%); border-bottom-color: #3a3162; }
 :where(:root[data-theme="neonwave-dark"]) .rail-brand { background: linear-gradient(180deg, #00f8ff, #ffffff 50%, #ff0099); -webkit-background-clip: text; background-clip: text; color: transparent; }
 :where(:root[data-theme="neonwave-dark"]) .create, :where(:root[data-theme="neonwave-dark"]) .btn-primary { background: #d6007f; color: #ffffff; }
-:where(:root[data-theme="neonwave-dark"]) .btn-primary:hover:not(:disabled) { background: #b8006d; }
+:where(:root[data-theme="neonwave-dark"]) .btn-primary:hover:not(:disabled, [aria-disabled=true]) { background: #b8006d; }
 :where(:root[data-theme="neonwave-dark"]) .seg .btn[aria-pressed=true] { background: #d6007f; color: #ffffff; }
 :where(:root[data-theme="neonwave-dark"]) .bubble { background: #1a1336; border-color: #3a3162; }
 :where(:root[data-theme="neonwave-dark"]) .composer { background: #1a1336; border-color: #3a3162; }
@@ -202,7 +202,7 @@
 :where(:root[data-theme="neonwave-light"]) #titlebar { background: rgb(191 234 244 / 55%); border-bottom-color: #d9c7e0; }
 :where(:root[data-theme="neonwave-light"]) .rail-brand { background: linear-gradient(180deg, #008b98, #8a2be2 50%, #d1006f); -webkit-background-clip: text; background-clip: text; color: transparent; }
 :where(:root[data-theme="neonwave-light"]) .create, :where(:root[data-theme="neonwave-light"]) .btn-primary { background: #d1006f; color: #ffffff; }
-:where(:root[data-theme="neonwave-light"]) .btn-primary:hover:not(:disabled) { background: #e8207f; }
+:where(:root[data-theme="neonwave-light"]) .btn-primary:hover:not(:disabled, [aria-disabled=true]) { background: #e8207f; }
 :where(:root[data-theme="neonwave-light"]) .seg .btn[aria-pressed=true] { background: #d1006f; color: #ffffff; }
 :where(:root[data-theme="neonwave-light"]) .bubble { background: #fdf4fb; border-color: #d9c7e0; }
 :where(:root[data-theme="neonwave-light"]) .composer { background: #ffffff; border-color: #d9c7e0; }

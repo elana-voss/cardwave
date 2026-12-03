@@ -2,7 +2,7 @@
 //! a flat JSON object, the first name's tags, the surname's own where one is
 //! given (`last_name_*`), the pantheon where the name has one, and the filters
 //! dropped (`relaxed_filters`) where any were, and last the note that the
-//! name is the narrator's until revealed (`reveal`, 5ff9fb2). Its fields are
+//! name is the narrator's until revealed (`reveal`). Its fields are
 //! the database's `TAGS`, in the extension's order rather than theirs.
 
 use serde::Serialize;
@@ -10,14 +10,14 @@ use serde::Serialize;
 use super::picker::Picked;
 
 /// Sent with every name, the last thing the model reads before it writes on
-/// (the extension's `REVEAL_NOTE`, 5ff9fb2).
-pub(crate) const REVEAL: &str = "The narrator's knowledge: write this name only once the user's character hears or reads it (someone says it, it is written somewhere visible), unless the card or the user's instructions say how names are revealed; until then, describe this person.";
+/// (the extension's `REVEAL_NOTE`, 0.5.0, ccb8f62).
+pub(crate) const REVEAL: &str = "The narrator's knowledge: write this name only once the user's character hears or reads it (someone says it, it is written somewhere visible), unless the card or the user's instructions say how names are revealed; until then, describe this person. In the reply where the name first comes out, the narration keeps describing the person until the line that says or shows it.";
 
 /// The answer, its fields in the extension's order.
 #[derive(Serialize)]
 struct Answer<'a> {
     first_name: &'a str,
-    gender: &'a Option<String>,
+    gender: Option<&'a str>,
     language_ethnicity: &'a str,
     race: &'a Option<String>,
     age: &'a [String],
@@ -53,7 +53,7 @@ pub(crate) fn of(picked: &Picked) -> String {
     let first = picked.first;
     let answer = Answer {
         first_name: &first.name,
-        gender: &first.gender,
+        gender: picked.gender,
         language_ethnicity: &first.language_ethnicity,
         race: &first.race,
         age: &first.age,

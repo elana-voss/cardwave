@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, anyhow, ensure};
 use cw_core::NotFound;
+use cw_provider::Tool;
 use rquickjs::function::Rest;
 use rquickjs::{
     CaughtError, Context, Ctx, Exception, Function, Module, Runtime, Value as Js,
@@ -125,32 +126,30 @@ pub struct NewTool {
 }
 
 /// `make_tool` as the model is told of it.
-pub(crate) fn make_definition() -> Value {
-    json!({
-        "type": "function",
-        "function": {
-            "name": MAKE,
-            "description": "Writes a small JavaScript tool for yourself, which you can call like any other tool from then on, in this reply and in later chats. Write one for work you would otherwise do by hand and could get wrong, such as counting, arithmetic, dates, dice or converting units. `code` is an ES module whose default export is a function that is given the call's arguments as one object and returns a string, or a value that is sent to you as JSON; it may be async. It runs in QuickJS without imports or timers, at most 5 seconds of its own and 64 MB. Your tools are its functions, each returning a string and throwing where it fails or is not allowed: listFiles(path), readFile(path), writeFile(path, content), runCommand(command), searchWeb(query), readWebPage(url), makePicture(description); only those you are offered work, as they work for you. Example code: export default function word_count({ text }) { return text.trim().split(/\\s+/).filter(Boolean).length; }",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "name": { "type": "string", "description": "The tool's name: a lowercase letter, then 2 to 31 lowercase letters, digits or underscores, such as word_count" },
-                    "description": { "type": "string", "description": "What the tool does, in one line" },
-                    "parameters": { "type": "object", "description": "The tool's arguments as a JSON schema of type object, such as {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"]}" },
-                    "code": { "type": "string", "description": "The tool's code, an ES module with a default export function" },
-                },
-                "required": ["name", "description", "parameters", "code"],
+pub(crate) fn make_definition() -> Tool {
+    Tool {
+        name: MAKE.to_string(),
+        description: "Writes a small JavaScript tool for yourself, which you can call like any other tool from then on, in this reply and in later chats. Write one for work you would otherwise do by hand and could get wrong, such as counting, arithmetic, dates, dice or converting units. `code` is an ES module whose default export is a function that is given the call's arguments as one object and returns a string, or a value that is sent to you as JSON; it may be async. It runs in QuickJS without imports or timers, at most 5 seconds of its own and 64 MB. Your tools are its functions, each returning a string and throwing where it fails or is not allowed: listFiles(path), readFile(path), writeFile(path, content), runCommand(command), searchWeb(query), readWebPage(url), makePicture(description); only those you are offered work, as they work for you. Example code: export default function word_count({ text }) { return text.trim().split(/\\s+/).filter(Boolean).length; }".to_string(),
+        parameters: json!({
+            "type": "object",
+            "properties": {
+                "name": { "type": "string", "description": "The tool's name: a lowercase letter, then 2 to 31 lowercase letters, digits or underscores, such as word_count" },
+                "description": { "type": "string", "description": "What the tool does, in one line" },
+                "parameters": { "type": "object", "description": "The tool's arguments as a JSON schema of type object, such as {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"]}" },
+                "code": { "type": "string", "description": "The tool's code, an ES module with a default export function" },
             },
-        },
-    })
+            "required": ["name", "description", "parameters", "code"],
+        }),
+    }
 }
 
 /// A written tool as the model is told of it.
-pub(crate) fn definition(tool: &WrittenTool) -> Value {
-    json!({
-        "type": "function",
-        "function": { "name": tool.name, "description": tool.description, "parameters": tool.parameters },
-    })
+pub(crate) fn definition(tool: &WrittenTool) -> Tool {
+    Tool {
+        name: tool.name.clone(),
+        description: tool.description.clone(),
+        parameters: tool.parameters.clone(),
+    }
 }
 
 /// The tool `make_tool`'s `arguments` ask for, where it can be taken: its

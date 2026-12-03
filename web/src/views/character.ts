@@ -6,15 +6,17 @@
 // card-languages.ts's (language bar, "Translate the character…" and the translation shown until Keep all or Undo all), the
 // picture card-picture.ts's (a file, "Make a picture", "Earlier pictures"), the box of chats and lorebooks
 // card-box.ts's, the new card's other ways (generator, interview) card-ways.ts's, the AI tools for the whole card (the sparkle beside the card menu, and the line under the
-// buttons) card-tools.ts's; this file makes the page and draws it (`render`, `drawState`). A new card is made at
+// buttons) card-tools.ts's, "Play as this character" play-as.ts's; this file makes the page and draws it (`render`, `drawState`). A new card is made at
 // the first letter of its title. At 600 px the side column is one grey line (`.fold-line`). Its two views, chosen in
 // the view menu and remembered (`VIEW`): Showcase, and Details (board CardDetails), the texts as lines.
 import { cardThumbnailUrl, changeCard, deleteCard, setSummary } from "../api/client";
+import { setOff } from "../off";
 import { cardItems, starButton } from "../library/library-actions";
 import type { CardEdit } from "../api/generated/CardEdit";
 import type { EditCharacter } from "../api/generated/EditCharacter";
 import { addLines, drawBox } from "../card/card-box";
 import { heroPicture, watchDrags } from "../card/card-picture";
+import { playAsItem } from "../card/play-as";
 import { languageBar, translateDialog, translationView } from "../card/card-languages";
 import { addMode, askMode, modeBar, modesDialog } from "../card/card-modes";
 import { otherWays } from "../card/card-ways";
@@ -222,7 +224,7 @@ function drawActions(c: Card, one: EditCharacter | undefined, tools: CardTools):
   const lg = c.details ? "" : " btn-lg";
   const primary = last
     ? el("button", { type: "button", className: `btn btn-primary${lg}`, onclick: () => (location.hash = `#/chats/${last.id}`) }, icon("chat", 16), wording("character-continue-chat"))
-    : el("button", { type: "button", className: `${ready ? "btn btn-primary" : "btn btn-secondary"}${lg}`, disabled: !ready, title: ready ? undefined : wording("character-new-chat-needs"), onclick: () => begin(c, 0) }, icon("chat-plus", 16), wording("create-new-chat"));
+    : setOff(el("button", { type: "button", className: `${ready ? "btn btn-primary" : "btn btn-secondary"}${lg}`, onclick: () => begin(c, 0) }, icon("chat-plus", 16), wording("create-new-chat")), ready ? null : wording("character-new-chat-needs"));
   let items: MenuItem[] = [];
   if (card) {
     const remove = () =>
@@ -236,7 +238,7 @@ function drawActions(c: Card, one: EditCharacter | undefined, tools: CardTools):
         announce(wording("library-actions-done-trashed", { title: cardTitle(card.title) }), back, true);
         location.hash = "#/library";
       });
-    items = cardItems(card, c.attempt, () => load(c), remove, character);
+    items = cardItems(card, c.attempt, () => load(c), remove, character, one && character ? [playAsItem(c)] : []);
     // A mode's line: a card without modes asks the first one's name, one with modes opens them.
     const many = modes(c).length > 0;
     items.unshift({ label: many ? wording("character-modes") : wording("character-add-mode"), shape: many ? "edit" : "modes", sub: many ? undefined : wording("character-add-mode-sub"), action: () => (many ? modesDialog(c) : askMode(c, wording("card-modes-add-mode"), "", (name) => addMode(c, name))) });

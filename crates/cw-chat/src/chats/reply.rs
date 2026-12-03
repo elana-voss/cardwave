@@ -10,14 +10,17 @@
 //! cached beginning of the prompt as it was.
 //! A prompt with no room for the character (its system message) is refused
 //! (`whole`), never sent without it. Each is fitted into the model's window
-//! (`context`), which the caller settled; none is assumed.
+//! (`chats::Window`: its size, and the provider's ratio to the estimate where
+//! known), which the caller settled; none is assumed. Each keeps on the reply
+//! the oldest message it held (`chats::save_start`) and the memories it was
+//! given (`chats::save_read`; a continue adds to them).
 
 use anyhow::ensure;
 use chrono::{DateTime, FixedOffset, Local};
 use cw_core::NotFound;
 use cw_core::{Code, Fail};
 use cw_prompt::builder::{self, BuiltPrompt, LeftOut, PromptRequest};
-use cw_prompt::{ChatMessage, PromptMessage, Role, Variables};
+use cw_prompt::{ChatMessage, ChatState, PromptMessage, Role, Variables};
 
 use crate::chats::{self, Chat, Message};
 
@@ -70,7 +73,8 @@ Output ONLY the improved message. Nothing else.
 
 /// What a reply's prompt is given beside the chat: what it is reminded of,
 /// the pieces of documents (as the builder's `data_context`), what the chat's
-/// own tools offered tell of them (`tools_advertisement`), the chat's
+/// own tools offered tell of them (`tools_advertisement`) and their
+/// definitions as sent beside the prompt (`tool_definitions`), the chat's
 /// reply length, which the context keeps room for, and, for the companion's
 /// character, what its figure said in its bubble lately (`bubble`, told after
 /// the log beside `time_note`; a continued reply is not told it).
@@ -79,16 +83,24 @@ pub struct Given<'a> {
     pub memory: Option<&'a str>,
     pub documents: Option<&'a str>,
     pub tools: Option<&'a str>,
+    pub definitions: Option<&'a str>,
     pub length: u32,
     pub bubble: Option<&'a str>,
+    /// The chat model sees no picture: each goes as its description.
+    pub blind: bool,
 }
 
 /// Builds the prompt that has the newest reply continued: the chat down to
 /// it, as it stands in `inputs`, and [`CONTINUE`], `steered` by `direction`.
-/// What the build changes is not kept, as the reply's own build kept it.
+/// What the build changes is not kept, as the reply's own build kept it;
+/// only where its reading began is kept on `reply` (`chats::save_start`), and
+/// the memories it was given are added to those kept (`chats::save_read`).
 pub fn continue_prompt(
+    db: &dyn crate::chats::Storage,
+    user: i64,
+    reply: &Message,
     inputs: &mut chats::PromptInputs,
-    context: usize,
+    window: chats::Window,
     given: Given,
     direction: Option<&str>,
 ) -> anyhow::Result<BuiltPrompt> {
@@ -103,10 +115,27 @@ pub fn continue_prompt(
         memory_context: given.memory,
         data_context: given.documents,
         tools_advertisement: given.tools,
-        ..PromptRequest::new(&inputs.character, context)
+        tool_definitions: given.definitions,
+        blind: given.blind,
+        ratio: window.ratio,
+        ..PromptRequest::new(&inputs.character, window.size)
     };
-    let built = builder::build(&request, &mut inputs.state, &mut Variables::new());
-    whole(built)
+    let built = built(db, &request, &mut inputs.state)?;
+    chats::save_start(db, user, reply.id, built.history_start.as_deref())?;
+    chats::save_read(db, user, reply.id, &built, true)?;
+    Ok(built)
+}
+
+/// Builds the prompt asked by `request` of the chat's `state`, the pictures
+/// it sends whole read first; refused where it is not `whole`.
+fn built(
+    db: &dyn crate::chats::Storage,
+    request: &PromptRequest,
+    state: &mut ChatState,
+) -> anyhow::Result<BuiltPrompt> {
+    crate::attachments::read_pictures(db, &mut state.messages, request.blind)?;
+    // Variables shared by all of a user's chats are not stored yet.
+    whole(builder::build(request, state, &mut Variables::new()))
 }
 
 /// Refuses a prompt that left out the character (the system message), the
@@ -182,16 +211,17 @@ fn long(ms: i64) -> String {
 
 /// Builds the prompt that `reply` answers, of `inputs`: the chat down to the
 /// message before it, with what the reply is reminded of, and the time where
-/// `time_note` tells it.
+/// `time_note` tells it; beside it what it takes as kept on the reply, which
+/// the provider's count is held to (`chats::save_reported`).
 pub fn prompt_for(
     db: &dyn crate::chats::Storage,
     user: i64,
     chat: &Chat,
-    context: usize,
+    window: chats::Window,
     reply: &Message,
     mut inputs: chats::PromptInputs,
     given: Given,
-) -> anyhow::Result<BuiltPrompt> {
+) -> anyhow::Result<(BuiltPrompt, chats::Fitted)> {
     let time = time_note(
         &inputs.state.messages,
         &inputs.times,
@@ -205,27 +235,39 @@ pub fn prompt_for(
         memory_context: given.memory,
         data_context: given.documents,
         tools_advertisement: given.tools,
-        ..PromptRequest::new(&inputs.character, context)
+        tool_definitions: given.definitions,
+        blind: given.blind,
+        ratio: window.ratio,
+        ..PromptRequest::new(&inputs.character, window.size)
     };
-    // Variables shared by all of a user's chats are not stored yet.
-    let built = whole(builder::build(
-        &request,
-        &mut inputs.state,
-        &mut Variables::new(),
-    ))?;
+    let built = built(db, &request, &mut inputs.state)?;
     chats::save_prompt_state(db, user, chat.id, &inputs.state)?;
-    let context = chats::ContextUse {
-        used: built
-            .breakdown
-            .segments
-            .iter()
+    let fitted = fitted(&built, window.ratio);
+    chats::save_used(db, user, reply.id, &inputs, &built.lore, fitted)?;
+    chats::save_read(db, user, reply.id, &built, false)?;
+    chats::save_start(db, user, reply.id, built.history_start.as_deref())?;
+    Ok((built, fitted))
+}
+
+/// What `built`, fitted by `ratio`, takes as Cardwave estimates it: its
+/// segments' sum, part by part, and of them its tools' definitions and note.
+fn fitted(built: &BuiltPrompt, ratio: Option<f64>) -> chats::Fitted {
+    let segments = &built.breakdown.segments;
+    let sum = |tools: bool| -> usize {
+        (segments.iter())
+            .filter(|segment| !tools || segment.kind == builder::SegmentKind::Tools)
             .map(|segment| segment.tokens)
-            .sum(),
-        size: built.breakdown.context_size,
+            .sum()
     };
-    let sent = sent(&built.breakdown.segments);
-    chats::save_used(db, user, reply.id, &inputs, &built.lore, (context, sent))?;
-    Ok(built)
+    chats::Fitted {
+        context: chats::ContextUse {
+            used: sum(false),
+            size: built.breakdown.context_size,
+        },
+        ratio,
+        sent: sent(segments),
+        tools: sum(true),
+    }
 }
 
 /// The tokens of a prompt's `segments`, part by part, as "Sent to the AI" names them.
@@ -247,14 +289,16 @@ pub fn sent(segments: &[builder::Segment]) -> chats::Sent {
 
 /// The prompt of a draft (`POST /api/chats/{id}/draft`), fitted into
 /// `context` tokens, and the name the user goes by in the chat. Writing for
-/// the user may be `steered` by `direction`; an improvement takes none.
+/// the user may be `steered` by `direction`; an improvement takes none. A
+/// chat model that sees no picture is `blind`.
 pub fn draft_prompt(
     db: &dyn crate::chats::Storage,
     user: i64,
     chat_id: i64,
-    context: usize,
+    window: chats::Window,
     improve: Option<&str>,
     direction: Option<&str>,
+    blind: bool,
 ) -> anyhow::Result<(Vec<PromptMessage>, String)> {
     ensure!(
         improve.is_none() || direction.is_none(),
@@ -286,14 +330,11 @@ pub fn draft_prompt(
                 max_response_length: Some(chat.reply_length as usize),
                 injected_message: Some((Role::User, &instruction)),
                 is_impersonating: true,
-                ..PromptRequest::new(&inputs.character, context)
+                ratio: window.ratio,
+                blind,
+                ..PromptRequest::new(&inputs.character, window.size)
             };
-            whole(builder::build(
-                &request,
-                &mut inputs.state,
-                &mut Variables::new(),
-            ))?
-            .messages
+            built(db, &request, &mut inputs.state)?.messages
         }
     };
     Ok((prompt, inputs.state.persona_name))

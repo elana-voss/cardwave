@@ -10,7 +10,7 @@ import type { Style } from "./Style";
 /**
  * Changes to the settings; what is left out stays as it is.
  */
-export type ChangeSettings = { export_format?: ExportFormat, export_history?: boolean, describe_imported?: boolean, interview_style?: Style, web_pictures?: boolean, check_updates?: boolean, voice?: string, voice_speed?: number, tools?: ChangeTools, 
+export type ChangeSettings = { export_format?: ExportFormat, export_history?: boolean, describe_imported?: boolean, interview_style?: Style, web_pictures?: boolean, check_updates?: boolean, notifications?: boolean, voice?: string, voice_speed?: number, tools?: ChangeTools, 
 /**
  * The coding team as a whole, in place of the one kept.
  */

@@ -1,6 +1,7 @@
 // The microphone: words at each pause while it records, a recording the browser ends itself, and a model removed
 // while it records (stand-ins for the microphone, the page's sound, the server and the WAV), and where the words dictated go into the message field.
 import { beforeEach, expect, test, vi } from "vitest";
+import { isOff } from "../off";
 import { getDictation, hear, loadDictation } from "../api/client";
 import { announce } from "../dom";
 import { dictateButton, inserted } from "./dictate";
@@ -71,12 +72,12 @@ test("the words said up to a pause go in while it records, and the rest when it 
   expect(button.title).toBe("Stop dictating");
   sounds[0].play(0.2, 0.5);
   button.click();
-  expect(button.disabled).toBe(true);
+  expect(isOff(button)).toBe(true);
   await settled();
   await settled();
   expect(field.value).toBe("Hello. Still here.");
   expect(button.title).toBe("Dictate");
-  expect(button.disabled).toBe(false);
+  expect(isOff(button)).toBe(false);
 });
 
 test("a recording the browser ends lets the microphone go, and the next press records again", async () => {

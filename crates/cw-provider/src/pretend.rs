@@ -27,7 +27,7 @@ use cw_platform::http::{Body, Request, Response, ResponseBuilder};
 use futures_util::{StreamExt, stream};
 use serde_json::{Value, json};
 
-use crate::Fixed;
+use crate::http::Fixed;
 
 /// Where the list of providers has it (`crates/cw-provider/providers/own.toml`).
 pub const ADDRESS: &str = "https://pretend.cardwave.invalid/v1";
@@ -62,7 +62,7 @@ pub const WINDOW: usize = 128_000;
 
 /// Whether `base_url` is the pretend model's.
 pub fn at(base_url: &str) -> bool {
-    crate::host(base_url).is_some_and(|(host, _)| host == HOST)
+    crate::typed::host(base_url).is_some_and(|(host, _)| host == HOST)
 }
 
 /// Whether `request` is for the pretend model.

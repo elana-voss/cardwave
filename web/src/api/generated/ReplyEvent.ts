@@ -11,9 +11,15 @@ export type ReplyEvent = { "type": "reply_ended", chat_id: number, message_id: n
  * The message as it is now, which may hold more text than was pushed.
  * Not there when the reply ended before any text: the message is gone
  * and the chat is back where it was; nor when its tools made pictures,
- * kept as messages after it: the chat is to be read anew.
+ * kept as messages after it (a message of no words goes): the chat is
+ * to be read anew.
  */
 message: MessageView | null, 
+/**
+ * Whether the reply brought the user something new: words past what
+ * the message had, or pictures (what marks its chat unread).
+ */
+fresh: boolean, 
 /**
  * Why the reply failed, when it did; a provider's own words are its
  * detail `reason`.

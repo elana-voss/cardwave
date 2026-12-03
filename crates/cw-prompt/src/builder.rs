@@ -3,30 +3,29 @@
 //! dialogue in what is left.
 //!
 //! What stays the same from reply to reply comes first, so the provider's cache
-//! of the prompt's start holds (the owner): the system message, the lorebook
-//! entries always given (`is_steady`), the example dialogue, the history; what
-//! changes (the tools' note, other entries triggered, documents' pieces, the
-//! memory note) stands just before the newest message (build spec A7). A history message's macros
-//! draw the same every build and set variables once (`expand_message`). The
-//! history is dropped in blocks of an [`HISTORY_BLOCKS`]th of the context,
-//! counted from the chat's first message (the owner); the example dialogue in
-//! whole blocks, left out once the history no longer fits whole. The reply's
-//! room is kept first, and a tenth of the rest for the estimate's error
-//! (`ESTIMATE_MARGIN_RATIO`), then the newest message's, then `MEMORY_ROOM` for the
-//! memory note, so the history does not move as it grows. `cache_at` hands out
-//! where that steady start ends, before what moves and what drew anew, for
-//! the providers that cache only where a request marks it.
+//! of the prompt's start holds (the owner): the system message, the steady
+//! lorebook entries, the example dialogue, the history; what changes (tools'
+//! note, entries triggered, documents, memory) stands just before the newest
+//! message (build spec A7); `cache_at` hands out where the steady start ends.
+//! The tools' definitions, sent beside the messages, are counted first.
+//! The history is dropped in blocks of an eighth of the context (`history`),
+//! counted from the chat's first message (the owner). The reply's room is kept
+//! first, then a margin for the estimate's error, the rest converted by the
+//! provider's ratio where known (`Room`); then the newest message's room and
+//! `MEMORY_ROOM`, so the history does not move as it grows.
 
 use crate::lorebook::{self, Activated};
 use crate::macros::{self, MacroContext};
 use crate::{Character, ChatState, PromptMessage, Role, Variables, tokens};
 
+mod assemble;
+mod history;
+mod room;
+
+use room::Room;
+
 /// Share of the context kept free for the reply when no longer reply is asked for.
 const REPLY_RESERVE_RATIO: f64 = 0.1;
-/// Share of what the reply leaves kept free for the estimate's error: a prompt
-/// estimated at 90 % of it fits where the estimate counts 90 % of the real
-/// tokens or more (`tokens.rs`'s test).
-const ESTIMATE_MARGIN_RATIO: f64 = 0.1;
 const EXAMPLE_WRAPPER_SAFETY_MARGIN: usize = 10;
 const EXAMPLE_TRUNCATION_SAFETY_RATIO: f64 = 0.95;
 /// What follows example dialogue cut short.
@@ -34,8 +33,6 @@ const TRUNCATED: &str = "\n...[Example truncated for context limit]";
 /// The context a memory note takes at least, in tokens (`tokens::estimate`):
 /// what `memory` writes a note to fit.
 pub const MEMORY_ROOM: usize = 2_000;
-/// How many blocks of history the context holds (see the module's head).
-const HISTORY_BLOCKS: usize = 8;
 
 /// Everything a build needs besides the chat itself.
 pub struct PromptRequest<'a> {
@@ -61,6 +58,14 @@ pub struct PromptRequest<'a> {
     /// The model writes the user's next message, so an empty last reply stays in.
     pub is_impersonating: bool,
     pub count_tokens: &'a dyn Fn(&str) -> usize,
+    /// The provider's tokens per token of `count_tokens`, as its count of an
+    /// earlier prompt to the same model showed; None where none is known.
+    pub ratio: Option<f64>,
+    /// The tools' definitions sent beside the prompt, as sent: counted first in
+    /// its room and among its tokens (a `Tools` segment), as they go in any case.
+    pub tool_definitions: Option<&'a str>,
+    /// The chat model sees no picture: each goes as its description (`history`).
+    pub blind: bool,
 }
 
 impl<'a> PromptRequest<'a> {
@@ -78,6 +83,9 @@ impl<'a> PromptRequest<'a> {
             injected_message: None,
             is_impersonating: false,
             count_tokens: &tokens::estimate,
+            ratio: None,
+            tool_definitions: None,
+            blind: false,
         }
     }
 }
@@ -137,6 +145,10 @@ pub struct BuiltPrompt {
     /// chat log, and the last before the first part that moves or draws anew
     /// (`assemble`); at most two, in order, none where the first message moves.
     pub cache_at: Vec<usize>,
+    /// Where the chat's reading begins: the id of the oldest chat message the
+    /// prompt holds, only where older ones were left out; none where the whole
+    /// chat was sent.
+    pub history_start: Option<String>,
 }
 
 /// A part of the prompt it cannot go without that did not fit, with the
@@ -169,8 +181,9 @@ pub fn build(
         req,
         chat,
         globals,
-        used: reserved_reply
-            + ((req.context_size - reserved_reply) as f64 * ESTIMATE_MARGIN_RATIO) as usize,
+        room: Room::new(req.context_size - reserved_reply, req.ratio),
+        reserved_reply,
+        used: 0,
         segments: Vec::new(),
         messages: Vec::new(),
         depth_insertions: Vec::new(),
@@ -182,8 +195,10 @@ pub fn build(
         memory: None,
         injected: None,
         history_cut: false,
+        history_start: None,
         left_out: None,
     };
+    builder.charge_definitions();
     builder.build_static();
     // The newest message's room, kept while what is recalled for it is added.
     let newest = builder.newest_cost();
@@ -205,6 +220,7 @@ pub fn build(
         },
         lore,
         left_out: builder.left_out,
+        history_start: builder.history_start,
     }
 }
 
@@ -212,8 +228,11 @@ struct Builder<'r, 'a> {
     req: &'r PromptRequest<'a>,
     chat: &'r mut ChatState,
     globals: &'r mut Variables,
-    /// Tokens spent so far, the reply's reservation included. The one figure the
-    /// budget is checked against; segment counts are for display only.
+    /// What the prompt may take, in the tokens of `count_tokens`.
+    room: Room,
+    reserved_reply: usize,
+    /// Tokens of the prompt so far. The one figure the room is checked
+    /// against; segment counts are for display only.
     used: usize,
     segments: Vec<Segment>,
     messages: Vec<PromptMessage>,
@@ -231,6 +250,8 @@ struct Builder<'r, 'a> {
     injected: Option<PromptMessage>,
     /// Older messages of the chat were left out of the history.
     history_cut: bool,
+    /// The id of the oldest message held where the history was cut.
+    history_start: Option<String>,
     /// The first part left out that the prompt cannot go without.
     left_out: Option<LeftOut>,
 }
@@ -262,12 +283,8 @@ impl Builder<'_, '_> {
         (self.req.count_tokens)(text)
     }
 
-    fn expand(&mut self, text: &str, tracking_id: &str) -> String {
-        self.expand_noting(text, tracking_id).text
-    }
-
-    /// [`Self::expand`], telling whether the text drew anew.
-    fn expand_noting(&mut self, text: &str, tracking_id: &str) -> macros::Rendered {
+    /// `text` with its macros run on the chat's variables, telling whether it drew anew.
+    fn expand(&mut self, text: &str, tracking_id: &str) -> macros::Rendered {
         let mut ctx = MacroContext {
             char_name: self.req.character.display_name(),
             user_name: &self.chat.persona_name,
@@ -277,7 +294,7 @@ impl Builder<'_, '_> {
             language: None,
             seed: None,
         };
-        macros::render_noting(text, &mut ctx)
+        macros::render(text, &mut ctx)
     }
 
     /// The chat's `i`th message with its macros run, its draws seeded by its id
@@ -310,7 +327,7 @@ impl Builder<'_, '_> {
             language: None,
             seed: Some(seed),
         };
-        macros::render_noting(&raw, &mut ctx)
+        macros::render(&raw, &mut ctx)
     }
 
     /// Adds a section to the system message and records its cost.
@@ -327,33 +344,12 @@ impl Builder<'_, '_> {
         });
     }
 
-    /// Whether `tokens` more leave the reply its room.
-    fn fits(&self, tokens: usize) -> bool {
-        self.used + tokens <= self.req.context_size
-    }
-
-    /// Counts a message that stands outside the system message against the
-    /// budget and records it, where it fits; false where it is left out.
-    fn record(&mut self, kind: SegmentKind, content: &str) -> bool {
-        let tokens = self.count(content);
-        if !self.fits(tokens) {
-            return false;
-        }
-        self.used += tokens;
-        self.segments.push(Segment {
-            kind,
-            tokens,
-            text: content.to_string(),
-        });
-        true
-    }
-
     /// The system message, where it fits, then what stands after the chat (`build_later`).
     fn build_static(&mut self) {
         let recorded = self.segments.len();
         let system = self.character_text();
         if !system.is_empty() {
-            let rendered = self.expand_noting(&system, "system");
+            let rendered = self.expand(&system, "system");
             let content = rendered.text.trim().to_string();
             let tokens = self.count(&content);
             if self.fits(tokens) {
@@ -364,7 +360,7 @@ impl Builder<'_, '_> {
                 });
             } else {
                 self.segments.truncate(recorded);
-                self.left_out = Some(LeftOut::System(self.used + tokens));
+                self.left_out = Some(LeftOut::System(self.needed(tokens)));
             }
         }
         self.build_later();
@@ -376,7 +372,7 @@ impl Builder<'_, '_> {
     fn build_recalled(&mut self) {
         let req = self.req;
         if let Some(text) = req.tools_advertisement.filter(|text| !text.is_empty()) {
-            let content = self.expand(text, "tools").trim().to_string();
+            let content = self.expand(text, "tools").text.trim().to_string();
             if self.record(SegmentKind::Tools, &content) {
                 self.tools = Some(PromptMessage::new(Role::System, content));
             }
@@ -491,7 +487,7 @@ impl Builder<'_, '_> {
                 "post_history_instructions",
                 &card.post_history_instructions,
             );
-            let content = self.expand(buffer.trim(), "postHistory");
+            let content = self.expand(buffer.trim(), "postHistory").text;
             if self.record(SegmentKind::PostHistory, &content) {
                 self.post_history = Some(PromptMessage::new(Role::System, content));
             }
@@ -506,7 +502,7 @@ impl Builder<'_, '_> {
             } else {
                 format!("depthPrompt_{i}")
             };
-            let mut content = self.expand(&depth_prompt.prompt, &tracking_id);
+            let mut content = self.expand(&depth_prompt.prompt, &tracking_id).text;
             if depth_prompt.role == Role::System {
                 let mut buffer = String::new();
                 add_section(&mut buffer, "depth_prompt", &content);
@@ -521,11 +517,11 @@ impl Builder<'_, '_> {
         }
 
         if let Some((role, text)) = req.injected_message {
-            let content = self.expand(text, "injected");
+            let content = self.expand(text, "injected").text;
             if self.record(SegmentKind::Injected, &content) {
                 self.injected = Some(PromptMessage::new(role, content));
             } else {
-                let needed = self.used + self.count(&content);
+                let needed = self.needed(self.count(&content));
                 self.left_out.get_or_insert(LeftOut::Injected(needed));
             }
         }
@@ -544,8 +540,7 @@ impl Builder<'_, '_> {
         // Candidates come in budget order; one that does not fit is skipped and
         // the smaller ones after it still get their chance.
         for candidate in candidates {
-            let rendered =
-                self.expand_noting(&candidate.content, &format!("lorebook_{}", candidate.uid));
+            let rendered = self.expand(&candidate.content, &format!("lorebook_{}", candidate.uid));
             let content = rendered.text;
             let cost = self.count(&content);
             if !self.fits(cost) {
@@ -622,160 +617,6 @@ impl Builder<'_, '_> {
         lore
     }
 
-    /// Tokens in a block of history.
-    fn block(&self) -> usize {
-        (self.req.context_size / HISTORY_BLOCKS).max(1)
-    }
-
-    /// The first message to keep where those from `first` on fit: the first
-    /// message of a block at or after `first`, by the tokens of the chat
-    /// before it, unless that would leave out the newest user message (at
-    /// `newest`), when `first` is kept.
-    fn block_start(&self, first: usize, newest: usize) -> usize {
-        let block = self.block();
-        let mut before = 0;
-        let mut previous = None;
-        for (i, message) in self.chat.messages.iter().enumerate().take(newest + 1) {
-            let here = before / block;
-            if i >= first && previous != Some(here) {
-                return i;
-            }
-            previous = Some(here);
-            before += message
-                .token_count
-                .unwrap_or_else(|| (self.req.count_tokens)(&message.content));
-        }
-        first
-    }
-
-    /// Whether the chat's `i`th message is sent: a complete one, but the empty
-    /// reply about to be generated.
-    fn is_sent(&self, i: usize) -> bool {
-        let message = &self.chat.messages[i];
-        message.complete
-            && (self.req.is_impersonating
-                || i + 1 != self.chat.messages.len()
-                || !message.content.is_empty()
-                || message.role != Role::Assistant)
-    }
-
-    /// What the newest message sent costs, by its words as written.
-    fn newest_cost(&self) -> usize {
-        (0..self.chat.messages.len())
-            .rev()
-            .find(|i| self.is_sent(*i))
-            .map_or(0, |i| {
-                let message = &self.chat.messages[i];
-                message
-                    .token_count
-                    .unwrap_or_else(|| self.count(&message.content))
-                    + message.pictures.len() * crate::PICTURE_TOKENS
-            })
-    }
-
-    /// Takes chat messages from the newest back until the context is full,
-    /// then leaves out those before the first message of a block. Returns
-    /// them newest first.
-    fn build_history(&mut self) -> Vec<PromptMessage> {
-        let mut history = Vec::new();
-        let total = self.chat.messages.len();
-        let latest_user = self
-            .chat
-            .messages
-            .iter()
-            .rposition(|m| m.role == Role::User);
-        let mut current: Option<(usize, String)> = None;
-        // Each message taken: where it stands in the chat, its tokens and text.
-        let mut taken: Vec<(usize, usize, String)> = Vec::new();
-        let mut full = None;
-        // The messages not yet settled run their macros first, oldest first, so a newer one's variable wins.
-        let settled = self.chat.settled.min(total);
-        let mut fresh: Vec<Option<macros::Rendered>> = (settled..total)
-            .map(|i| self.is_sent(i).then(|| self.expand_message(i)))
-            .collect();
-
-        for i in (0..total).rev() {
-            if !self.is_sent(i) {
-                continue;
-            }
-            let message = &self.chat.messages[i];
-            let role = message.role;
-            let cached = message.token_count.unwrap_or(0);
-            let pictures = message.pictures.clone();
-            let rendered = match i.checked_sub(settled) {
-                Some(at) => fresh[at].take(),
-                None => Some(self.expand_message(i)),
-            };
-            let (content, drawn_anew) =
-                rendered.map_or_else(Default::default, |it| (it.text, it.drawn_anew));
-
-            let mut tokens = cached;
-            if tokens == 0 && !content.is_empty() {
-                tokens = self.count(&content);
-                self.chat.messages[i].token_count = Some(tokens);
-            }
-            // A message's count is of its words; its pictures cost the context besides.
-            tokens += pictures.len() * crate::PICTURE_TOKENS;
-            if !self.fits(tokens) {
-                if taken.is_empty() {
-                    self.left_out
-                        .get_or_insert(LeftOut::Newest(self.used + tokens));
-                }
-                full = Some(i);
-                break;
-            }
-            self.used += tokens;
-            history.push(PromptMessage {
-                pictures,
-                drawn_anew,
-                ..PromptMessage::new(role, content.clone())
-            });
-            taken.push((i, tokens, content));
-        }
-        if let Some(full) = full {
-            self.history_cut = true;
-            let newest = taken.first().map_or(full, |(i, ..)| *i);
-            let keep = latest_user.filter(|&at| at > full).unwrap_or(newest);
-            let start = self.block_start(full + 1, keep);
-            while taken.last().is_some_and(|(i, ..)| *i < start) {
-                if let Some((_, tokens, _)) = taken.pop() {
-                    self.used -= tokens;
-                    history.pop();
-                }
-            }
-        }
-        let mut history_tokens = 0;
-        let mut history_text: Vec<String> = Vec::new();
-        for (i, tokens, content) in taken {
-            if Some(i) == latest_user {
-                current = Some((tokens, content));
-            } else {
-                history_tokens += tokens;
-                history_text.push(content);
-            }
-        }
-
-        if let Some((tokens, text)) = current
-            && tokens > 0
-        {
-            self.segments.push(Segment {
-                kind: SegmentKind::CurrentMessage,
-                tokens,
-                text,
-            });
-        }
-        if history_tokens > 0 {
-            // Collected newest first; shown oldest first, like the chat.
-            history_text.reverse();
-            self.segments.push(Segment {
-                kind: SegmentKind::History,
-                tokens: history_tokens,
-                text: history_text.join("\n\n"),
-            });
-        }
-        history
-    }
-
     /// Adds the card's example dialogue after the system message and the
     /// steady lorebook entries if room is left, cut short when it only fits in part.
     fn build_examples(&mut self) {
@@ -783,10 +624,10 @@ impl Builder<'_, '_> {
         if card.mes_example.is_empty() || self.history_cut {
             return;
         }
-        let rendered = self.expand_noting(&card.mes_example, "mesExample");
+        let rendered = self.expand(&card.mes_example, "mesExample");
         let mut example = rendered.text;
         let wrapper_cost = self.count("<example_dialogue>\n\n</example_dialogue>");
-        let available = self.req.context_size.saturating_sub(self.used);
+        let available = self.room.prompt.saturating_sub(self.used);
         if available <= wrapper_cost + EXAMPLE_WRAPPER_SAFETY_MARGIN {
             return;
         }
@@ -818,67 +659,6 @@ impl Builder<'_, '_> {
                 ..PromptMessage::new(Role::System, content)
             });
         }
-    }
-
-    /// Puts the parts in their places and answers where the tools' note stands
-    /// and where the steady parts end (`BuiltPrompt::cache_at`).
-    fn assemble(&mut self, history: Vec<PromptMessage>) -> (Option<usize>, Vec<usize>) {
-        // Where the chat log starts and ends in the final list. Depth insertions
-        // go inside that span and nowhere else, as in SillyTavern: the system
-        // blocks above the log and the injected and post-history messages below
-        // it are never counted as positions.
-        let log_start = self.messages.len();
-        self.messages.extend(history.into_iter().rev());
-        let log_end = self.messages.len();
-
-        self.messages.extend(self.injected.take());
-        self.messages.extend(self.post_history.take());
-
-        let mut insertions = std::mem::take(&mut self.depth_insertions);
-        insertions.append(&mut self.depth_prompts);
-        insertions.sort_by_key(|(_, depth)| std::cmp::Reverse(*depth));
-        // What is recalled for the reply, nearest of all before the newest
-        // message, the memory note last.
-        let recalled = [
-            self.tools.take(),
-            self.triggered.take(),
-            self.documents.take(),
-            self.memory.take(),
-        ];
-        let at = insertions
-            .iter()
-            .position(|(_, depth)| *depth < 1)
-            .unwrap_or(insertions.len());
-        // The note, where there is one, is the first of them.
-        let note = recalled[0].is_some().then_some(at);
-        insertions.splice(at..at, recalled.into_iter().flatten().map(|m| (m, 1)));
-
-        // Depth counts chat messages back from the newest: 0 lands right after
-        // the newest message, 1 before it, and a depth at or past the log's
-        // length before its oldest message. Deepest first, with the log's end
-        // moving along, so several insertions stack as they do in SillyTavern.
-        let mut tools_at = None;
-        // The first place a part that moves stands: an insertion's, else after the log.
-        let mut moving_from = log_end;
-        for (added, (message, depth)) in insertions.into_iter().enumerate() {
-            let end = log_end + added;
-            let index = end.saturating_sub(depth).clamp(log_start, end);
-            moving_from = moving_from.min(index);
-            self.messages.insert(index, message);
-            match tools_at {
-                Some(ref mut note_at) if index <= *note_at => *note_at += 1,
-                None if note == Some(added) => tools_at = Some(index),
-                _ => {}
-            }
-        }
-        let drawn = self.messages.iter().position(|message| message.drawn_anew);
-        let steady_end = drawn.map_or(moving_from, |at| at.min(moving_from));
-        let mut cache_at: Vec<usize> = [log_start.min(steady_end), steady_end]
-            .into_iter()
-            .filter_map(|end| end.checked_sub(1))
-            .collect();
-        cache_at.dedup();
-        (tools_at, cache_at)
     }
 }
 

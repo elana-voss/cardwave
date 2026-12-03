@@ -8,6 +8,8 @@
 // Traps: a reply streams in faster than it is spoken, so its letters queue; what is left of them when the reply ends
 // is dropped by `rest`, so the mouth rests with the reply.
 
+import { WORD } from "../marks";
+
 /** Letters a second, about the pace of speech, for a streamed reply and a bubble alike. */
 export const PACE = 15;
 
@@ -27,7 +29,7 @@ export function shapesOf(text: string, nth = 0): { shapes: number[]; nth: number
     const pause = PAUSES.find(([marks]) => marks.test(char));
     if (pause) shapes.push(...Array<number>(pause[1]).fill(0));
     else if (/[a-z]/i.test(char.normalize("NFD")[0])) shapes.push(SHAPES[char.normalize("NFD")[0].toLowerCase()] ?? CONSONANT);
-    else if (/[\p{L}\p{N}]/u.test(char)) shapes.push(SYLLABLE[nth++ % SYLLABLE.length]);
+    else if (WORD.test(char)) shapes.push(SYLLABLE[nth++ % SYLLABLE.length]);
   }
   return { shapes, nth };
 }

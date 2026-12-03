@@ -26,7 +26,7 @@ use cw_provider::{answer, object};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::chats::{self, Chat};
+use crate::chats::{self, Chat, transcript};
 
 /// The worker model's question that picks a chat's mode; a test's stand-in for
 /// the provider tells it by its first sentence.
@@ -159,23 +159,22 @@ pub fn to_pick(
     let Some(current) = mode_of(&document, chat).filter(|_| modes.len() > 1) else {
         return Ok(None);
     };
-    let said: Vec<String> = chats::path_to(db, chat.id, chat.head_id)?
-        .into_iter()
-        .filter(|m| m.complete && !m.content.trim().is_empty())
-        .map(|m| {
-            let who = match m.role {
-                Role::User => "User",
-                Role::Assistant => "Character",
-                Role::System => "Narrator",
-            };
-            let text: String = m.content.chars().take(MESSAGE_LIMIT).collect();
-            format!("{who}: {text}")
-        })
-        .collect();
+    let path = chats::path_to(db, chat.id, chat.head_id)?;
+    let said = transcript::lines(&path, MESSAGE_LIMIT, |m| {
+        Ok(match m.role {
+            Role::User => "User",
+            Role::Assistant => "Character",
+            Role::System => "Narrator",
+        }
+        .to_string())
+    })?;
     if said.is_empty() {
         return Ok(None);
     }
-    let newest = said[said.len().saturating_sub(NEWEST)..].to_vec();
+    let newest = said[said.len().saturating_sub(NEWEST)..]
+        .iter()
+        .map(ToString::to_string)
+        .collect();
     Ok(Some(ToPick {
         modes,
         current,

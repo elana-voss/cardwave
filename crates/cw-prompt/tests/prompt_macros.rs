@@ -20,7 +20,7 @@ fn render_full(
         language: None,
         seed: None,
     };
-    render(text, &mut ctx)
+    render(text, &mut ctx).text
 }
 
 fn plain(text: &str) -> String {
@@ -673,7 +673,7 @@ fn the_clock_at_an_offset_and_a_changed_variable_are_drawn_anew() {
             language: None,
             seed: None,
         };
-        cw_prompt::macros::render_noting(text, &mut ctx).drawn_anew
+        cw_prompt::macros::render(text, &mut ctx).drawn_anew
     };
     let mut local = vars(&[("mood", "calm"), ("n", "1")]);
     assert!(drawn("It is {{time_UTC+8}}.", &mut local));

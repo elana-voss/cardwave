@@ -17,6 +17,7 @@
 // Settings › Voices (`local`), where its voice is chosen; where Voice is at a provider, the line says "[model] ·
 // [provider]".
 import { account } from "../account";
+import { setOff } from "../off";
 import { cancelVoiceDownload, changeSettings, downloadVoice, getSettings, getVoice } from "../api/client";
 import type { VoiceChoice } from "../api/generated/VoiceChoice";
 import type { VoiceModel } from "../api/generated/VoiceModel";
@@ -165,12 +166,12 @@ function voiceDialog(home: HTMLElement, line: VoiceLine, closed: () => void): (m
       play.ariaPressed = "true";
       play.replaceChildren(icon("stop"));
       play.ariaLabel = wording("voice-setup-stop-the-sample-of", { name: voice.name });
-      readAloud(sample(line.now().reads_in, voice.name), line.now().rate, (failed) => {
+      readAloud([{ text: sample(line.now().reads_in, voice.name), reader: { voice: voice.id } }], line.now().rate, (failed) => {
         play.ariaPressed = "false";
         play.replaceChildren(icon("play"));
         play.ariaLabel = wording("voice-setup-play-a-sample-of", { name: voice.name });
         if (failed) why.replaceChildren(failure(failed));
-      }, { voice: voice.id });
+      });
     };
     return row;
   });
@@ -193,7 +194,7 @@ function voiceDialog(home: HTMLElement, line: VoiceLine, closed: () => void): (m
     const label = action === "Download" ? wording("update-download") : wording("voice-setup-use-this-voice");
     if (main.textContent !== label) main.textContent = label;
     main.hidden = action === "Download" && !line.local();
-    for (const play of plays) play.disabled = model.state !== "ready";
+    for (const play of plays) setOff(play, model.state === "ready" ? null : (model.state === "downloading" ? wording("off-wait") : wording("off-voice-model-first")));
     failedIn(why, model.failure);
   };
   main.onclick = () =>

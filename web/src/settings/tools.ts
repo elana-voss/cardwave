@@ -8,8 +8,11 @@
 // account's alone; an "Ask before" line shows while its tool is on. Files and Commands cannot be switched on
 // without a folder, nor Image generation without an image model. Cardwave is the app's own tools, each change
 // asked first, without the switch for the chat. Dice, off at first, the dice the model rolls in every chat (the owner,
-// 2026-10-23), then Names for new characters, also off at first (Claude, 161), the last switches.
+// 2026-10-23), then Names for new characters, also off at first (Claude, 161), the last switches; while it is on,
+// "Excluded names" under it (Claude, 210), a text whose field outlives `draw` and stays in its place, so a switch
+// pressed or the settings read anew while it is typed into takes neither text nor focus.
 import { wording } from "../language/language";
+import { setFieldOff } from "../off";
 import { changeSettings, getImages, getSettings, listWrittenTools } from "../api/client";
 import type { ChangeTools } from "../api/generated/ChangeTools";
 import type { CodingTeam } from "../api/generated/CodingTeam";
@@ -19,6 +22,7 @@ import { shape, teamLabel } from "../chat/coding";
 import { el, failure, group, item, link, noticeBox, oneAtATime, reason, switchBox } from "../dom";
 import { folderDialog } from "../dialogs";
 import { LABELS } from "../setting-labels";
+import { textLine } from "./text-line";
 
 type Switch = "web" | "files" | "ask_writes" | "commands" | "ask_commands" | "pictures" | "app" | "dice" | "names";
 
@@ -59,12 +63,18 @@ export function toolLines(tools: Tools, local: boolean, image: boolean, part: To
 
 /**
  * The group of the part, which says why a change was not taken over its lines. `read` reads the
- * settings and the image model anew.
+ * settings and the image model anew; `left` saves the text typed, as the page is left.
  */
-export function toolsGroup(home: () => HTMLElement, part: ToolsPart): { node: HTMLElement; read(): void } {
+export function toolsGroup(home: () => HTMLElement, part: ToolsPart): { node: HTMLElement; read(): void; left(): void } {
   const notice = noticeBox();
   const attempt = oneAtATime(notice);
   const box = el("div", { className: "group" });
+  const excluded = textLine(
+    { label: wording("tools-excluded"), says: wording("tools-excluded-says"), placeholder: wording("tools-excluded-example") },
+    (settings) => settings.tools.excluded_names,
+    (text) => ({ tools: { excluded_names: text } }),
+    notice,
+  );
   let tools: Tools | null = null;
   let coding: CodingTeam | null = null;
   let local = false;
@@ -89,8 +99,9 @@ export function toolsGroup(home: () => HTMLElement, part: ToolsPart): { node: HT
     });
   function draw(): void {
     if (!tools) return;
-    const lines = toolLines(tools, local, image, part).map(({ key, label, says, off }) => {
-      const toggle = switchBox({ ariaLabel: label, checked: tools![key] as boolean, disabled: busy || off });
+    const switches = toolLines(tools, local, image, part);
+    const lines: Node[] = switches.map(({ key, label, says, off }) => {
+      const toggle = setFieldOff(switchBox({ ariaLabel: label, checked: tools![key] as boolean }), busy || off);
       toggle.onchange = () => void change({ [key]: toggle.checked });
       return item(label, says, toggle);
     });
@@ -100,17 +111,26 @@ export function toolsGroup(home: () => HTMLElement, part: ToolsPart): { node: HT
     }
     if (part === "web") return box.replaceChildren(...lines);
     const { workers, audit } = shape(coding!, coding!.team);
-    box.replaceChildren(
-      ...lines,
+    for (const child of [...box.children]) if (child !== excluded.node) child.remove();
+    if (!tools.names) excluded.node.remove();
+    else if (!excluded.node.parentNode) {
+      box.append(excluded.node);
+      excluded.grow();
+    }
+    box.prepend(...lines.slice(0, switches.length));
+    box.append(
+      ...lines.slice(switches.length),
       link("#/settings/tools/written", LABELS.advanced.written, writtenSays(written, tools.ask_new_tools)),
       // The team works on this computer's files (Claude).
       local ? link("#/settings/tools/coding", LABELS.advanced.coding, teamLabel(coding!.team, workers, audit)) : "",
     );
   }
   const read = () => {
+    const take = excluded.reading();
     Promise.all([getSettings(), getImages(), account(), listWrittenTools()]).then(
       ([settings, model, me, made]) => {
         tools = settings.tools;
+        take(settings);
         coding = settings.coding;
         image = model !== null;
         local = me.local;
@@ -121,5 +141,5 @@ export function toolsGroup(home: () => HTMLElement, part: ToolsPart): { node: HT
     );
   };
   read();
-  return { node: group(part === "web" ? wording("tools-title") : wording("tools-for-ai"), null, notice, box), read };
+  return { node: group(part === "web" ? wording("tools-title") : wording("tools-for-ai"), null, notice, box), read, left: excluded.save };
 }

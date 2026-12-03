@@ -17,6 +17,7 @@
 // Gone through again, it begins with what is stored (`fill`). First run's way elsewhere (`otherWay`) stands beside Continue, but not
 // while the provider is set by hand, whose switch has "Enter address".
 import { wording } from "../language/language";
+import { isOff, setOff } from "../off";
 import { findProvider, getProviders, listModels } from "../api/client";
 import type { KnownProvider } from "../api/generated/KnownProvider";
 import type { ProviderView } from "../api/generated/ProviderView";
@@ -317,14 +318,22 @@ function show(k: Step): void {
     ),
   );
   // "Find by name" goes on by "Use this", Continue greyed meanwhile; elsewhere Continue does, once it is known where to.
-  k.next.disabled = hand ? k.mode === "find" : fits.length > 1 ? !k.chosen : fits.length < 1;
+  setOff(k.next, whyNotNext(k, hand, fits.length));
   if (k.otherWay) k.otherWay.hidden = hand;
   // Without a key the way to a server on this computer is there, whatever else is.
   k.noKey.hidden = !k.ready || (hand && typed(k) !== "");
   k.servers.hidden = k.noKey.hidden || !k.asking;
 }
 
-/** A line of what was found: what it is, its address, and the button that goes on with it. */
+/** Why Continue is greyed, or null when it is not. */
+function whyNotNext(k: Step, hand: boolean, fitting: number): string | null {
+  if (!k.ready) return wording("off-wait");
+  if (hand) return k.mode === "find" ? wording("off-find-first") : null;
+  if (fitting > 1) return k.chosen ? null : wording("off-choose-first");
+  return fitting < 1 ? wording("off-key-first") : null;
+}
+
+/** A line of what was found: what it is,its address, and the button that goes on with it. */
 function line(k: Step, called: string, base_url: string, key: () => { api_key?: string }): HTMLElement {
   const use = el("button", { type: "button", className: "btn btn-secondary on-box", onclick: () => k.go({ base_url, key: key() }) }, wording("setup-use-this"));
   return item(called, base_url, use);
@@ -337,17 +346,17 @@ const nothing = (k: Step, said: string) => [el("p", { className: "meta m0" }, sa
 /** Looks for the provider that was typed: by its name in the list, else as a website, which the server asks without the key. */
 async function look(k: Step): Promise<void> {
   const wanted = k.query.value.trim();
-  if (!wanted || k.find.disabled) return;
+  if (!wanted || isOff(k.find)) return;
   const lower = wanted.toLowerCase();
   const called = k.providers.filter((provider) => provider.name.toLowerCase() === lower);
   const known = called.length ? called : k.providers.filter((provider) => provider.name.toLowerCase().includes(lower)).slice(0, FOUND_MOST);
   if (known.length) return void k.found.replaceChildren(el("div", { className: "group" }, ...known.map((provider) => line(k, provider.name, provider.base_url, () => typedKey(k)))));
   if (!wanted.includes(".")) return void k.found.replaceChildren(...nothing(k, wording("setup-not-listed", { name: wanted })));
   k.website = wanted;
-  k.find.disabled = true;
+  setOff(k.find, wording("off-wait"));
   k.found.replaceChildren(el("p", { className: "meta m0" }, wording("setup-looking")));
   await k.search();
-  k.find.disabled = false;
+  setOff(k.find, null);
 }
 
 /** That no server answers, where none or none but This computer's does; on another device "this computer" names nothing, so there it is the computer Cardwave runs on. */

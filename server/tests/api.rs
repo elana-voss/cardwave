@@ -3,8 +3,6 @@ mod common;
 use common::server::{answer, event, start};
 use cw_accounts::users;
 use cw_ccv4::png;
-use cw_key::FILE_NAME;
-use cw_store::Db;
 use reqwest::Method;
 use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -115,11 +113,7 @@ async fn the_account_is_renamed_and_stays_the_same_user() {
 #[tokio::test]
 async fn an_account_is_not_called_as_another_one_is() {
     let server = start().await;
-    let db = Db::open(
-        &server.options().data_dir.join(FILE_NAME),
-        server.options().key.given().unwrap(),
-    )
-    .unwrap();
+    let db = server.db();
     users::create(&db, "Sam").unwrap();
     // Upper and lower case aside.
     let (status, why) = server.put("/api/account", json!({ "name": "sAM" })).await;

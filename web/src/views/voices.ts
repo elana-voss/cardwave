@@ -4,7 +4,7 @@
 // voice (its round mark choosing the account's voice, its language or "Made from your recording", "Try", and on
 // one made "…" with Rename and Delete, which asks in the line's place), Speed as the box's last line (0.5× to
 // 2×, stored when let go) and "Make a voice from a recording" (make-voice.ts); Characters' voices, a line per
-// card with a voice of its own (the voice's field, Try, and × on hover, back to the default voice) and "Set a
+// card with a voice of its own (the voice's field, Try, and × on hover, back to the automatic voice) and "Set a
 // voice for a character" (a form dialog of the character and the voice); Languages, English "Built in" and each
 // other one's download with its bar, Download, Cancel or Remove (this computer's account's alone). "Try" reads
 // a sample in the language messages are read in, and turns into Stop while it plays. While Voice is at a provider
@@ -13,6 +13,7 @@
 // only when what it shows changed (`Part`), so a field open in another stays open; the event `voice` and the
 // server heard again read the page anew.
 import { wording } from "../language/language";
+import { setOff } from "../off";
 import { cardTitle } from "../card-title";
 import { failureWords } from "../language/errors";
 import { account } from "../account";
@@ -80,16 +81,17 @@ function part(): { node: HTMLElement; show(key: unknown, make: () => HTMLElement
 /** "Try" for `what`, read by `reader` with `name` in its sample. */
 function tryButton(page: Page, what: string, name: string, reader: Reader): HTMLButtonElement {
   const playing = page.trying === what;
-  const button = el("button", { type: "button", className: "btn btn-quiet btn-icon", ariaLabel: playing ? wording("voices-stop", { name }) : wording("voices-try", { name }), disabled: page.model.state !== "ready" && !page.model.at_provider }, icon(playing ? "stop" : "play", 16));
+  const button = el("button", { type: "button", className: "btn btn-quiet btn-icon", ariaLabel: playing ? wording("voices-stop", { name }) : wording("voices-try", { name }) }, icon(playing ? "stop" : "play", 16));
+  setOff(button, page.model.state === "ready" || page.model.at_provider ? null : page.model.state === "downloading" ? wording("off-wait") : wording("off-voice-model-first"));
   button.onclick = () => {
     if (playing) return stopReading();
     page.trying = what;
     page.draw();
-    readAloud(sample(page.model.reads_in, name), page.model.rate, (failed) => {
+    readAloud([{ text: sample(page.model.reads_in, name), reader }], page.model.rate, (failed) => {
       if (page.trying === what) page.trying = null;
       page.draw();
       if (failed) page.node.querySelector(".note")!.replaceChildren(failure(failed));
-    }, reader);
+    });
   };
   return button;
 }
@@ -189,13 +191,13 @@ function voicesPart(page: Page): HTMLElement[] {
 const choices = (page: Page) => page.model.voices.map((voice) => ({ value: voice.id, label: voice.name }));
 
 function characterLine(page: Page, character: CharacterVoice): HTMLElement {
-  // A voice kept of this computer while Voice is at a provider, or the other way round, is not read in: the account's is.
-  const kept = page.model.voices.some((voice) => voice.id === character.voice) ? character.voice : chosenOf(page);
+  // A voice kept of this computer while Voice is at a provider, or the other way round, is not read in: the character's automatic one is.
+  const kept = page.model.voices.some((voice) => voice.id === character.voice) ? character.voice : "";
   const field = selectField(choices(page), kept, (voice) => void page.attempt(async () => {
     page.characters = await setCharacterVoice(character.card_id, voice);
     page.draw();
-  }), { ariaLabel: wording("voices-voice-of", { name: character.name }) });
-  const back = el("button", { type: "button", className: "btn btn-quiet btn-icon btn-sm reveal", ariaLabel: wording("voices-back-default"), title: wording("voices-back-default") }, icon("close", 16));
+  }), { ariaLabel: wording("voices-voice-of", { name: character.name }), placeholder: wording("voices-automatic") });
+  const back = el("button", { type: "button", className: "btn btn-quiet btn-icon btn-sm reveal", ariaLabel: wording("voices-back-automatic"), title: wording("voices-back-automatic") }, icon("close", 16));
   back.onclick = () => void page.attempt(async () => {
     page.characters = await unsetCharacterVoice(character.card_id);
     page.draw();

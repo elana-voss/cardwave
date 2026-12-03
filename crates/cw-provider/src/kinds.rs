@@ -19,8 +19,9 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::Http;
-use crate::steps::{self, Listed, Offer, SetThinking, Step, Thinking, ThinkingView};
-use crate::{Provider, Sampling, address, check, key, list as known, local, model, name_of, whom};
+use crate::steps::{self, Listed, Offer, SetThinking, Step, SwitchState, Thinking, ThinkingView};
+use crate::typed::model;
+use crate::{Provider, Sampling, address, check, key, list as known, local, name_of, whom};
 
 /// A kind of model, each at one provider.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -72,6 +73,13 @@ pub struct Entry {
     pub api_key: String,
     /// A ComfyUI's saved workflow its pictures are made by; none for its default one.
     pub workflow: Option<Workflow>,
+}
+
+impl Entry {
+    /// Whose API it is, in words ([`whose`]).
+    pub fn whose(&self) -> String {
+        whose(&self.name, &self.base_url)
+    }
 }
 
 /// A workflow saved in a ComfyUI, picked for its pictures, and where in it
@@ -185,8 +193,8 @@ const VOICE_MODEL: &str = "Pocket TTS";
 
 /// What the providers need of the database, which `cw_store::provider` gives.
 pub trait Storage {
-    /// The chat kind as the provider the chats ask, its thinking with it.
-    fn chat_provider(&self, user: i64) -> anyhow::Result<Option<Provider>>;
+    /// The chat kind as the provider the chats ask, its thinking with it; with its entry's id.
+    fn chat_provider(&self, user: i64) -> anyhow::Result<Option<(Provider, i64)>>;
     fn entries(&self, user: i64) -> anyhow::Result<Vec<Entry>>;
     fn picked(&self, user: i64) -> anyhow::Result<Vec<Picked>>;
     /// The entry at `base_url` with `key`, added where the account has none: its ID.
@@ -233,24 +241,24 @@ pub trait Storage {
 /// Whose API an address is, in words: what the user calls it, else the name
 /// the list of providers has for it, else nothing for a loopback host (the page
 /// words it, "A server on this computer", in its language), else its host.
-pub fn whose(name: &str, base_url: &str) -> String {
+pub(crate) fn whose(name: &str, base_url: &str) -> String {
     if !name.is_empty() {
         return name.to_string();
     }
     if let Some(listed) = known::at(base_url) {
         return listed.name.clone();
     }
-    match crate::host(base_url) {
+    match crate::typed::host(base_url) {
         Some((host, _)) if matches!(host.as_str(), "127.0.0.1" | "localhost" | "[::1]") => {
             String::new()
         }
-        _ => crate::host_and_port(base_url).unwrap_or_else(|| base_url.to_string()),
+        _ => crate::typed::host_and_port(base_url).unwrap_or_else(|| base_url.to_string()),
     }
 }
 
 fn view(entry: Entry) -> EntryView {
     EntryView {
-        name: whose(&entry.name, &entry.base_url),
+        name: entry.whose(),
         own_name: Some(entry.name).filter(|name| !name.is_empty()),
         key_end: crate::key_end(&entry.api_key),
         has_key: !entry.api_key.is_empty(),
@@ -275,7 +283,9 @@ fn shown(picked: Picked, entries: &[Entry]) -> PickedView {
     let thinking = match entries.iter().find(|entry| entry.id == picked.entry) {
         Some(entry) => steps::view(&asked(&picked, entry)),
         // The table's cascade takes a kind with its entry.
-        None => ThinkingView::Switch { state: "on".into() },
+        None => ThinkingView::Switch {
+            state: SwitchState::On,
+        },
     };
     PickedView {
         kind: picked.kind,
@@ -505,6 +515,15 @@ pub fn picked(db: &dyn Storage, user: i64, kind: Kind) -> anyhow::Result<Option<
 /// The provider to ask for `kind`: its entry's address and key, its model and
 /// the account's values for a reply; none where the kind has no model.
 pub fn provider_of(db: &dyn Storage, user: i64, kind: Kind) -> anyhow::Result<Option<Provider>> {
+    Ok(provider_at(db, user, kind)?.map(|(provider, _)| provider))
+}
+
+/// [`provider_of`] with the id of the entry it is at.
+pub fn provider_at(
+    db: &dyn Storage,
+    user: i64,
+    kind: Kind,
+) -> anyhow::Result<Option<(Provider, i64)>> {
     if kind == Kind::Chat {
         return db.chat_provider(user);
     }
@@ -512,11 +531,12 @@ pub fn provider_of(db: &dyn Storage, user: i64, kind: Kind) -> anyhow::Result<Op
         return Ok(None);
     };
     let entry = entry(db, user, picked.entry)?;
-    Ok(Some(Provider {
+    let provider = Provider {
         sampling: db.sampling(user)?,
         name: entry.name.clone(),
         ..asked(&picked, &entry)
-    }))
+    };
+    Ok(Some((provider, picked.entry)))
 }
 
 /// How the thinking of `provider`'s model stands once the user set it: a
@@ -566,22 +586,23 @@ pub fn keep_thinking(
 }
 
 /// What the list of `entry` says of the thinking of each of `models`, read
-/// once where its own API lists it (OpenRouter's, its `reasoning`); none
+/// once where its own API lists it (OpenRouter's `reasoning`, Anthropic's
+/// `capabilities` and `max_tokens`); none
 /// where there is nothing to read, and none of a model the list does not tell.
 pub async fn listed_at(
     http: &Http,
     entry: &Entry,
     models: &[String],
 ) -> anyhow::Result<Vec<(String, Listed)>> {
-    if known::own_api(&entry.base_url) != Some(known::OwnApi::OpenRouter) || models.is_empty() {
+    if !tells_thinking(&entry.base_url) || models.is_empty() {
         return Ok(Vec::new());
     }
-    let url = format!("{}/models", entry.base_url);
+    let url = crate::models::list_url(&entry.base_url);
     let described =
         crate::models::described(http, &url, &entry.api_key, Default::default()).await?;
     let mut found = Vec::new();
     for model in models {
-        let model = crate::model(model)?;
+        let model = crate::typed::model(model)?;
         if let Some(listed) = listed_in(&described, &model) {
             found.push((model, listed));
         }
@@ -596,14 +617,18 @@ fn listed_in(described: &crate::models::Described, model: &str) -> Option<Listed
     let find = |id: &str| described.models.iter().find(|(listed, _)| listed == id);
     let found = find(model).or_else(|| find(model.split_once(':')?.0));
     match found {
-        Some((_, said)) => Some(Listed {
-            thinks: said.thinks,
-            mandatory: said.mandatory,
-            efforts: said.efforts.clone(),
-        }),
+        Some((_, said)) => Some(said.listed.clone()),
         None if described.more => None,
         None => Some(Listed::default()),
     }
+}
+
+/// Whether the list of the provider at `base_url` tells its models' thinking.
+fn tells_thinking(base_url: &str) -> bool {
+    matches!(
+        known::own_api(base_url),
+        Some(known::OwnApi::OpenRouter | known::OwnApi::Anthropic)
+    )
 }
 
 /// The chat and background kinds' models at a provider whose list tells their
@@ -619,7 +644,7 @@ pub fn listing(db: &dyn Storage, user: i64) -> anyhow::Result<Vec<(Entry, Vec<St
         let Some(entry) = entries.iter().find(|entry| entry.id == picked.entry) else {
             continue;
         };
-        if known::own_api(&entry.base_url) != Some(known::OwnApi::OpenRouter) {
+        if !tells_thinking(&entry.base_url) {
             continue;
         }
         match listing.iter_mut().find(|(at, _)| at.id == entry.id) {
@@ -654,7 +679,10 @@ mod tests {
     #[test]
     fn a_model_is_found_in_its_list_by_its_id_or_as_a_variant_and_not_where_the_list_broke_off() {
         let must = Said {
-            mandatory: true,
+            listed: Listed {
+                mandatory: true,
+                ..Default::default()
+            },
             ..Default::default()
         };
         let mut described = Described {

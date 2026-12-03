@@ -121,6 +121,81 @@ body:is([data-bare], [data-rail="narrow"]) #titlebar > .name {
   background: var(--marked);
   color: var(--ink);
 }
+/* Activity marks (board "Chats · activity marks", chat/activity.ts): the dot of an unread reply, the three dots of
+   one being written (the chat's .typing made small, still under reduced motion). In the rail at a line's right
+   end, the name cut before it; on the folded rail's Chats and the narrow bar's rail button at the top right of
+   the round, ringed in the rail's ground, while the drawer is shut. */
+.activity {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+}
+.activity.unread {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.activity.writing {
+  gap: var(--s2);
+  height: 8px;
+}
+.activity.writing > i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--grey);
+  animation: typing 1.2s ease-in-out infinite;
+}
+.activity.writing > i:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.activity.writing > i:nth-child(3) {
+  animation-delay: 0.4s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .activity.writing > i {
+    animation: none;
+  }
+}
+.nav-chat.has-activity {
+  display: flex;
+  align-items: center;
+  gap: var(--s8);
+  padding-right: var(--s12);
+}
+.nav-chat-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:is(#rail > .nav, #drawer-toggle) {
+  position: relative;
+}
+:is(#rail > .nav, #drawer-toggle) > .activity {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  box-sizing: content-box;
+  border: 2px solid var(--page);
+  border-radius: 999px;
+}
+:is(#rail > .nav, #drawer-toggle) > .activity.writing {
+  padding: 0 var(--s2);
+  background: var(--page);
+}
+body:not([data-rail="narrow"]) #rail > .nav > .activity,
+body[data-drawer] #drawer-toggle > .activity {
+  display: none;
+}
+/* A narrow window's drawer is the wide rail, also where the folded one is kept: its lines carry their own marks. */
+@media (max-width: 600px) {
+  #rail > .nav > .activity {
+    display: none;
+  }
+}
 #rail-toggle:not(:hover) {
   background: none;
 }

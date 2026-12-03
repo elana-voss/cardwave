@@ -5,12 +5,14 @@
 // what the user attached to a message (`attachedTo`), above its bubble: a picture as a 120 × 90 tile, a document as
 // a grey line with its name and kind (board "Chat · thinking and attachments").
 import type { Attachment } from "../api/generated/Attachment";
+import { setOff } from "../off";
 import type { ChatCharacter } from "../api/generated/ChatCharacter";
 import type { MessageView } from "../api/generated/MessageView";
 import { attachmentUrl, avatarUrl, makeAgain, pictureUrl } from "../api/client";
 import { pictureOr } from "../art";
 import { el } from "../dom";
-import { dialog, menuOn, type MenuItem } from "../dialogs";
+import { menuOn, type MenuItem } from "../dialogs";
+import { pictureDialog } from "../picture-dialog";
 import { saveFrom } from "../storage";
 import { icon } from "../icons";
 import { deleteItem, documentKind } from "../library/library-actions";
@@ -31,17 +33,11 @@ export function pictureOf(s: Screen, message: MessageView, remove: () => void): 
   shown.onload = () => shown.classList.add("loaded");
   const name = `picture-${message.id}.png`;
   if (s.repicturing?.id === message.id) return changing(s, message, shown);
-  const open = () =>
-    dialog(
-      s.node,
-      wording("label-profile-picture"),
-      el("div", { className: "picture-whole" }, el("img", { src, alt })),
-      el("div", { className: "dfoot" }, el("button", { type: "button", className: "btn btn-primary", onclick: () => saveFrom(src, name) }, wording("common-save"))),
-    ).classList.add("picture-dialog");
+  const open = () => pictureDialog(s.node, el("img", { src, alt }), () => saveFrom(src, name));
   const picture = el("div", { className: "painted-picture" }, el("button", { type: "button", className: "picture-open", ariaLabel: wording("pictures-open-the-picture"), onclick: open }, shown));
   // A chat in the Trash, or one in which something is written, has the picture only read.
   if (!message.complete || s.view!.chat.trashed) return picture;
-  const still = !idle(s);
+  const still = idle(s) ? undefined : wording("off-reply");
   const items: MenuItem[] = [
     {
       label: wording("pictures-change-prompt"),
@@ -72,13 +68,15 @@ function changing(s: Screen, message: MessageView, shown: HTMLImageElement): HTM
   };
   const making = s.drafting?.picture === true && s.drafting.again === message.id;
   area.readOnly = making;
-  const again = el("button", { type: "button", className: "btn btn-primary btn-sm", disabled: making || !area.value.trim(), onclick: () => void remake(s, message) }, wording("pictures-make-again"));
-  area.addEventListener("input", () => (again.disabled = !area.value.trim()));
+  const again = el("button", { type: "button", className: "btn btn-primary btn-sm", onclick: () => void remake(s, message) }, wording("pictures-make-again"));
+  const written = () => setOff(again, making ? wording("off-wait") : area.value.trim() ? null : wording("off-write-first"));
+  written();
+  area.addEventListener("input", written);
   const back = () => {
     s.repicturing = null;
     s.render();
   };
-  const cancel = el("button", { type: "button", className: "btn btn-secondary btn-sm", disabled: making, onclick: back }, wording("common-cancel"));
+  const cancel = setOff(el("button", { type: "button", className: "btn btn-secondary btn-sm", onclick: back }, wording("common-cancel")), making ? wording("off-wait") : null);
   shown.classList.add("dimmed");
   return el("div", { className: "repicture flex f-col g-8" }, shown, area, el("div", { className: "flex g-8" }, again, cancel));
 }

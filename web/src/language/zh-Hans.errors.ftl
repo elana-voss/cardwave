@@ -28,6 +28,7 @@ error-owner-only = 只有这台电脑上的账户才能{ $action ->
     [lock_Cardwave] 锁定 Cardwave
    *[other] 这样做
 }。
+error-firewall-declined = Windows 未获得你的许可。
 error-no-password-to-lock = 只有设置了密码，Cardwave 才能锁定。
 error-remote-sign-in-off = 这个账户不能从其他设备登录。请在“账户 › 共享”中开启。
 error-no-password-on = 没有开启密码。
@@ -91,7 +92,7 @@ error-provider-refused = { $refusal ->
    *[other] 服务商拒绝了：{ $reason }
 }
 error-model-declined = { $model } 拒绝写这个内容。请修改消息，或换一个模型。
-error-model-sees-no-pictures = { $model } 看不到图片，所以不接收图片。要发送图片，请选择能看图片的模型。
+error-model-sees-no-pictures = { $model } 看不到图片，辅助模型也无法描述这张图片。请选择能看图片的聊天模型或辅助模型。
 error-card-trashed = 这个角色在废纸篓中；请先恢复它。
 error-lorebook-trashed = 世界书“{ $name }”在废纸篓中；恢复后才能使用。
 error-own-lorebook-flags = 角色自己的世界书随角色一起：不能单独加星标、归档、移到废纸篓或用于每个聊天。
@@ -149,6 +150,7 @@ error-needed = { $what ->
     [message_to_improve] 没有可以润色的消息。
     [model_name] 必须写出模型的名字。
     [models_folder] 请先选择存放模型的文件夹。
+    [output_limit] Cardwave 不知道 { $model } 一次能写多少。请稍后再试。
     [password] 密码不能为空。
     [preset_name] 预设需要一个名字。
     [rewrite_given] 缺少必要的内容。请再试一次。

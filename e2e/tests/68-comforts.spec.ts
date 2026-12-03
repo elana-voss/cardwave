@@ -1,5 +1,6 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, test } from "../test";
+import { chatWith } from "../stored";
 import { cardFile } from "../card";
 import { PICTURE, startFakeProvider, type FakeProvider } from "../fake-provider";
 
@@ -30,9 +31,7 @@ async function card(request: APIRequestContext, title: string): Promise<{ id: nu
 async function chat(request: APIRequestContext): Promise<number> {
   await request.put("/api/provider", { data: { base_url: api.url, model: "tide-1" } });
   const { version, character } = await card(request, "North Light");
-  const started = await request.post("/api/chats", { data: { characters: [{ version_id: version, character }] } });
-  expect(started.status(), await started.text()).toBe(201);
-  return (await started.json()).chat.id;
+  return chatWith(request, [{ version_id: version, character }]);
 }
 
 /** Waits until the server has the unsaved text typed into a field. */

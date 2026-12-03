@@ -6,6 +6,7 @@
 // What a text of another language offers, "Translate from [first]", is card-block.ts's (`source`).
 // Trap: the translation is of the first language's texts, also while another is in view (`c.original`).
 import { getSettings, keepTranslation, listLanguages, rewrite, translateLore } from "../api/client";
+import { setOff } from "../off";
 import type { EditCharacter } from "../api/generated/EditCharacter";
 import type { Language } from "../api/generated/Language";
 import type { LoreText } from "../api/generated/LoreText";
@@ -92,7 +93,8 @@ export function translateDialog(c: Card): void {
   const notice = el("div", { className: "note" });
   const has = (c.edit.languages ?? []).map((one) => one.code);
   let offered: Language[] = [];
-  const field = selectField([], "", () => {}, { id: "translate-language", ariaLabel: wording("settings-language"), disabled: true });
+  const field = selectField([], "", () => {}, { id: "translate-language", ariaLabel: wording("settings-language") });
+  setOff(field.field, wording("off-wait"));
   const lorebook = switchBox({ checked: true, id: "translate-lore" });
   const box = formDialog(
     c.node,
@@ -116,7 +118,7 @@ export function translateDialog(c: Card): void {
       offered = languages.filter((one) => !has.includes(one.code));
       field.offer(offered.map((one) => ({ value: one.code, label: languageName(one.code, one.name) })));
       field.value = offered.some((one) => one.code === settings.language) ? settings.language : (offered[0]?.code ?? "");
-      field.field.disabled = false;
+      setOff(field.field, null);
       field.field.focus();
     },
     (error: unknown) => notice.replaceChildren(failure(reason(error))),

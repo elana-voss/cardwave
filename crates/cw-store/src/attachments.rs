@@ -1,8 +1,10 @@
 //! Attachments as SQLite keeps them (`attachments::Storage`): `attachments`, a
 //! row per picture (its file in `picture`) or document (`document_id`) of a
-//! chat, waiting while it has no message.
+//! chat, waiting while it has no message; a picture's `description` once
+//! written (`attachments::describe`). A picture's file is read only by id
+//! (`picture_files`, `attachment_picture`).
 
-use cw_chat::attachments::{Attachment, Storage};
+use cw_chat::attachments::{Attachment, KeptPicture, Storage};
 use cw_chat::documents::Attached;
 use cw_core::now_ms;
 use rusqlite::{OptionalExtension, params};
@@ -76,16 +78,59 @@ impl Storage for Db {
         Ok(())
     }
 
-    fn message_pictures(&self, ids: &[i64]) -> anyhow::Result<Vec<(i64, Vec<u8>)>> {
+    fn message_pictures(&self, ids: &[i64]) -> anyhow::Result<Vec<KeptPicture>> {
         let ids = serde_json::to_string(ids)?;
         Ok(self.with(|conn| {
             conn.prepare(
-                "select message_id, picture from attachments
+                "select id, message_id, description from attachments
                  where picture is not null and message_id in (select value from json_each(?1)) order by id",
+            )?
+            .query_map([ids], |r| {
+                Ok(KeptPicture {
+                    id: r.get(0)?,
+                    message_id: r.get(1)?,
+                    description: r.get(2)?,
+                })
+            })?
+            .collect()
+        })?)
+    }
+
+    fn picture_files(&self, ids: &[i64]) -> anyhow::Result<Vec<(i64, Vec<u8>)>> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let ids = serde_json::to_string(ids)?;
+        Ok(self.with(|conn| {
+            conn.prepare(
+                "select id, picture from attachments
+                 where picture is not null and id in (select value from json_each(?1))",
             )?
             .query_map([ids], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect()
         })?)
+    }
+
+    fn any_picture(&self, ids: &[i64]) -> anyhow::Result<bool> {
+        let ids = serde_json::to_string(ids)?;
+        Ok(self.with(|conn| {
+            conn.query_row(
+                "select exists(select 1 from attachments
+                 where picture is not null and message_id in (select value from json_each(?1)))",
+                [ids],
+                |r| r.get(0),
+            )
+        })?)
+    }
+
+    fn describe_picture(&self, id: i64, description: &str) -> anyhow::Result<bool> {
+        Ok(self.with(|conn| {
+            conn.execute(
+                "update attachments set description = ?2
+                 where id = ?1 and picture is not null and description is null",
+                params![id, description],
+            )
+        })? == 1)
     }
 
     fn message_documents(&self, user: i64, message_id: i64) -> anyhow::Result<Vec<Attached>> {

@@ -12,6 +12,7 @@ doctest = false
 reqwest.workspace = true
 http.workspace = true
 chrono.workspace = true
+tracing.workspace = true
 tracing-subscriber.workspace = true
 anyhow.workspace = true
 flate2.workspace = true
@@ -20,6 +21,7 @@ cw-core.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-sys.workspace = true
+windows.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc.workspace = true

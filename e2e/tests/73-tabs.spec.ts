@@ -1,5 +1,6 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, test } from "../test";
+import { chatWith } from "../stored";
 
 // The tabs in the title bar (boards "Tabs · the tab bar" and "Tabs · all tabs"): each keeps its page, scroll and
 // unsent words; a link is opened in a new tab by Ctrl+click and a middle-click, never twice; "+", ×, a
@@ -12,9 +13,7 @@ async function chatWithMira(request: APIRequestContext): Promise<number> {
   const data = { title: "North Light", tags: [], creator: "", name: "Mira", greetings: ["You came in the storm."], description: "A lighthouse keeper.", personality: "", scenario: "", example_dialogue: "", creator_notes: "" };
   const made = await request.post("/api/cards/new", { data });
   expect(made.status(), await made.text()).toBe(201);
-  const started = await request.post("/api/chats", { data: { characters: [{ version_id: (await made.json()).version_id, character: "mira" }] } });
-  expect(started.status(), await started.text()).toBe(201);
-  return (await started.json()).chat.id;
+  return chatWith(request, [{ version_id: (await made.json()).version_id, character: "mira" }]);
 }
 
 const bar = (page: Page) => page.locator("#titlebar");

@@ -507,28 +507,18 @@ struct Process {
 
 #[cfg(test)]
 mod tests {
-    use std::io::{Read, Write};
+    use wiremock::{Mock, MockServer, ResponseTemplate, matchers::any};
 
     use super::*;
 
-    /// A one-request server that answers `{"tokens":[1,2]}` and hands back
-    /// the request it was sent.
-    fn one_request() -> (String, std::thread::JoinHandle<String>) {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let url = format!("http://{}", listener.local_addr().expect("its address"));
-        let served = std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().expect("a request");
-            let mut buffer = [0u8; 4096];
-            let read = stream.read(&mut buffer).expect("the request");
-            let body = r#"{"tokens":[1,2]}"#;
-            let answer = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                body.len()
-            );
-            stream.write_all(answer.as_bytes()).expect("the answer");
-            String::from_utf8_lossy(&buffer[..read]).to_lowercase()
-        });
-        (url, served)
+    /// A server that answers each request with `{"tokens":[1,2]}`.
+    async fn counting() -> MockServer {
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"tokens": [1, 2]})))
+            .mount(&server)
+            .await;
+        server
     }
 
     #[test]
@@ -541,11 +531,11 @@ mod tests {
 
     #[tokio::test]
     async fn every_request_sends_the_key_it_was_started_with() {
-        let (url, served) = one_request();
+        let server = counting().await;
         let http = Client::new();
         let running = Running::launch(
             &http,
-            &Runner::At(url),
+            &Runner::At(server.uri()),
             Path::new("m"),
             Path::new("l"),
             &[],
@@ -554,9 +544,12 @@ mod tests {
         .await
         .expect("the stand-in");
         assert_eq!(running.tokens(&http, "hello").await.expect("tokens"), 2);
-        let request = served.join().expect("the server");
-        let header = format!("authorization: {}", running.authorization()).to_lowercase();
-        assert!(request.contains(&header), "{request}");
+        let requests = server.received_requests().await.expect("recorded");
+        let [request] = requests.as_slice() else {
+            panic!("one request, not {}", requests.len());
+        };
+        let sent = request.headers.get("authorization").expect("a key");
+        assert_eq!(sent.to_str().expect("text"), running.authorization());
         assert_eq!(running.key.len(), 64);
     }
 }

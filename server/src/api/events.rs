@@ -56,8 +56,12 @@ pub(crate) enum ReplyEvent {
         /// The message as it is now, which may hold more text than was pushed.
         /// Not there when the reply ended before any text: the message is gone
         /// and the chat is back where it was; nor when its tools made pictures,
-        /// kept as messages after it: the chat is to be read anew.
+        /// kept as messages after it (a message of no words goes): the chat is
+        /// to be read anew.
         message: Option<Box<MessageView>>,
+        /// Whether the reply brought the user something new: words past what
+        /// the message had, or pictures (what marks its chat unread).
+        fresh: bool,
         /// Why the reply failed, when it did; a provider's own words are its
         /// detail `reason`.
         error: Option<ErrorBody>,

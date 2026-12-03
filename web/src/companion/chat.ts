@@ -1,6 +1,6 @@
 // The companion's compact chat (board "Companion window"): a box beside the figure with the character's round and
 // name, "Open in Cardwave", the speaker that mutes reading aloud (kept with the settings, `muted`; grey while no
-// voice is set up), More (the figure's menu) and Close, the chat's messages as bubbles, and the message field without
+// voice is set up), More (the figure's menu) and Close, the chat's messages as bubbles (a sent quote above its words, ../chat/quote.ts), and the message field without
 // "+". Its parts: finding the chat (`chatFinder`), the voice (`boxVoice`) and the server's events (`onEvent`). It is
 // the newest chat with the companion's card, or a new one started with the card's first character when there is
 // none. A reply streams in by the event socket, as in the chat's screen (views/chat.ts), and what the box does is
@@ -9,13 +9,14 @@
 // lips move with it, figure.ts; a reply no voice will read has its letters told as they come, `talks`, for lips.ts);
 // a reply that ended is told too (`replied`), for the animator. A reply cut off or broken off says so under its bubble
 // (ending.ts), with no "Continue this reply", which the box has for no reply. A memory pass that failed is told in
-// the status line, as a reply's failure is.
+// the status line, as a reply's failure is. The chat is seen (`seen`) while the box shows it: when read and at a reply's end.
 //
 // Traps: the box is made before its chat is known (`open` finds it, once, also when opened twice at once); an event of another chat, or one that
 // comes while the chat is read, is let go, as the reply's end brings the whole message; a message sent or deleted in
 // another window has the chat read anew, unless a reply of this box is under way; the events `chat` and `trash` and a failed
 // search have the chat found anew, and the second `hello` (the socket came back) ends a reply whose end was not heard.
-import { avatarUrl, cardChats, changeCompanion, generate, getCard, getChat, getSettings, getVoice, sendMessage, startChat } from "../api/client";
+import { avatarUrl, cardChats, changeCompanion, generate, getCard, getChat, getSettings, getVoice, seeChat, sendMessage, startChat } from "../api/client";
+import { setOff } from "../off";
 import type { VoiceModel } from "../api/generated/VoiceModel";
 import type { MessageView } from "../api/generated/MessageView";
 import type { ServerEvent } from "../api/generated/ServerEvent";
@@ -23,11 +24,12 @@ import { menuAt, type MenuItem } from "../dialogs";
 import { el, failure, reason } from "../dom";
 import { icon } from "../icons";
 import { narrated } from "../narration";
+import { sentQuote } from "../chat/quote";
 import type { Mood } from "./body";
 import { failureWords, memoryNotKept } from "../language/errors";
 import { endingLine } from "../ending";
 import { wording } from "../language/language";
-import { readAloud, spoken, stopReading } from "../voice/voice";
+import { inVoices, readAloud, stopReading } from "../voice/voice";
 
 export interface Hooks {
   mood(mood: Mood): void;
@@ -109,7 +111,7 @@ function drawBubbles(list: HTMLElement, messages: MessageView[]): void {
   list.replaceChildren(
     ...messages
       .slice(-SHOWN)
-      .flatMap((message) => [el("div", { className: message.role === "user" ? "bubble me" : "bubble" }, ...narrated(message.content, !message.complete)), endingLine(message)])
+      .flatMap((message) => [el("div", { className: message.role === "user" ? "bubble me" : "bubble" }, sentQuote(message), ...narrated(message.content, !message.complete)), endingLine(message)])
       .filter((node) => node !== null),
   );
   list.scrollTop = list.scrollHeight;
@@ -176,8 +178,8 @@ function boxVoice(cardId: number, loud: HTMLButtonElement, status: HTMLElement, 
   /** Takes the voice the server tells, and greys the speaker, saying why, while none is set up. */
   const hear = (now: VoiceModel) => {
     voice = now;
-    loud.disabled = !usable(now);
-    loud.title = loud.disabled ? wording("chat-no-voice") : wording("chat-read-replies-aloud");
+    loud.title = wording("chat-read-replies-aloud");
+    setOff(loud, usable(now) ? null : wording("chat-no-voice"));
   };
   const showMuted = (now: boolean) => {
     muted = now;
@@ -212,18 +214,18 @@ function boxVoice(cardId: number, loud: HTMLButtonElement, status: HTMLElement, 
       this.readVoice();
       getSettings().then((now) => showMuted(now.companion.muted), () => {});
     },
-    /** Reads `message` aloud in the card's voice, where the voice is set up. */
+    /** Reads `message` aloud, its speech in the card's voice, where the voice is set up. */
     say(message: MessageView): void {
-      const text = spoken(message.content);
-      if (muted || !voice || !usable(voice) || !text.trim()) return;
+      const said = inVoices(message.content, cardId);
+      if (muted || !voice || !usable(voice) || !said.length) return;
       const mine = ++readings;
       speaking = true;
-      readAloud(text, voice.rate, (why) => {
+      readAloud(said, voice.rate, (why) => {
         if (why) status.replaceChildren(failure(why));
         if (mine !== readings) return;
         speaking = false;
         ended();
-      }, { card: cardId });
+      });
     },
   };
 }
@@ -283,9 +285,17 @@ function onEvent(box: Box, event: ServerEvent): void {
   // A message sent, deleted or put back in another window.
   if (event.type === "messages" && event.chat_id === chat.id && !busy) return quietly(box);
   if (event.type === "reply_text" && event.chat_id === chat.id) return replyText(box, event);
-  if (event.type === "reply_ended" && event.chat_id === chat.id) replyEnded(box, event);
+  if (event.type === "reply_ended" && event.chat_id === chat.id) {
+    replyEnded(box, event);
+    seen(box, event.chat_id);
+  }
   // Its chat's memory pass failed by the helper model: told in the status line, as a reply's failure is.
   if (event.type === "memory_failed" && event.chat_id === chat.id) box.status.replaceChildren(failure(memoryNotKept(event.error)));
+}
+
+/** The box's chat, while the box shows, is in view: its reply is read (chat/activity.ts's marks). A failure is let go. */
+function seen(box: Box, id: number): void {
+  if (!box.node.hidden) seeChat(id).catch(() => {});
 }
 
 /** A reply's words so far: they replace the message's text from `start`. */
@@ -333,7 +343,8 @@ export function compactChat(cardId: number, hooks: Hooks): CompactChat {
   const draw = () => drawBubbles(list, talk.messages);
 
   async function read(): Promise<void> {
-    const view = await getChat(await chat.found());
+    const id = await chat.found();
+    const view = await getChat(id);
     const first = [...view.characters].sort((one, other) => one.id - other.id)[0];
     if (first) {
       picture.src = avatarUrl(first);
@@ -342,6 +353,7 @@ export function compactChat(cardId: number, hooks: Hooks): CompactChat {
     }
     talk.messages = view.messages;
     draw();
+    seen(box, id);
   }
 
   async function sendNow(): Promise<void> {

@@ -4,7 +4,8 @@
 // (header.ts), the messages (messages.ts), the field (composer.ts), the characters replying by themselves
 // (talk.ts), the server's events (events.ts), the side panel (panel.ts) and the split view (split.ts); this file puts
 // them together and draws. The split view and the side panel never show together: the split view, from 1200 px
-// (`WIDE`), hides the panel while it shows, and the panel's button closes it (`showSides`).
+// (`WIDE`), hides the panel while it shows, and the panel's button closes it (`showSides`); the line where the AI's
+// reading begins follows the panel (`showPanel`, reading-start.ts).
 //
 // Traps: a tool's call that waits (`asking`) is tools.ts's card over the field. A reply that fails for want of a
 // provider leads to first run (`unset`). A chat without a character is the AI itself: its replies under the model's
@@ -33,6 +34,7 @@ import { codingOffered, composer, drawComposer, type Composer } from "../chat/co
 import { onEvent } from "../chat/events";
 import { drawHeader, header, type Header } from "../chat/header";
 import { drawMessages, replierName } from "../chat/messages";
+import { placeReadingLine } from "../chat/reading-start";
 import { chatPanel, sourceOf, type ChatPanel, type PanelActions } from "../chat/panel";
 import { act, atBottom, keepEnd, failed, branch, find, load, newScreen, newest, tell, toBottom, took, toolsNow, type Screen } from "../chat/screen";
 import { splitView, type Split } from "../chat/split";
@@ -224,6 +226,10 @@ function showPanel(s: Screen, p: Parts, open: boolean): void {
   p.panelOpen = open;
   const shown = open && !p.splitShown;
   p.panel.node.hidden = !shown || !s.view;
+  if (s.panelShown !== !p.panel.node.hidden) {
+    s.panelShown = !p.panel.node.hidden;
+    placeReadingLine(s);
+  }
   toggle.ariaPressed = String(shown);
   toggle.ariaLabel = toggle.title = shown ? wording("chat-hide-side-panel") : wording("chat-show-side-panel");
 }

@@ -23,18 +23,15 @@ use cw_provider::embedder;
 use sha2::{Digest, Sha256};
 
 pub mod kept;
+pub mod messages;
 
 /// How near, as a cosine, a card's nearest piece must be to a search for the
 /// card to be found by its meaning alone: at least `FOUND`, and no more than
 /// `BEHIND` behind the nearest card's. Measured with bge-m3 on the 11 test
 /// cards (the work log, "Search by description"): a card that fits a search
 /// came at 0.51 to 0.64, others at 0.35 to 0.6.
-pub(crate) const FOUND: f32 = 0.5;
+pub const FOUND: f32 = 0.5;
 const BEHIND: f32 = 0.03;
-
-/// The vectors of every card's pieces, by card, as `card_chunks` holds them:
-/// each card's, with the stamp of the model that made them.
-pub type CardVectors = HashMap<i64, (String, Vec<Vec<u8>>)>;
 
 /// A piece of a document that a reply may be given.
 pub struct Piece {
@@ -140,24 +137,6 @@ pub fn text_hash(stamp: &str, text: &str) -> Vec<u8> {
     hash.update([0]);
     hash.update(text.as_bytes());
     hash.finalize().to_vec()
-}
-
-/// How near each of the cards `among` that has vectors of `stamp`'s model is
-/// to `query`: as its nearest piece.
-pub fn rank(vectors: &CardVectors, among: &[i64], stamp: &str, query: &[f32]) -> HashMap<i64, f32> {
-    let pieces = among
-        .iter()
-        .filter_map(|card| {
-            vectors
-                .get(card)
-                .map(|(made_by, pieces)| (card, made_by, pieces))
-        })
-        .filter(|(_, made_by, _)| *made_by == stamp)
-        .flat_map(|(card, _, pieces)| pieces.iter().map(move |piece| (*card, (), piece)));
-    nearest_by(query, pieces)
-        .into_iter()
-        .map(|(card, (near, ()))| (card, near))
-        .collect()
 }
 
 /// The search's storage: the cards' vectors (`card_chunks`, `card_search`),

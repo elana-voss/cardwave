@@ -11,7 +11,7 @@ use cw_core::{Code, Fail};
 use rusqlite::{OptionalExtension, params};
 
 use crate::Db;
-use crate::chat_messages::purge;
+use crate::chat_message_sql::purge;
 
 /// A chat's characters as named in it, in the order they joined: the export's and the memory's.
 pub(super) fn cast_of(

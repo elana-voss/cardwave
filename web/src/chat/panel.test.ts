@@ -1,19 +1,15 @@
-// The side panel's number fields take digits alone (`wholeNumber`); Reply length's step (`replyStep`); whether Reply length is used, and why not (`replyLengthNote`). What the side panel's "Used in this reply" says of a reply besides its lorebook entries: its tool calls
-// and what was saved to memory; how it looks is the browser tests'.
+// The side panel's number fields take digits alone (`wholeNumber`); Reply length's step (`replyStep`); whether Reply length is used, and why not (`replyLengthNote`). What the side panel's "Used in this reply" says of a reply besides its lorebook entries: the memories it
+// was given (cut at 80) and its tool calls; "Memorized from this reply" beneath, each part left out with nothing; how it looks is the browser tests'.
 import { expect, onTestFinished, test } from "vitest";
 import type { MessageView } from "../api/generated/MessageView";
+import { reply } from "./message-fixtures";
 import type { ChatLorebook } from "../api/generated/ChatLorebook";
 import type { ChatView } from "../api/generated/ChatView";
-import { bookSays, chatPanel, type PanelActions, replySteps, replyLengthNote, replyStep, usedFacts, usedReply, wholeNumber } from "./panel";
+import { bookSays, chatPanel, cut, type PanelActions, replySteps, replyLengthNote, replyStep, usedFacts, usedReply, wholeNumber } from "./panel";
 import { useLanguage } from "../language/language";
 
-const reply = (more: Partial<MessageView>): MessageView => ({
-  id: 1, parent_id: null, role: "assistant", speaker_id: null, content: "", complete: true, token_count: null, created_at: 0,
-  swipes: [1], lore: [], memories: [], picture: false, tokens: 0, task_id: null, context: null, model: null, provider: null, times: null, sent: null, calls: [], attachments: [], ending: "whole",
-  ...more,
-});
 
-test("a reply's tool calls and memories, each part there only where it has something, and no tokens", () => {
+test("a reply's tool calls, there only where it has some, without what it saved and no tokens", () => {
   const sent = { card: 300, persona: 20, memory: 0, lorebook: 40, history: 900 };
   const facts = usedFacts(
     reply({
@@ -41,7 +37,6 @@ test("a reply's tool calls and memories, each part there only where it has somet
         { text: "lamp_tool" },
       ],
     },
-    { about: "Saved to memory", lines: [{ text: "The hearing moved to noon." }] },
   ]);
   expect(usedFacts(reply({}))).toEqual([]);
 });
@@ -63,6 +58,29 @@ test("with pictures after the last reply, the panel still tells the tools that r
   const line = [...panel.node.querySelectorAll<HTMLElement>(".item.entry")].find((item) => item.textContent?.includes("Tools used"));
   expect(line?.textContent).toContain("Make picture · a boat");
   expect(line?.closest<HTMLElement>(".panel-part")?.hidden).toBe(false);
+});
+
+test("the memories a reply was given are lines of Used in, what it saved a part of its own, each part left out with nothing", () => {
+  const panel = chatPanel({} as PanelActions);
+  const chat = { reply_length: 350, code_mode: false, talk_pause: 4, talk_replies: 10, trashed: false, prompt_preset: "card" };
+  const long = `Day 3: ${"a".repeat(90)}`;
+  const given = reply({ id: 1, read: ["The user has a dog called Max.", long], memories: ["Max is a beagle."], calls: [{ tool: "dice", what: "1d6: 4", end: "done" }] });
+  const view = (messages: MessageView[]) => ({ chat, characters: [], messages, lorebooks: [], persona: null, asking: null, modes: [], model: null, thinks: false, tools: false }) as unknown as ChatView;
+  const shown = { personas: [], library: [], prompts: [], personality: null, locked: false, talking: false };
+  const parts = () => [...panel.node.querySelectorAll<HTMLElement>(".panel-part")].filter((one) => !one.hidden).map((one) => [...one.querySelectorAll(".panel-label, .item")].map((line) => line.textContent));
+  panel.show({ ...shown, view: view([given, reply({ id: 2 })]), chosen: 1 });
+  expect(parts().slice(-2)).toEqual([
+    ["Used in this reply", "MemoryThe user has a dog called Max.", `Memory${cut(long)}`, "Tools usedDice · 1d6: 4"],
+    ["Memorized from this reply", "Max is a beagle."],
+  ]);
+  expect(cut(long)).toBe(`${long.slice(0, 80)}…`);
+  expect(panel.node.querySelector(".item.entry button")).toBeNull();
+  // The newest reply, which was given and saved nothing: neither part.
+  panel.show({ ...shown, view: view([given, reply({ id: 2 })]), chosen: null });
+  expect(parts().flat()).not.toContain("Used in last reply");
+  expect(parts().flat()).not.toContain("Memorized from last reply");
+  panel.show({ ...shown, view: view([given]), chosen: null });
+  expect(parts().slice(-1)).toEqual([["Memorized from last reply", "Max is a beagle."]]);
 });
 
 test("a number field takes a whole number in digits, at least its least, and nothing else", () => {

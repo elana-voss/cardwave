@@ -8,7 +8,7 @@ import type { Known } from "./Known";
 export type Hit = { kind: HitKind, 
 /**
  * The card, the library's lorebook, the chat, the persona, the document; of a card's lorebook the card; of
- * a memory its chat.
+ * a memory or a message its chat.
  */
 id: number, name: string, 
 /**
@@ -24,11 +24,12 @@ picture: number | null,
  */
 book: string | null, 
 /**
- * The part of its page it is: a lorebook's entry (`lore.ID`), a memory (its ID).
+ * The part of its page it is: a lorebook's entry (`lore.ID`), a memory or a message (its ID).
  */
 part: string | null, 
 /**
- * Of a chat: its characters' names, which it is called after, and when it was written in last.
+ * Of a chat or a message's chat: its characters' names, which it is called after, and when it was written
+ * in last.
  */
 names: Array<string>, 
 /**

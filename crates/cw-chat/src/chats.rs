@@ -4,21 +4,21 @@
 //! of the card moves it to (`cards::retire`), in the language the AI writes
 //! in where the card has it (`Document::in_language`). Its characters are in
 //! `characters`, its messages and their tree in `messages`, what a reply's
-//! prompt is built from in `inputs`; who replies next is `turn`.
+//! prompt is built from in `inputs`, the provider's count of it in `reported`;
+//! who replies next is `turn`; its lore is in `lore`, starting one in `new`,
+//! what coding asks of the chats in `side`.
 //!
 //! A chat is named by its character that joined first (lowest ID).
-//! `cw_store::lorebooks::HAD` says which lore a chat has.
 //!
 //! A chat without a character (`create` with none) is the AI itself: no
 //! persona, its replies without a speaker, a prompt of the chat alone; it keeps
 //! an empty title, which the page words, until it names itself.
 
-use std::borrow::Borrow;
 use std::cmp::Reverse;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use anyhow::ensure;
-use cw_ccv4::{Document, display, mapping};
+use cw_ccv4::{Document, display};
 use cw_core::NotFound;
 use cw_core::{Code, Fail};
 use cw_library::cards::{self, Show, name_order};
@@ -26,8 +26,6 @@ use cw_library::lorebooks;
 use cw_library::personas::{self, Persona};
 use cw_library::settings;
 use cw_library::trash;
-use cw_prompt::Variables;
-use cw_prompt::macros::{self, MacroContext};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -37,28 +35,29 @@ pub mod again;
 pub mod characters;
 pub mod export;
 pub mod inputs;
+pub mod lore;
 pub mod messages;
+mod new;
+pub mod quote;
 pub mod reply;
+pub mod reported;
 pub mod sentences;
+mod side;
 pub mod title;
+pub(crate) mod transcript;
 pub mod trim;
 pub mod turn;
 
 pub use characters::*;
 pub use export::export;
 pub use inputs::*;
+pub use lore::*;
 pub use messages::*;
+pub use new::*;
+pub use quote::{Quote, Quoting};
+pub use reported::{FirstRound, Window, save_reported, window};
+pub use side::Side;
 pub use turn::TurnOrder;
-
-pub struct NewChat<'a> {
-    /// The characters as (card version, character ID in that card), in speaking
-    /// order; none for a chat without a character.
-    pub characters: &'a [(i64, &'a str)],
-    pub persona_id: Option<i64>,
-    /// Which of the first character's greetings opens the chat. All of them are
-    /// stored as swipes of the first message.
-    pub greeting: usize,
-}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
@@ -150,6 +149,10 @@ pub struct ChatSummary {
     pub cards: Vec<ChatCard>,
     /// The start of the newest message of the branch in view, as plain text.
     pub excerpt: String,
+    /// A reply ended in it, bringing words or pictures, since the user last had it in view ([`seen`]).
+    pub unread: bool,
+    /// A reply is being written in it: the server fills it from the replies it runs.
+    pub writing: bool,
 }
 
 /// The order the list of chats shows them in.
@@ -175,61 +178,6 @@ pub struct Find<'a> {
     pub sort: ChatSort,
 }
 
-/// Where a chat has lore from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
-#[serde(rename_all = "snake_case")]
-#[ts(export)]
-pub enum LoreSource {
-    /// A card of the chat's characters.
-    CardId(i64),
-    /// A lorebook of the library that the chat took along.
-    LorebookId(i64),
-}
-
-/// One lorebook entry, as a chat shows it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct Lore {
-    #[serde(flatten)]
-    #[ts(flatten)]
-    pub source: LoreSource,
-    /// The entry in its card or its lorebook, `lore.ID`.
-    pub reference: String,
-    pub name: String,
-}
-
-/// One lorebook of a chat: one its characters bring along, or one of the
-/// library, which is attached to a card of its characters or which the chat
-/// took along.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
-#[ts(export)]
-pub struct ChatLorebook {
-    #[serde(flatten)]
-    #[ts(flatten)]
-    pub source: LoreSource,
-    /// The lorebook in its card or its document, `lorebook.ID`.
-    pub reference: String,
-    pub name: String,
-    /// False while the chat leaves it out of its prompts.
-    pub on: bool,
-    /// Its entries, as its card or its document names them, `lore.ID`: what
-    /// the chat can leave out of it.
-    pub entries: Vec<String>,
-    /// Its entries that the chat leaves out by themselves.
-    pub removed: Vec<Lore>,
-    /// A lorebook of the library that is in the Trash: the chat has it until
-    /// it is deleted for good.
-    pub trashed: bool,
-    /// The chat took it along itself, and can let it go. One it has through
-    /// its characters or their cards alone comes and goes with them.
-    pub taken: bool,
-    /// A lorebook of the library for every chat: it is taken off in its own
-    /// settings, not in the chat.
-    pub everywhere: bool,
-    /// One of the chat's persona: it is taken off in the persona.
-    pub persona: bool,
-}
-
 /// A reply is being generated in the chat, which takes nothing else until the
 /// reply has ended. The API answers it with 409.
 pub const BUSY: Fail = Fail::new(Code::ChatBusy);
@@ -248,99 +196,6 @@ pub const NOT_IN_CHAT: &str = "the speaker is not part of this chat";
 pub fn ensure_idle(db: &dyn Storage, chat_id: i64) -> anyhow::Result<()> {
     ensure!(!db.writing(chat_id)?, BUSY);
     Ok(())
-}
-
-/// Starts a chat. The first character's greetings become the first message
-/// and its swipes; a chat with several characters prefers the group greetings.
-/// A greeting's macros are resolved here, once, as the Flutter app does: the
-/// message is what the user reads. Variables a greeting sets are kept on it and
-/// reach the replies on its branch. A character named twice, of one version of
-/// its card or of two, starts no chat, nor does a card in the Trash. Without
-/// characters the chat is the AI itself: no persona, no message and no title.
-pub fn create(db: &dyn Storage, user: i64, new: &NewChat<'_>) -> anyhow::Result<i64> {
-    if new.characters.is_empty() {
-        return db.start_plain_chat(user);
-    }
-    let user_name = match new.persona_id {
-        Some(id) => personas::usable(db, user, id)?.name,
-        None => settings::user_stand_in(db, user)?.to_string(),
-    };
-    let mut title = String::new();
-    let mut greetings = Vec::new();
-    // The greetings are the card's in the language the AI writes in, where it has it.
-    let language = settings::get(db, user)?.language;
-    let shown_in = settings::app_language(db, user)?;
-    let mut names = Vec::new();
-    for (index, &(version_id, character)) in new.characters.iter().enumerate() {
-        let document = cards::document(db, user, version_id)?;
-        ensure!(
-            document.character(character).is_some(),
-            Fail::said(
-                Code::NotPossible,
-                format!("the card has no character {character:?}")
-            )
-            .with("what", "card_character")
-        );
-        names.push(listed_name(&document, character));
-        if index == 0 {
-            title = document.character_label(character);
-            let shown = document.in_language(character, &language);
-            let char_name = document.character_name(shown);
-            for greeting in &document.greetings(shown, new.characters.len() > 1) {
-                let (text, variables) = greeted(greeting, &char_name, &user_name, &shown_in);
-                let state = (!variables.is_empty())
-                    .then(|| Snapshot {
-                        opening: variables.clone(),
-                        variables,
-                        ..Default::default()
-                    })
-                    .map(|snapshot| serde_json::to_string(&snapshot))
-                    .transpose()?;
-                greetings.push((text, state));
-            }
-        }
-    }
-    db.start_chat(
-        user,
-        &Opening {
-            title: &title,
-            new,
-            names: &names,
-            greetings: &greetings,
-        },
-    )?
-}
-
-/// A greeting as the user reads it, its macros resolved once (a date in the
-/// app's `language`), with the variables they set.
-pub(crate) fn greeted(
-    greeting: &str,
-    char_name: &str,
-    user_name: &str,
-    language: &str,
-) -> (String, Variables) {
-    let mut variables = Variables::new();
-    let mut context = MacroContext {
-        char_name,
-        user_name,
-        local: Some(&mut variables),
-        global: None,
-        tracking_id: None,
-        language: Some(language),
-        seed: None,
-    };
-    let text = macros::render(greeting, &mut context);
-    (text, variables)
-}
-
-/// What a chat starts with (`create`): its title, characters, their names in
-/// the list, and the first character's greetings, each with the state its
-/// macros left, of which `new.greeting` is in view.
-pub struct Opening<'a> {
-    pub title: &'a str,
-    pub new: &'a NewChat<'a>,
-    pub names: &'a [String],
-    pub greetings: &'a [(String, Option<String>)],
 }
 
 /// What the chats need of the database, which `cw_store::chats` gives, with what
@@ -388,6 +243,10 @@ pub trait Storage:
     fn unnamed_characters(&self) -> anyhow::Result<Vec<(i64, i64, String)>>;
     fn name_characters(&self, named: &[(i64, String)]) -> anyhow::Result<()>;
     fn set_chat_favorite(&self, user: i64, chat_id: i64, on: bool) -> anyhow::Result<()>;
+    /// Clears the chat's unread reply; whether it had one.
+    fn set_chat_seen(&self, user: i64, chat_id: i64) -> anyhow::Result<bool>;
+    /// Whether the chat has an unread reply; none where the user has no such chat.
+    fn chat_unread(&self, user: i64, chat_id: i64) -> anyhow::Result<Option<bool>>;
     fn set_chat_archived(&self, user: i64, chat_id: i64, on: bool) -> anyhow::Result<()>;
     fn set_chat_reply(&self, user: i64, chat_id: i64, reply: &ChatReply) -> anyhow::Result<()>;
     fn set_chat_talk(&self, user: i64, chat_id: i64, talk: &ChatTalk) -> anyhow::Result<()>;
@@ -449,10 +308,15 @@ pub fn persona_of(db: &dyn Storage, user: i64, chat: &Chat) -> anyhow::Result<Op
 /// any case, and looks at no message. No card is read for the list: what a
 /// character is called is kept with it (see [`name_missing`]).
 pub fn find(db: &dyn Storage, user: i64, find: &Find<'_>) -> anyhow::Result<Vec<ChatSummary>> {
+    let searching = !find.query.trim().is_empty();
+    find_in(db.chat_summaries(user, find.show, searching)?, find)
+}
+
+/// Those of `chats`, as `chat_summaries` reads them, that [`find`] finds.
+pub fn find_in(mut chats: Vec<ChatSummary>, find: &Find<'_>) -> anyhow::Result<Vec<ChatSummary>> {
     let query = find.query.to_lowercase();
     let words: Vec<&str> = query.split_whitespace().collect();
     let searching = !words.is_empty();
-    let mut chats = db.chat_summaries(user, find.show, searching)?;
     // Compared here: the database knows upper and lower case from a to z only.
     chats.retain(|one| {
         let cards = one.cards.iter().map(|card| &card.title);
@@ -544,6 +408,16 @@ pub fn set_favorite(
     favorite: bool,
 ) -> anyhow::Result<()> {
     db.set_chat_favorite(user, chat_id, favorite)
+}
+
+/// The user has the chat in view: its unread reply, where it had one, is read. Answers whether it had one.
+pub fn seen(db: &dyn Storage, user: i64, chat_id: i64) -> anyhow::Result<bool> {
+    db.set_chat_seen(user, chat_id)
+}
+
+/// Whether the chat has an unread reply (see [`seen`]); none where the user has no such chat.
+pub fn unread(db: &dyn Storage, user: i64, chat_id: i64) -> anyhow::Result<Option<bool>> {
+    db.chat_unread(user, chat_id)
 }
 
 pub fn set_archived(
@@ -657,264 +531,6 @@ pub fn ensure_kept(db: &dyn Storage, user: i64, chat_id: i64) -> anyhow::Result<
     Ok(())
 }
 
-/// The chat's characters, each as the card it is from, that card's document
-/// in the version the chat is pinned to, and the character's ID in it.
-fn sources(
-    db: &dyn Storage,
-    user: i64,
-    chat_id: i64,
-) -> anyhow::Result<Vec<(i64, Document, String)>> {
-    get(db, user, chat_id)?.ok_or(NotFound("chat"))?;
-    let language = settings::get(db, user)?.language;
-    let mut sources = Vec::new();
-    for participant in participants(db, user, chat_id)? {
-        let card_id =
-            cards::card_of(db, user, participant.version_id)?.ok_or(NotFound("card version"))?;
-        let document = cards::document_of(db, participant.version_id)?;
-        let character = document
-            .in_language(&participant.character, &language)
-            .to_string();
-        sources.push((card_id, document, character));
-    }
-    Ok(sources)
-}
-
-/// A lorebook with all its entries.
-struct Book {
-    lorebook: Lore,
-    entries: Vec<Lore>,
-    /// See [`ChatLorebook::trashed`], [`ChatLorebook::taken`],
-    /// [`ChatLorebook::everywhere`] and [`ChatLorebook::persona`].
-    trashed: bool,
-    taken: bool,
-    everywhere: bool,
-    persona: bool,
-}
-
-/// What a chat leaves out of its lore, as references by where the lore is from.
-type Off = HashMap<LoreSource, HashSet<String>>;
-
-/// The lorebooks that reach the prompts of `characters`, each once, in the
-/// characters' order. A character is given as the card it is from, that card's
-/// document and its ID in it, owned (as [`sources`] reads them) or borrowed.
-fn books(characters: &[(i64, impl Borrow<Document>, impl AsRef<str>)]) -> Vec<Book> {
-    let mut books: Vec<Book> = Vec::new();
-    // Per lorebook, the entries it has so far. Characters of one card may be pinned
-    // to different versions of it: what either version lists is an entry, once.
-    let mut seen: Vec<HashSet<&str>> = Vec::new();
-    for (card_id, document, character) in characters {
-        let (card_id, document): (i64, &Document) = (*card_id, document.borrow());
-        let source = LoreSource::CardId(card_id);
-        let lore = |reference: &str| Lore {
-            source,
-            reference: reference.to_string(),
-            name: mapping::lore_name(document, reference),
-        };
-        for reference in mapping::lorebooks(document, character.as_ref()) {
-            let known = books.iter().position(|book| {
-                book.lorebook.source == source && book.lorebook.reference == reference
-            });
-            let at = match known {
-                Some(at) => at,
-                None => {
-                    books.push(Book {
-                        lorebook: lore(reference),
-                        entries: Vec::new(),
-                        trashed: false,
-                        taken: false,
-                        everywhere: false,
-                        persona: false,
-                    });
-                    seen.push(HashSet::new());
-                    books.len() - 1
-                }
-            };
-            for entry in mapping::entries(document, reference) {
-                if seen[at].insert(entry) {
-                    books[at].entries.push(lore(entry));
-                }
-            }
-        }
-    }
-    books
-}
-
-/// The lorebooks of a chat with `characters`: those the characters bring (see
-/// [`books`]), then those of the library that the chat has (see
-/// [`lorebooks::of_chat`]).
-fn books_of(
-    db: &dyn Storage,
-    chat_id: i64,
-    characters: &[(i64, impl Borrow<Document>, impl AsRef<str>)],
-) -> anyhow::Result<Vec<Book>> {
-    let mut books = books(characters);
-    for taken in lorebooks::of_chat(db, chat_id)? {
-        let source = LoreSource::LorebookId(taken.id);
-        let entries = mapping::entries(&taken.document, &taken.reference)
-            .into_iter()
-            .map(|entry| Lore {
-                source,
-                reference: entry.to_string(),
-                name: mapping::lore_name(&taken.document, entry),
-            })
-            .collect();
-        let lorebook = Lore {
-            source,
-            reference: taken.reference,
-            name: taken.name,
-        };
-        books.push(Book {
-            lorebook,
-            entries,
-            trashed: taken.trashed,
-            taken: taken.by_chat,
-            everywhere: taken.everywhere,
-            persona: taken.persona,
-        });
-    }
-    Ok(books)
-}
-
-/// What the chat leaves out of its lore: of its cards' and of the lorebooks it
-/// took from the library.
-fn lore_off(db: &dyn Storage, chat_id: i64) -> anyhow::Result<Off> {
-    let rows = db.lore_off(chat_id)?;
-    let mut off = Off::new();
-    for (of_library, id, reference) in rows {
-        let source = if of_library {
-            LoreSource::LorebookId(id)
-        } else {
-            LoreSource::CardId(id)
-        };
-        off.entry(source).or_default().insert(reference);
-    }
-    Ok(off)
-}
-
-/// The lorebooks of a chat, with what the chat leaves out: those its
-/// characters bring, then those of the library that are attached to their
-/// cards, then those it took from the library itself.
-pub fn lorebooks(db: &dyn Storage, user: i64, chat_id: i64) -> anyhow::Result<Vec<ChatLorebook>> {
-    lorebooks_of(db, chat_id, &sources(db, user, chat_id)?)
-}
-
-/// [`lorebooks`] for a caller that has read the chat's characters already:
-/// each as its card, that card's document and the character's ID in it.
-pub fn lorebooks_of(
-    db: &dyn Storage,
-    chat_id: i64,
-    characters: &[(i64, impl Borrow<Document>, impl AsRef<str>)],
-) -> anyhow::Result<Vec<ChatLorebook>> {
-    Ok(shown(
-        books_of(db, chat_id, characters)?,
-        &lore_off(db, chat_id)?,
-    ))
-}
-
-/// `books` as a chat shows them, which leaves `off` out.
-fn shown(books: Vec<Book>, off: &Off) -> Vec<ChatLorebook> {
-    let is_off = |lore: &Lore| {
-        off.get(&lore.source)
-            .is_some_and(|off| off.contains(&lore.reference))
-    };
-    books
-        .into_iter()
-        .map(
-            |Book {
-                 lorebook,
-                 entries,
-                 trashed,
-                 taken,
-                 everywhere,
-                 persona,
-             }| ChatLorebook {
-                on: !is_off(&lorebook),
-                entries: entries
-                    .iter()
-                    .map(|entry| entry.reference.clone())
-                    .collect(),
-                removed: entries.into_iter().filter(is_off).collect(),
-                source: lorebook.source,
-                reference: lorebook.reference,
-                name: lorebook.name,
-                trashed,
-                taken,
-                everywhere,
-                persona,
-            },
-        )
-        .collect()
-}
-
-/// Leaves a lorebook or one of its entries out of the chat's prompts, or
-/// takes it back in, from the next reply on. `reference` names it in the card
-/// or the library's lorebook `source`; it has to be a lorebook of the chat or
-/// an entry of one. Not in a chat that is in the Trash. Answers with the
-/// chat's lorebooks as they then are.
-pub fn set_lore(
-    db: &dyn Storage,
-    user: i64,
-    chat_id: i64,
-    source: LoreSource,
-    reference: &str,
-    on: bool,
-) -> anyhow::Result<Vec<ChatLorebook>> {
-    ensure_kept(db, user, chat_id)?;
-    let books = books_of(db, chat_id, &sources(db, user, chat_id)?)?;
-    let known = books.iter().any(|book| {
-        std::iter::once(&book.lorebook)
-            .chain(&book.entries)
-            .any(|lore| lore.source == source && lore.reference == reference)
-    });
-    ensure!(
-        known,
-        Fail::said(
-            Code::NotPossible,
-            "the chat has no such lorebook or lorebook entry"
-        )
-        .with("what", "chat_lore")
-    );
-    db.set_lore_off(chat_id, source, reference, on)?;
-    Ok(shown(books, &lore_off(db, chat_id)?))
-}
-
-/// Takes a lorebook of the library along in the chat: its entries reach the
-/// chat's prompts from the next reply on. Not in a chat that is in the Trash,
-/// and not a lorebook that is there. One the chat has already stays as it is.
-/// Answers with the chat's lorebooks as they then are.
-pub fn add_lorebook(
-    db: &dyn Storage,
-    user: i64,
-    chat_id: i64,
-    lorebook_id: i64,
-) -> anyhow::Result<Vec<ChatLorebook>> {
-    ensure_kept(db, user, chat_id)?;
-    lorebooks::ensure_usable(db, user, lorebook_id)?;
-    db.take_lorebook(chat_id, lorebook_id)?;
-    lorebooks(db, user, chat_id)
-}
-
-/// Lets a lorebook of the library that the chat took along go from the chat,
-/// from the next reply on, and forgets what the chat had left out of it. One
-/// that is attached to a card of the chat's characters as well stays in the
-/// chat as it is. The lorebook stays in the library. Not in a chat that is in
-/// the Trash.
-pub fn remove_lorebook(
-    db: &dyn Storage,
-    user: i64,
-    chat_id: i64,
-    lorebook_id: i64,
-) -> anyhow::Result<Vec<ChatLorebook>> {
-    ensure_kept(db, user, chat_id)?;
-    let gone = lorebooks::Storage::drop_chat_lorebook(db, chat_id, lorebook_id)?;
-    ensure!(
-        gone,
-        Fail::said(Code::NotPossible, "the chat has no such lorebook")
-            .with("what", "chat_lorebook")
-    );
-    lorebooks(db, user, chat_id)
-}
-
 /// Lets the chat's tools do what `kind` asks about without asking again, as
 /// "Allow … for this chat" says.
 pub fn allow_tool(
@@ -934,28 +550,4 @@ pub fn tool_allowed(
     kind: cw_coding::tools::AskKind,
 ) -> anyhow::Result<bool> {
     db.tool_allowed(user, chat_id, kind)
-}
-
-/// What coding asks of the chats (`ports::ChatSide`), on the storage `.0`.
-pub struct Side<'a>(pub &'a (dyn Storage + Sync));
-
-impl cw_coding::ports::ChatSide for Side<'_> {
-    fn post(&self, user: i64, chat_id: i64, content: &str) -> anyhow::Result<i64> {
-        let new = NewMessage {
-            role: cw_prompt::Role::Assistant,
-            speaker_id: None,
-            content,
-            complete: true,
-        };
-        append(self.0, user, chat_id, &new)
-    }
-
-    fn picture<'a>(
-        &'a self,
-        http: &'a cw_platform::http::Client,
-        whom: &'a cw_provider::images::Whom,
-        words: &'a str,
-    ) -> futures_util::future::BoxFuture<'a, anyhow::Result<cw_provider::images::Picture>> {
-        Box::pin(crate::images::make(http, whom, words))
-    }
 }

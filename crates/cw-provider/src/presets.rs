@@ -19,7 +19,7 @@ use cw_core::{Code, Fail};
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::{NAME_LIMIT, Provider, chat, kinds, name_of};
+use crate::{NAME_LIMIT, Provider, chat, name_of};
 
 /// A preset as its list shows it. The key never leaves the server.
 #[derive(Debug, PartialEq, Serialize, TS)]
@@ -126,7 +126,7 @@ pub fn list(db: &dyn Storage, user: i64) -> anyhow::Result<Vec<PresetView>> {
         .map(|(id, name, holds)| PresetView {
             id,
             name,
-            provider: kinds::whose(&holds.name, &holds.base_url),
+            provider: holds.whose(),
             in_use: stored.as_ref().is_some_and(|stored| same(stored, &holds)),
             temperature: holds.sampling.temperature,
             model: holds.model,

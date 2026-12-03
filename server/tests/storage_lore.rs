@@ -283,31 +283,9 @@ fn a_reply_keeps_which_lorebook_entries_its_prompt_held() {
 
     // Nobody else's message takes it, and a message no model wrote has none.
     let sam = users::create(db, "sam").unwrap();
-    chats::save_used(
-        db,
-        sam,
-        reply,
-        &inputs,
-        &built.lore,
-        (
-            chats::ContextUse { used: 1, size: 2 },
-            chats::Sent::default(),
-        ),
-    )
-    .unwrap();
+    chats::save_used(db, sam, reply, &inputs, &built.lore, common::fitted()).unwrap();
     assert!(chats::view(db, me, reply).unwrap().lore.is_empty());
-    chats::save_used(
-        db,
-        me,
-        reply,
-        &inputs,
-        &built.lore,
-        (
-            chats::ContextUse { used: 1, size: 2 },
-            chats::Sent::default(),
-        ),
-    )
-    .unwrap();
+    chats::save_used(db, me, reply, &inputs, &built.lore, common::fitted()).unwrap();
     let kept = chats::view(db, me, reply).unwrap().lore;
     assert_eq!(kept.len(), 64);
     // The tools called: nobody else's, and those of a reply continued after the first, equal ones too.
@@ -347,18 +325,7 @@ fn a_reply_keeps_which_lorebook_entries_its_prompt_held() {
         [0, 0, 64]
     );
     // A build that used none leaves none.
-    chats::save_used(
-        db,
-        me,
-        reply,
-        &inputs,
-        &[],
-        (
-            chats::ContextUse { used: 1, size: 2 },
-            chats::Sent::default(),
-        ),
-    )
-    .unwrap();
+    chats::save_used(db, me, reply, &inputs, &[], common::fitted()).unwrap();
     assert!(chats::view(db, me, reply).unwrap().lore.is_empty());
     // What is kept there and cannot be read is shown as none: the chat opens all the same.
     db.with(|conn| {

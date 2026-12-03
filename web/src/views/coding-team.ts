@@ -6,6 +6,7 @@
 // the workers (`roleModels`). Every change is the whole team, stored at once (`changeSettings`); one made in another
 // window shows at once (the event `settings`).
 import { wording } from "../language/language";
+import { setOff } from "../off";
 import { changeSettings, getProvider, getSettings, recentTasks } from "../api/client";
 import type { Audit } from "../api/generated/Audit";
 import type { CodingTeam } from "../api/generated/CodingTeam";
@@ -71,7 +72,7 @@ export function codingTeamView(): View {
     const custom = now.team === "custom";
     const chosen = roleModels(now, provider);
     const change = (title: string, aria: string, current: string, key: "planner_model" | "worker_model" | "auditor_model") =>
-      el("button", { type: "button", className: "btn btn-secondary on-box", ariaLabel: aria, disabled: !provider, onclick: () => picker.pick(current, title, (id) => save({ [key]: id })) }, wording("team-change"));
+      setOff(el("button", { type: "button", className: "btn btn-secondary on-box", ariaLabel: aria, onclick: () => picker.pick(current, title, (id) => save({ [key]: id })) }, wording("team-change")), provider ? null : wording("off-provider-first"));
     const line = (label: string, says: string, ...controls: HTMLElement[]) =>
       el("div", { className: "item" }, el("div", { className: "item-text" }, el("span", { className: "item-label" }, label), el("span", { className: "meta" }, says)), ...controls);
     const workerLine = line(LABELS.coding.workers, wording("team-workers-of", { workers: String(workers), model: chosen.worker }), change(wording("team-worker-model"), wording("team-change-worker"), chosen.worker, "worker_model"));

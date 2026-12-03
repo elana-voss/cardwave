@@ -10,6 +10,7 @@
 // (`then`) in the same language; a text changed meanwhile gets no change, or loses the one waiting. One tool runs
 // at a time, and none while changes wait or a translation of the card shows.
 import { rewrite } from "../api/client";
+import { setOff } from "../off";
 import type { CardEdit } from "../api/generated/CardEdit";
 import type { EditText } from "../api/generated/EditText";
 import { aiChange, asked, type Change, type WholeCard } from "./card-block";
@@ -88,7 +89,7 @@ export function wholeCard(c: Card): CardTools {
   const redraw = (at: string) => watched.get(at)?.();
   /** The sparkle can be pressed while no tool runs, no change waits, Keep all is not saving and no translation shows. */
   const enable = () => {
-    if (sparkle) sparkle.disabled = !!stopping || saving || waiting.size > 0 || !!c.translating;
+    if (sparkle) setOff(sparkle, stopping || saving || (c.translating && !c.translating.done) ? wording("off-wait") : c.translating || waiting.size > 0 ? wording("off-keep-or-undo") : null);
   };
 
   /** The line: how many changes wait, with Keep all and Undo all; hidden while none do. While a tool runs it is its own. */

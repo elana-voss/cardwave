@@ -1,5 +1,6 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { button, composer, expect, test } from "../test";
+import { chatWith } from "../stored";
 import { ccv4File } from "../card";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
 
@@ -82,10 +83,7 @@ const box = async (locator: Locator) => (await locator.boundingBox())!;
 
 /** Starts a chat with the three characters, past the page. Returns its id. */
 async function start(request: APIRequestContext): Promise<number> {
-  const data = { characters: NAMES.map((name) => ({ version_id: versions[name], character: name.toLowerCase() })) };
-  const response = await request.post("/api/chats", { data });
-  expect(response.status(), await response.text()).toBe(201);
-  return (await response.json()).chat.id;
+  return chatWith(request, NAMES.map((name) => ({ version_id: versions[name], character: name.toLowerCase() })));
 }
 
 /** The chat's turn as the server has it: its order, and the name of the character picked by hand. */
@@ -99,10 +97,7 @@ async function turn(request: APIRequestContext, chat: number): Promise<[order: s
 const titleOf = async (request: APIRequestContext, chat: number) => (await (await request.get(`/api/chats/${chat}`)).json()).chat.title;
 
 test("a click on the chat's title in its header writes it there: Escape takes it back, leaving saves", async ({ page, request }) => {
-  const data = { characters: [{ version_id: versions.Wren, character: "wren" }] };
-  const made = await request.post("/api/chats", { data });
-  expect(made.status(), await made.text()).toBe(201);
-  const chat = (await made.json()).chat.id;
+  const chat = await chatWith(request, [{ version_id: versions.Wren, character: "wren" }]);
   expect((await request.put(`/api/chats/${chat}/title`, { data: { title: "Harbour" } })).status()).toBe(200);
   await page.goto(`/#/chats/${chat}`);
   const line = page.locator(".chat-bar h1 .meta");

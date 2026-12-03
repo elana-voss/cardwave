@@ -26,6 +26,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
 
+use crate::chats::transcript;
 use crate::{assistant, chats, memory};
 
 mod live;
@@ -586,12 +587,9 @@ fn said_in(
         Ok(cards::document_of(db, one.version_id)?.character_name(&one.character))
     };
     let character = name_of(&companion)?;
-    let mut said = Vec::new();
-    for message in chats::path_to(db, chat.id, chat.head_id)? {
-        if !message.complete || message.content.trim().is_empty() {
-            continue;
-        }
-        let who = match message.role {
+    let path = chats::path_to(db, chat.id, chat.head_id)?;
+    let mut lines = transcript::lines(&path, MESSAGE_LIMIT, |message| {
+        Ok(match message.role {
             Role::User => "User".to_string(),
             Role::Assistant => name_of(
                 participants
@@ -601,11 +599,16 @@ fn said_in(
                     .unwrap_or(&companion),
             )?,
             Role::System => "Narrator".to_string(),
-        };
-        let text: String = message.content.chars().take(MESSAGE_LIMIT).collect();
-        said.push(Said { who, text });
-    }
-    let said = said.split_off(said.len().saturating_sub(newest));
+        })
+    })?;
+    let said = lines
+        .split_off(lines.len().saturating_sub(newest))
+        .into_iter()
+        .map(|line| Said {
+            who: line.who,
+            text: line.text,
+        })
+        .collect();
     let shown = ChatShown {
         chat_id: chat.id,
         character,

@@ -1,6 +1,6 @@
 //! Cards over HTTP: the library's list and search (by meaning too: `find::reader::near`), import, a card made
 //! from scratch ([`cards::create`], by `made`, which the character generator uses too), a card's page with its facts, summary and content level (`describe`),
-//! its chats and texts as written (`/edit`, in one of its languages with `?language=de`, with a text's drafts at `/drafts`), its summary as the user writes it, its pictures and assets, and the card as a file, with its texts'
+//! its chats, the pictures drawn in them (`/chat-pictures`) and texts as written (`/edit`, in one of its languages with `?language=de`, with a text's drafts at `/drafts`), its summary as the user writes it, its pictures and assets, and the card as a file, with its texts'
 //! history where the settings say so (`Settings::export_history`).
 //!
 //! Traps: an address that names a key several times (`?tag=sea&tag=keeper`) is read with `axum-extra`'s
@@ -23,6 +23,7 @@ use cw_ccv4::edit::CardEdit;
 use cw_ccv4::new::NewCard;
 use cw_ccv4::{Document, display, mapping};
 use cw_chat::chats::{self, Chat};
+use cw_chat::images::{self, ChatPicture};
 use cw_chat::memory;
 use cw_core::NotFound;
 use cw_core::PageEvent;
@@ -67,6 +68,7 @@ pub fn routes() -> Router<AppState> {
         )
         .route("/api/cards/{id}", get(detail).patch(change).delete(remove))
         .route("/api/cards/{id}/chats", get(chats_of))
+        .route("/api/cards/{id}/chat-pictures", get(chat_pictures))
         .route(
             "/api/cards/{id}/edit",
             get(editable).merge(put(edit).layer(DefaultBodyLimit::max(MAX_EDIT))),
@@ -218,6 +220,23 @@ async fn tags(
     Repeating(query): Repeating<CardQuery>,
 ) -> ApiResult<Json<Vec<TagCount>>> {
     query.found(&state, user, cards::tag_counts).await
+}
+
+/// The pictures a model drew in the chats with the card's characters, archived
+/// chats too, the newest first: each one's message, its chat and when it was
+/// made (read the file itself with the picture of a message).
+async fn chat_pictures(
+    State(state): State<AppState>,
+    User(user): User,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<Vec<ChatPicture>>> {
+    state
+        .run(move |db| {
+            cards::title(db, user, id)?.ok_or(NotFound("card"))?;
+            images::of_card(db, user, id)
+        })
+        .await
+        .map(Json)
 }
 
 /// The chats with the card's characters, the one written in last first.

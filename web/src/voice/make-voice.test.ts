@@ -1,6 +1,7 @@
 // The dialog "Make a voice from a recording": a file too short leaves the recording made before in its box,
 // and "Make voice" sends that one. The server and the reading of a file are stand-ins.
 import { expect, test, vi } from "vitest";
+import { isOff } from "../off";
 import { makeVoice } from "../api/client";
 import { makeVoiceDialog } from "./make-voice";
 import { toWav } from "./wav";
@@ -34,7 +35,7 @@ test("a file too short leaves the recording made before, which “Make voice” 
 
   dialog.querySelector<HTMLInputElement>("#made-voice-name")!.value = "Evening";
   const make = [...dialog.querySelectorAll("button")].find((button) => button.textContent === "Make voice")!;
-  expect(make.disabled).toBe(false);
+  expect(isOff(make)).toBe(false);
   make.click();
   await vi.waitFor(() => expect(made).toHaveBeenCalledOnce());
   expect(makeVoice).toHaveBeenCalledWith("Evening", good);

@@ -113,12 +113,7 @@ async fn a_backup_waits_for_a_folder_of_cards_being_imported() {
     for name in ["not-a-card-1.png", "not-a-card-2.png"] {
         std::fs::write(folder.0.join(name), b"no picture").unwrap();
     }
-    let options = server.options();
-    let db = cw_store::Db::open(
-        &options.data_dir.join(cw_key::FILE_NAME),
-        options.key.given().unwrap(),
-    )
-    .unwrap();
+    let db = server.db();
     let file = server
         .save_backup(Some("harbour"))
         .await

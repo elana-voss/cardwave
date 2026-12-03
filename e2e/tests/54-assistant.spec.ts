@@ -1,5 +1,6 @@
 import type { APIRequestContext } from "@playwright/test";
 import { expect, test } from "../test";
+import { chatWith } from "../stored";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
 import { picture, railChats, stopClock } from "../pictures";
 
@@ -34,10 +35,7 @@ async function card(request: APIRequestContext, modes: string[]): Promise<number
 /** A chat with the card `id`: its number. */
 async function chat(request: APIRequestContext, id: number): Promise<number> {
   await request.put("/api/provider", { data: { base_url: api.url, model: "tide-1" } });
-  const shown = await (await request.get(`/api/cards/${id}`)).json();
-  const started = await request.post("/api/chats", { data: { characters: [{ version_id: shown.card.version_id, character: shown.characters[0].id }] } });
-  expect(started.status(), await started.text()).toBe(201);
-  return (await started.json()).chat.id;
+  return chatWith(request, id);
 }
 
 test("the card's page shows a mode's texts, a text's tag sets its modes, and the card menu adds and changes modes", async ({ page, request }) => {

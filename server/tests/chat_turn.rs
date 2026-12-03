@@ -1,6 +1,7 @@
 //! Who replies next in a stored chat of several characters: the character
 //! picked by hand, the speaking order the user changes, and a reply that names
-//! nobody; no character is muted, one muted before neither. The turn orders
+//! nobody; a quote's name picks nobody (the memory reads a quote without
+//! words of its own); no character is muted, one muted before neither. The turn orders
 //! alone: `chat_turn_order.rs`.
 //!
 //! `card` is a card of three, Ada, Bo and Cy, each as talkative as told and the
@@ -13,7 +14,7 @@ mod common;
 use std::time::Duration;
 
 use common::Scratch;
-use common::api::{Api, says};
+use common::api::{Api, REPLY, says};
 use common::server::{Server, WAIT, start};
 use cw_accounts::users;
 use cw_ccv4::png::{self, Container};
@@ -69,14 +70,15 @@ fn begin(db: &Db, user: i64, characters: &[(i64, &str)]) -> i64 {
 /// Adds a complete message to the chat: the user's, or the chat character `by`'s.
 fn write(db: &Db, user: i64, chat: i64, by: Option<i64>, content: &str) -> i64 {
     let new = NewMessage {
-        role: if by.is_some() {
-            Role::Assistant
-        } else {
-            Role::User
-        },
         speaker_id: by,
-        content,
-        complete: true,
+        ..NewMessage::new(
+            if by.is_some() {
+                Role::Assistant
+            } else {
+                Role::User
+            },
+            content,
+        )
     };
     chats::append(db, user, chat, &new).unwrap()
 }
@@ -242,6 +244,36 @@ fn speaking(db: &Db, user: i64, chat: i64) -> Vec<(i64, i64)> {
 }
 
 #[test]
+fn the_name_the_user_writes_picks_who_replies_not_the_name_of_a_quote() {
+    let scratch = Scratch::new();
+    let (db, me) = (&scratch.db, scratch.user);
+    let made = common::import_whole(db, me, &card("Cy Vane", ["", "", ""])).unwrap();
+    let chat = begin(db, me, &[(made.version_id, "ada"), (made.version_id, "bo")]);
+    let greeting = chats::get(db, me, chat).unwrap().unwrap().head_id.unwrap();
+    turn::set(db, me, chat, Turn::Order(TurnOrder::Natural)).unwrap();
+    let quote = chats::Quote {
+        words: "Ada looks up.".into(),
+        from: greeting,
+        name: "Ada".into(),
+    };
+    let new = NewMessage {
+        quote: Some(&quote),
+        ..NewMessage::new(Role::User, "Bo, what do you think?")
+    };
+    chats::append(db, me, chat, &new).unwrap();
+    let bo = chats::participants(db, me, chat).unwrap()[1].id;
+    assert_eq!(next(db, me, chat, 0.0), Some(bo));
+
+    // A quote sent with no words of its own (an attachment beside it) is still read, as the quote alone.
+    let bare = NewMessage { content: "", ..new };
+    chats::append(db, me, chat, &bare).unwrap();
+    let read =
+        cw_chat::memory::read_chat(db, me, &chats::get(db, me, chat).unwrap().unwrap(), None)
+            .unwrap();
+    assert_eq!(read.said.last().unwrap().0.text, "> Ada: Ada looks up.");
+}
+
+#[test]
 fn a_character_moved_in_the_speaking_order_speaks_in_its_new_place() {
     let scratch = Scratch::new();
     let (db, me) = (&scratch.db, scratch.user);
@@ -313,12 +345,7 @@ fn a_character_moved_in_the_speaking_order_speaks_in_its_new_place() {
     turn::reorder(db, me, third, 0).unwrap();
     assert_eq!(speaking(db, me, two), [(third, 0), (first, 1)]);
     // A character's message without a speaker, and a prompt for nobody named, are the one's the chat began with.
-    let unnamed = NewMessage {
-        role: Role::Assistant,
-        speaker_id: None,
-        content: "Hm.",
-        complete: true,
-    };
+    let unnamed = NewMessage::new(Role::Assistant, "Hm.");
     let said = chats::append(db, me, two, &unnamed).unwrap();
     assert_eq!(
         chats::view(db, me, said).unwrap().message.speaker_id,
@@ -334,10 +361,9 @@ fn a_character_moved_in_the_speaking_order_speaks_in_its_new_place() {
 
     // A character is moved while a reply is being written, its own too.
     let reply = NewMessage {
-        role: Role::Assistant,
         speaker_id: Some(ada),
-        content: "",
         complete: false,
+        ..NewMessage::new(Role::Assistant, "")
     };
     chats::append(db, me, chat, &reply).unwrap();
     turn::reorder(db, me, ada, 0).unwrap();
@@ -356,9 +382,6 @@ fn a_character_moved_in_the_speaking_order_speaks_in_its_new_place() {
     assert_eq!(why, "the chat is in the Trash; restore it first");
     assert_eq!(speaking(db, me, chat), [(ada, 0), (cy, 1), (bo, 2)]);
 }
-
-/// One piece of a streamed reply, as OpenAI's API sends it, and the reply's end.
-const REPLY: &str = "data: {\"choices\":[{\"delta\":{\"content\":\"Hm.\"}}]}\n\ndata: [DONE]\n\n";
 
 /// Asks for a reply in the chat, waits for its end and tells who wrote it.
 async fn reply(server: &Server, chat: &str, how: Value) -> i64 {

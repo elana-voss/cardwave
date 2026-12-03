@@ -71,9 +71,6 @@ user() {
   # From the git folder shared by every worktree: a worktree's own `.git` is a file Linux's git cannot follow.
   [ -d "$COPY/.git" ] || git clone -q "$(wingit rev-parse --path-format=absolute --git-common-dir)" "$COPY"
   sync_copy
-  npm_folder web
-  npm_folder desktop
-  npm_folder e2e
   # Downloads only what is missing; its system packages are tools/linux.sh's.
   (cd "$COPY/e2e" && npx playwright install webkit >/dev/null)
   command -v tauri-driver >/dev/null || cargo install tauri-driver --locked
@@ -96,6 +93,9 @@ sync_copy() {
   if [ -d target/debug ] && [ "$(du -sx --block-size=1G target/debug | cut -f1)" -gt 80 ]; then
     echo "the debug build is over 80 GB: removed"; rm -rf target/debug
   fi
+  npm_folder web
+  npm_folder desktop
+  npm_folder e2e
 }
 
 # Whether web/dist is missing or older than a file it is built from.
@@ -160,8 +160,6 @@ quiet() {
 dist() {
   sync_copy
   mkdir -p "$COPY/.checklists" && : >"$OUT"
-  npm_folder desktop
-  npm_folder web
   quiet bash "$COPY/tools/linux.sh" bundle
   ls -l "$COPY"/target/release/bundle/appimage/*.AppImage "$COPY"/target/release/bundle/deb/*.deb
 }

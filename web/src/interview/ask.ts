@@ -2,9 +2,10 @@
 // MkAskFree): pills under a grey line saying how many it takes and a free line, or a free field that grows; on the kinds pills alone and "More"; then "Next" and, past the
 // opening and the kinds, Skip, "I don't know", Back and "Just make it". `answers.ts` decides what a press means.
 //
-// Traps: typing changes the draft and Next's `disabled` and redraws nothing, so the field keeps its focus and caret;
+// Traps: typing changes the draft and whether Next is off (`setOff`) and redraws nothing, so the field keeps its focus and caret;
 // a pill or More asks for a redraw through `changed`. "Just make it" keeps what is given as the last answer (Claude).
 import type { Asking } from "../api/generated/Asking";
+import { setOff } from "../off";
 import type { InterviewText } from "../api/generated/InterviewText";
 import type { InterviewMove as Move } from "../api/generated/InterviewMove";
 import type { Style } from "../api/generated/Style";
@@ -29,10 +30,12 @@ export function askBox(args: {
   act: (move: Move) => void;
 }): HTMLElement {
   const { style, asking, draft, kinds, alone, hint, changed, act } = args;
-  const next = el("button", { type: "button", className: "btn btn-primary", disabled: !given(draft), onclick: () => act(answerMove(draft)) }, wording("interview-next"));
+  const next = el("button", { type: "button", className: "btn btn-primary", onclick: () => act(answerMove(draft)) }, wording("interview-next"));
+  const answered = () => setOff(next, given(draft) ? null : wording("off-answer-first"));
+  answered();
   const typed = (free: string) => {
     draft.free = free;
-    next.disabled = !given(draft);
+    answered();
     changed(draft, false);
   };
   const isKinds = asking.slot === "kinds";
@@ -44,7 +47,7 @@ export function askBox(args: {
         draft.picks = pressed(asking, draft.picks, choice, alone);
         changed(draft, true);
       });
-      button.disabled = full(asking, draft.picks, choice);
+      setOff(button, full(asking, draft.picks, choice) ? wording("off-untick-one") : null);
       return button;
     });
     if (asking.slot === "needs") body.push(el("p", { className: "hint" }, wording("interview-needs-hint")));

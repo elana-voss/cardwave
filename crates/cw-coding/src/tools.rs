@@ -1,4 +1,4 @@
-//! Tools the chat model calls while it writes a reply (OpenAI's function tools,
+//! Tools the chat model calls while it writes a reply (each a `cw_provider::Tool`,
 //! the call `cw_provider::Call`): a chat's own (`chat`: the dice, `dice`, and
 //! names for new characters, `names`), the web (`web`), a folder's
 //! files (`files`), sandboxed commands (`cw_sandbox`), pictures, the model's own
@@ -38,8 +38,8 @@ use crate::tools::gave::Gave;
 use crate::tools::web::Web;
 use cw_core::{Code, Fail};
 use cw_library::settings::Tools;
-use cw_provider::Call;
 use cw_provider::images::{Picture, Whom};
+use cw_provider::{Call, Tool};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 
@@ -283,7 +283,7 @@ impl Toolbox {
     }
 
     /// The tools as the model is told of them.
-    pub fn definitions(&self) -> Vec<Value> {
+    pub fn definitions(&self) -> Vec<Tool> {
         let mut all = self.switched();
         if self.tools.app {
             all.extend(crate::tools::app::definitions(self.routes));
@@ -304,8 +304,8 @@ impl Toolbox {
     }
 
     /// The tools of the settings' switches.
-    fn switched(&self) -> Vec<Value> {
-        let mut all: Vec<Value> = crate::tools::chat::ALL
+    fn switched(&self) -> Vec<Tool> {
+        let mut all: Vec<Tool> = crate::tools::chat::ALL
             .into_iter()
             .filter(|tool| (tool.on)(&self.tools))
             .map(|tool| (tool.definition)())
@@ -601,9 +601,11 @@ impl Toolbox {
         call: &Call,
     ) -> Done {
         let (app, chat_id, arguments) = (app.clone(), self.chat_id, call.arguments.clone());
+        let tools = self.tools.clone();
         let ran = tokio::task::spawn_blocking(move || {
             (tool.run)(crate::tools::chat::Turn {
                 arguments: &arguments,
+                tools: &tools,
                 store: app.store(),
                 chat_id,
             })
@@ -700,20 +702,17 @@ async fn run_command(folder: PathBuf, command: String) -> anyhow::Result<Gave> {
     }
 }
 
-/// A function tool as the API describes one: every property is required.
-pub(crate) fn tool(name: &str, description: &str, properties: Value) -> Value {
+/// A tool whose every property is required.
+pub(crate) fn tool(name: &str, description: &str, properties: Value) -> Tool {
     let required: Vec<&String> = properties
         .as_object()
         .map(|all| all.keys().collect())
         .unwrap_or_default();
-    json!({
-        "type": "function",
-        "function": {
-            "name": name,
-            "description": description,
-            "parameters": { "type": "object", "properties": properties, "required": required },
-        },
-    })
+    Tool {
+        name: name.to_string(),
+        description: description.to_string(),
+        parameters: json!({ "type": "object", "properties": properties, "required": required }),
+    }
 }
 
 #[cfg(test)]
@@ -742,10 +741,10 @@ mod tests {
             written(crate::tools::names::NAME),
             written("word_count"),
         ]);
-        let offered: Vec<Value> = toolbox.definitions();
+        let offered: Vec<Tool> = toolbox.definitions();
         let named: Vec<&str> = offered
             .iter()
-            .filter_map(|definition| definition["function"]["name"].as_str())
+            .map(|definition| definition.name.as_str())
             .collect();
         assert_eq!(named, [crate::tools::names::NAME, "word_count"]);
     }

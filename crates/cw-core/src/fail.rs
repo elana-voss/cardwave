@@ -132,7 +132,9 @@ codes! {
     AccountBusy, "Cardwave is still writing a reply or describing cards for this account; try again when it is done.";
     RestoreBusy, "Cardwave is still writing a reply or reading your cards; try again when it is done.";
     BackupNeedsPassword, "A backup needs a password.";
-    ModelSeesNoPictures, "{model} cannot see pictures, so it takes none";
+    ModelSeesNoPictures, "{model} cannot see pictures, and the helper model could not describe this one";
+    /// The computer's permission to let other devices in, which the user declined.
+    FirewallDeclined, "Windows did not get your permission.";
     NoSuchFolder, "there is no folder {folder} on this computer";
     FolderNotChosen, "choose a folder first";
     DriveRootToWatch, "a drive's root holds too much to watch; choose a folder in it";

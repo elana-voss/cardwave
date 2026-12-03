@@ -10,6 +10,7 @@
 // mode (`PICKER`) with the mode `picks` names, else none; the companion's animator (`ANIMATOR`) with the moves
 // `moves` names, else none, noted in `animated`. A picture asked for (`/images/generations`) is
 // answered with `PICTURE`, or the file `paints` gave, and noted in `pictured`.
+// Embeddings (the search model reads the chats' messages) are answered with a fixed vector a text.
 // `/props` is answered with a window of 128,000 tokens, not noted in `listed`: the server asks it of this machine's addresses.
 // `startFakePlaces` listens on the port 100 above its worker's server's (`CARDWAVE_PROVIDER_PLACES` in
 // server.mjs, read by a debug build only) and answers 404 as JSON but for the places a test names (`answer`);
@@ -162,6 +163,13 @@ export async function startFakeProvider(): Promise<FakeProvider> {
       pictured.push(body);
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ data: [{ b64_json: painted }] }));
+      return;
+    }
+    // Where a model of it is the search model: the texts are asked, a list never empty, and each gets a vector.
+    if (req.url?.endsWith("/embeddings")) {
+      const texts = body.input as string[];
+      res.writeHead(texts.length ? 200 : 400, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ data: texts.map((_, index) => ({ index, embedding: [1, 0] })) }));
       return;
     }
     if (String(body.messages[0]?.content ?? "").startsWith(PICKER)) {

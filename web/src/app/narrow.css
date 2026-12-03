@@ -36,6 +36,9 @@
     min-width: 0;
     max-width: 100%;
   }
+  .chats > .pbar .btn:not(.btn-icon) {
+    min-width: 0;
+  }
   .pbar .btn-label,
   .page-head .btn-label {
     min-width: 0;
@@ -86,9 +89,9 @@
   .seg {
     border-radius: var(--r-2xl);
   }
-  /* Two buttons beside the words squeeze them to a sliver in a longer language: the words take the line, the
+  /* Two buttons or a QR code beside the words squeeze them to a sliver in a longer language: the words take the line, the
      buttons go under them. */
-  .group > .item:has(> .select-field, > .selectbtn, > .seg, > .field, > .btn:not([hidden]) ~ .btn:not([hidden])) > .item-text {
+  .group > .item:has(> .qr, > .select-field, > .selectbtn, > .seg, > .field, > .btn:not([hidden]) ~ .btn:not([hidden])) > .item-text {
     flex-basis: 100%;
   }
   .group > .item > :is(.select-field, .selectbtn, .field) {

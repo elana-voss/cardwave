@@ -9,6 +9,7 @@
 // cannot be pressed while its change is on its way. A tool made in a chat meanwhile shows when the page is opened
 // again, or the server is heard again after a drop; "Ask before a new tool runs", or a tool switched or deleted, in another window shows at once.
 import { wording } from "../language/language";
+import { setFieldOff } from "../off";
 import { changeSettings, deleteWrittenTool, getSettings, listWrittenTools, restoreWrittenTool, switchWrittenTool } from "../api/client";
 import type { WrittenTool } from "../api/generated/WrittenTool";
 import { announce, crumbs, el, item, noticeBox, oneAtATime, switchBox, type View } from "../dom";
@@ -33,17 +34,17 @@ const none = () => wording("written-none");
 
 /** The switch "Ask before a new tool runs", which stores itself; until the setting is read it cannot be pressed. */
 function askSwitch(attempt: ReturnType<typeof oneAtATime>): HTMLInputElement {
-  const ask = switchBox({ ariaLabel: wording("written-ask"), disabled: true });
+  const ask = setFieldOff(switchBox({ ariaLabel: wording("written-ask") }), true);
   ask.onchange = () =>
     void attempt(async () => {
-      ask.disabled = true;
+      setFieldOff(ask, true);
       try {
         ask.checked = (await changeSettings({ tools: { ask_new_tools: ask.checked } })).tools.ask_new_tools;
       } catch (error) {
         ask.checked = !ask.checked;
         throw error;
       } finally {
-        ask.disabled = false;
+        setFieldOff(ask, false);
       }
     });
   return ask;
@@ -99,7 +100,7 @@ export function writtenToolsView(): View {
   const load = async () => {
     const [settings, written] = await Promise.all([getSettings(), listWrittenTools()]);
     ask.checked = settings.tools.ask_new_tools;
-    ask.disabled = false;
+    setFieldOff(ask, false);
     tools = written;
     list.replaceChildren(...tools.map(row));
     if (!tools.length) list.append(emptyLine(none()));
@@ -129,11 +130,11 @@ export function writtenToolsView(): View {
   function row(tool: WrittenTool): HTMLElement {
     const toggle = switchBox({ ariaLabel: wording("written-on", { name: spoken(tool.name) }), checked: tool.on });
     toggle.onchange = () => {
-      toggle.disabled = true;
+      setFieldOff(toggle, true);
       // A change not taken shows the switch as the server holds it.
       void turn(tool, toggle.checked).then((done) => {
         if (!done) toggle.checked = tool.on;
-        toggle.disabled = false;
+        setFieldOff(toggle, false);
       });
     };
     const lines = [

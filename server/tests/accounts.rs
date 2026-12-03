@@ -8,9 +8,13 @@
 
 mod common;
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
 use common::api::{Api, JSON, held, says};
 use common::model::{Model, SLOW_TITLE, next_event, stream, text_piece};
-use common::server::{Device, Server, WAIT, event, phone, start};
+use common::server::{Device, Server, WAIT, event, phone, start, start_behind};
+use cw_platform::firewall::{Door, Firewall};
 use reqwest::Method;
 use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite::Message;
@@ -318,7 +322,7 @@ async fn the_home_network_reaches_the_server_until_it_is_switched_off() {
         (status, off),
         (
             200,
-            json!({ "on": false, "address": null, "anywhere": null })
+            json!({ "on": false, "address": null, "anywhere": null, "blocked": false })
         )
     );
     // The socket of the other device ends, and nothing answers there.
@@ -332,6 +336,80 @@ async fn the_home_network_reaches_the_server_until_it_is_switched_off() {
         .send()
         .await;
     assert!(refused.is_err());
+}
+
+/// A firewall that blocks until it is allowed, which its user may decline.
+#[derive(Default)]
+struct Wall {
+    open: AtomicBool,
+    declined: AtomicBool,
+    asked: AtomicUsize,
+}
+
+impl Firewall for Wall {
+    fn blocks(&self, doors: &[Door], _port: u16) -> bool {
+        !doors.is_empty() && !self.open.load(Ordering::SeqCst)
+    }
+
+    fn allow(&self) -> anyhow::Result<bool> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        let allowed = !self.declined.load(Ordering::SeqCst);
+        self.open.store(allowed, Ordering::SeqCst);
+        Ok(allowed)
+    }
+}
+
+#[tokio::test]
+async fn a_firewall_that_blocks_is_told_and_opened_with_the_users_permission() {
+    let wall = Arc::new(Wall::default());
+    let server = start_behind(wall.clone()).await;
+    let (_, off) = server.get("/api/network").await;
+    assert_eq!(off["blocked"], false);
+    let (_, on) = server.put("/api/network", json!({ "on": true })).await;
+    assert_eq!(on["blocked"], true);
+
+    wall.declined.store(true, Ordering::SeqCst);
+    let (status, declined) = server.post("/api/network/firewall", Value::Null).await;
+    assert_eq!(status, 400);
+    assert_eq!(declined["code"], "firewall_declined");
+    assert_eq!(server.get("/api/network").await.1["blocked"], true);
+
+    wall.declined.store(false, Ordering::SeqCst);
+    let (status, allowed) = server.post("/api/network/firewall", Value::Null).await;
+    assert_eq!((status, &allowed["blocked"]), (200, &json!(false)));
+    assert_eq!(allowed["address"], on["address"]);
+    // Nothing is asked where nothing is blocked.
+    let (status, _) = server.post("/api/network/firewall", Value::Null).await;
+    assert_eq!((status, wall.asked.load(Ordering::SeqCst)), (200, 2));
+}
+
+#[tokio::test]
+async fn another_device_or_account_is_not_told_of_the_firewall_nor_opens_it() {
+    let wall = Arc::new(Wall::default());
+    let server = start_behind(wall.clone()).await;
+    let ada = add(&server, "Ada", "tide pool").await;
+    let mut phone = phone(&server).await;
+    assert_eq!(phone.sign_in(ada, Some("tide pool")).await, 204);
+    assert_eq!(phone.get("/api/network").await.0, 403);
+    assert_eq!(
+        phone.post("/api/network/firewall", Value::Null).await.0,
+        403
+    );
+    let mut here = Device::at(&format!("http://{}", server.addr));
+    assert_eq!(here.sign_in(ada, Some("tide pool")).await, 204);
+    assert_eq!(here.post("/api/network/firewall", Value::Null).await.0, 403);
+
+    // This computer's own account, signed in to on the phone.
+    let password = json!({ "password": "sand dune" });
+    assert_eq!(server.put("/api/password", password).await.0, 200);
+    let local = server.get("/api/sign-in").await.1["accounts"][0]["id"].clone();
+    let id = local.as_i64().unwrap();
+    assert_eq!(phone.sign_in(id, Some("sand dune")).await, 204);
+    let (status, told) = phone.get("/api/network").await;
+    assert_eq!((status, &told["blocked"]), (200, &json!(false)));
+    let (status, refused) = phone.post("/api/network/firewall", Value::Null).await;
+    assert_eq!((status, &refused["code"]), (403, &json!("owner_only")));
+    assert_eq!(wall.asked.load(Ordering::SeqCst), 0);
 }
 
 #[tokio::test]

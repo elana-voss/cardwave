@@ -291,14 +291,14 @@ export function savedChoice<T>(
 }
 
 /**
- * One choice of a `selectField`: its value, its words, the name of the group in its menu that it begins, whether it
- * cannot be picked, and grey words under it in the menu alone (`sub`), which the field does not show.
+ * One choice of a `selectField`: its value, its words, the name of the group in its menu that it begins, why it
+ * cannot be picked now (`off`), and grey words under it in the menu alone (`sub`), which the field does not show.
  */
 export interface Choice {
   value: string;
   label: string;
   group?: string;
-  off?: boolean;
+  off?: string;
   sub?: string;
   /** The language the label is in where it is not the app's. */
   lang?: string;
@@ -324,7 +324,7 @@ export function selectField(
   choices: Choice[],
   value: string,
   take: (value: string) => void,
-  { placeholder = "", wide = false, ...attrs }: { id?: string; ariaLabel?: string; disabled?: boolean; placeholder?: string; wide?: boolean } = {},
+  { placeholder = "", wide = false, ...attrs }: { id?: string; ariaLabel?: string; placeholder?: string; wide?: boolean } = {},
 ): Select {
   const words = el("span", { className: "select-words ellipsis" });
   const field = el("button", { type: "button", className: wide ? "field selectbtn selectbtn-wide" : "field selectbtn", ...attrs }, words, icon("down", 16));

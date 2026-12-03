@@ -1,3 +1,23 @@
+# 0.4.0
+
+Balasan dibacakan dengan dua suara, komputermu memberitahu saat balasan sudah siap, dan pencarian menemukan kata-kata di chatmu.
+
+- Bacakan kini memakai dua suara: ucapan karakter dengan suaranya sendiri, selebihnya dengan suara bawaan. Karakter tanpa suara otomatis mendapat suara yang cocok; pilih suara lain di halaman Suara, di bawah "Suara karakter".
+- Saat kamu berada di program lain, komputermu memberitahu ketika balasan sudah siap atau gagal, atau ketika sebuah alat menunggu izinmu. "Notifikasi" di Pengaturan mematikannya.
+- Daftar chat menampilkan tiga titik abu-abu pada chat yang balasannya sedang ditulis, dan satu titik biru sampai kamu membuka balasan barunya.
+- Pencarian (Ctrl+K) kini juga menemukan kata di pesan-pesan chatmu, di bawah "Pesan".
+- Di halaman Chat, "Pilih" mengarsipkan beberapa chat sekaligus atau memindahkannya ke Sampah.
+- Baru di menu pesan: "Kutip" membawanya ke pesanmu berikutnya.
+- Halaman karakter menampilkan gambar dari semua chatnya, dengan filter per chat. Gambar terbuka besar, dengan panah dan tautan ke chatnya.
+- Baru di menu karakter: "Bermain sebagai karakter ini" menjadikannya salah satu personamu.
+- Di bawah "Dipakai di balasan ini", panel samping chat kini juga mencantumkan memori yang dipakai sebuah balasan, dan di bawahnya apa yang diingat dari balasan itu.
+- Model chat yang tidak bisa melihat gambar kini mendapat deskripsi setiap gambar, dan di chat yang lebih panjang gambar lama dikirim sebagai deskripsi singkat, yang menghemat token. Penyiapan memilih model pembantu yang bisa melihat gambar jika penyediamu punya yang murah.
+- Claude dengan kunci Anthropic milikmu kini punya tingkat berpikir, prompt caching, dan alat, dan kata-katanya muncul selagi ditulis.
+- Token sebuah balasan kini adalah hitungan penyediamu sendiri, dan chat menyesuaikan pesan lamanya dengan itu. Di chat panjang dengan panel samping terbuka, baris "Pesan sebelumnya tidak lagi dikirim ke AI" menunjukkan dari mana AI mulai membaca.
+- Akun › Berbagi menampilkan kode QR untuk dipindai dengan ponselmu, dan memberitahu ketika Windows Firewall memblokir perangkat lain: "Izinkan di jaringan ini" mengizinkannya masuk.
+- "Nama untuk karakter baru" punya daftar yang lebih besar, tidak pernah memberi nama yang sudah ada di chat, dan melewatkan nama yang kamu isi di "Nama yang dikecualikan" di Pengaturan › Lanjutan.
+- Setiap tombol dan baris menu yang abu-abu menjelaskan alasannya, dan "Salin" di Tentang Cardwave menyalin versinya.
+
 # 0.3.3
 
 Cardwave kini tahu berapa banyak yang dibaca setiap AI sekaligus, dan kamu bisa memilih seberapa banyak AI berpikir serta mewarnai chatmu.

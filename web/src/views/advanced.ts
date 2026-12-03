@@ -17,6 +17,7 @@
 // changed in another window (the event `settings`) every line that shows one. One store at a time (`oneStore`)
 // for a preset put in use; the presets are read anew after the values, as which is in use goes by them.
 import { wording } from "../language/language";
+import { setOff, setFieldOff } from "../off";
 import { failureWords } from "../language/errors";
 import {
   changeSettings,
@@ -43,6 +44,7 @@ import { ownCssGroup } from "../settings/own-css";
 import { lineFiller, settingSwitch } from "../settings/setting-lines";
 import { presetsGroup } from "../settings/presets";
 import { promptPresetsGroup } from "../settings/prompt-presets";
+import { textLine } from "../settings/text-line";
 import { toolsGroup } from "../settings/tools";
 import { field } from "../models/provider-form";
 import { LABELS } from "../setting-labels";
@@ -101,7 +103,8 @@ function oneStore(): (store: () => Promise<unknown>) => Promise<boolean> {
 export function samplingPart() {
   const notice = noticeBox();
   const fields = SAMPLING.map((value) => {
-    const input = el("input", { name: value.key, className: "field", type: "text", inputMode: "decimal", autocomplete: "off", disabled: true });
+    const input = el("input", { name: value.key, className: "field", type: "text", inputMode: "decimal", autocomplete: "off" });
+    setFieldOff(input, true);
     const about = el("small", { className: "hint" }, value.hint?.() ?? "");
     return { ...value, input, about, node: field(value.label(), input, about) };
   });
@@ -114,7 +117,7 @@ export function samplingPart() {
   function fill(kept: Sampling, typed = false): void {
     // Shut until the first reading: a value typed before it would send the others as empty.
     fields.forEach(({ key, input }, index) => {
-      input.disabled = false;
+      setFieldOff(input, false);
       const text = textOf(kept, key);
       if (!typed || input.value === shown[index]) input.value = text;
       shown[index] = text;
@@ -254,8 +257,8 @@ function describeLines(): { lines: HTMLElement[]; read(): void; readSwitch(): vo
   const cost = el("span", { className: "meta" });
   const why = el("div", { className: "item-wrong" });
   const whyAgain = el("div", { className: "item-wrong" });
-  const button = el("button", { type: "button", className: "btn btn-secondary on-box", disabled: true }, wording("advanced-describe-cards"));
-  const againButton = el("button", { type: "button", className: "btn btn-secondary on-box", disabled: true }, wording("advanced-describe-again"));
+  const button = setOff(el("button", { type: "button", className: "btn btn-secondary on-box" }, wording("advanced-describe-cards")), wording("off-wait"));
+  const againButton = setOff(el("button", { type: "button", className: "btn btn-secondary on-box" }, wording("advanced-describe-again")), wording("off-wait"));
   let describing: Describing | null = null;
   let again: DescribingAgain | null = null;
   const say = () => {
@@ -267,7 +270,7 @@ function describeLines(): { lines: HTMLElement[]; read(): void; readSwitch(): vo
       describing = now;
       // While it runs the button is Stop, as "Describe all again"'s is.
       button.textContent = now.waiting > 0 ? wording("advanced-describe-again-stop") : wording("advanced-describe-cards");
-      button.disabled = now.waiting === 0 && now.left === 0;
+      setOff(button, now.waiting === 0 && now.left === 0 ? wording("off-all-described") : null);
       cost.textContent = describeCost(now);
       say();
       showFailed(why, now.waiting === 0 && now.failure ? wording("advanced-failed", { count: now.failed, failure: clause(failureWords(now.failure)) }) : "");
@@ -280,7 +283,7 @@ function describeLines(): { lines: HTMLElement[]; read(): void; readSwitch(): vo
       again = now;
       const running = now.waiting > 0;
       againButton.textContent = running ? wording("advanced-describe-again-stop") : wording("advanced-describe-again");
-      againButton.disabled = !running && now.characters === 0;
+      setOff(againButton, !running && now.characters === 0 ? wording("off-no-cards") : null);
       say();
       showFailed(whyAgain, !running && now.failure ? wording("advanced-describe-again-failed", { count: now.failed, failure: clause(failureWords(now.failure)) }) : "");
     },
@@ -312,56 +315,14 @@ function describeLines(): { lines: HTMLElement[]; read(): void; readSwitch(): vo
 
 /**
  * The group "Chat without a character": the one text every such chat's AI is told (the owner, 2026-10-18), its
- * `{{date}}` and `{{time}}` filled in at each message, written in place and saved on leaving it, each save after
- * the one before, so a change left while one is on its way is not lost.
+ * `{{date}}` and `{{time}}` filled in at each message.
  */
 export function plainGroup(): { node: HTMLElement; read(): void; left(): void } {
   const notice = noticeBox();
-  let saving = Promise.resolve();
-  const told = el("textarea", { className: "field on-box w100 bb", ariaLabel: LABELS.advanced.told, rows: 2, disabled: true });
-  let kept = "";
-  const grow = () => {
-    told.style.height = "auto";
-    told.style.height = `${told.scrollHeight}px`;
-  };
-  told.oninput = grow;
-  const save = () => {
-    const text = told.value;
-    saving = saving.then(async () => {
-      if (text === kept) return;
-      notice.replaceChildren();
-      try {
-        kept = (await changeSettings({ plain_prompt: text })).plain_prompt;
-      } catch (error) {
-        notice.replaceChildren(failure(reason(error)));
-      }
-    });
-  };
-  told.onblur = save;
-  const read = () =>
-    void getSettings().then((settings) => {
-      kept = settings.plain_prompt;
-      if (document.activeElement !== told) told.value = kept;
-      told.disabled = false;
-      requestAnimationFrame(grow);
-    }, () => {});
+  const told = textLine({ label: LABELS.advanced.told, says: wording("advanced-told-about") }, (settings) => settings.plain_prompt, (text) => ({ plain_prompt: text }), notice);
+  const read = () => void getSettings().then(told.reading(), () => {});
   read();
-  const node = group(
-    wording("advanced-plain"),
-    null,
-    notice,
-    el(
-      "div",
-      { className: "group" },
-      el(
-        "div",
-        { className: "item plain-told f-col ai-st g-10" },
-        el("div", { className: "item-text" }, el("span", { className: "item-label" }, LABELS.advanced.told), el("span", { className: "meta" }, wording("advanced-told-about"))),
-        told,
-      ),
-    ),
-  );
-  return { node, read, left: save };
+  return { node: group(wording("advanced-plain"), null, notice, el("div", { className: "group" }, told.node)), read, left: told.save };
 }
 
 /**
@@ -389,8 +350,9 @@ function dataGroup(): { node: HTMLElement; read(): void } {
         if (!ran) format.value = kept;
       });
     },
-    { id: "export-format", disabled: true, wide: true },
+    { id: "export-format", wide: true },
   );
+  setOff(format.field, wording("off-wait"));
   const historyLabel = LABELS.advanced.history;
   const history = settingSwitch(attempt, historyLabel, "export_history");
   /** The format the server holds. */
@@ -399,7 +361,7 @@ function dataGroup(): { node: HTMLElement; read(): void } {
   const read = () =>
     fill(getSettings, (settings) => {
       format.value = kept = settings.export_format;
-      format.field.disabled = false;
+      setOff(format.field, null);
       history.show(settings);
     });
   read();
@@ -467,6 +429,7 @@ export function advancedView(): View {
     node: node,
     left: () => {
       plain.left();
+      tools.left();
       own.left();
     },
     onEvent(event: ServerEvent) {

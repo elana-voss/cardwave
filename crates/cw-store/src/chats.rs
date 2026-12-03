@@ -4,7 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use anyhow::anyhow;
+use anyhow::{anyhow, ensure};
 use cw_ccv4::display;
 use cw_chat::chats::{
     CARD_IN_TRASH, Chat, ChatCard, ChatReply, ChatSummary, ChatTalk, LoreSource, NewMessage,
@@ -17,7 +17,7 @@ use cw_library::cards::Show;
 use cw_prompt::Role;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
-use crate::chat_messages::insert_message;
+use crate::chat_message_sql::insert_message;
 use crate::{Db, shown};
 
 /// Whether a reply is being generated in the chat: it has a message that is not complete.
@@ -132,7 +132,7 @@ impl Storage for Db {
             let mut opening = None;
             for (index, (greeting, state)) in greetings.iter().enumerate() {
                 let message =
-                    NewMessage { role: Role::Assistant, speaker_id: first_speaker, content: greeting, complete: true };
+                    NewMessage { speaker_id: first_speaker, ..NewMessage::new(Role::Assistant, greeting) };
                 let id = insert_message(&tx, chat_id, None, &message, state.as_deref())?;
                 if index == new.greeting || opening.is_none() {
                     opening = Some(id);
@@ -156,14 +156,21 @@ impl Storage for Db {
             // Only the start of the newest message is read: it can be of any length.
             // It stands in `excerpt` as it is written until the chats to list are known.
             let mut query = conn.prepare(&format!(
-                "select {CHAT}, (select substr(m.content, 1, ?2) from messages m where m.id = chats.head_id) as newest
+                "select {CHAT}, (select substr(m.content, 1, ?2) from messages m where m.id = chats.head_id) as newest, unread
                  from chats where user_id = ?1 and trashed_at is null{}",
                 shown("chats")
             ))?;
             let mut chats: Vec<ChatSummary> = query
                 .query_map(params![user, display::EXCERPT_SOURCE as i64], |row| {
                     let newest: Option<String> = row.get("newest")?;
-                    Ok(ChatSummary { chat: chat(row)?, names: Vec::new(), cards: Vec::new(), excerpt: newest.unwrap_or_default() })
+                    Ok(ChatSummary {
+                        chat: chat(row)?,
+                        names: Vec::new(),
+                        cards: Vec::new(),
+                        excerpt: newest.unwrap_or_default(),
+                        unread: row.get("unread")?,
+                        writing: false,
+                    })
                 })?
                 .collect::<rusqlite::Result<_>>()?;
             let listed: HashMap<i64, usize> = chats.iter().enumerate().map(|(at, one)| (one.chat.id, at)).collect();
@@ -215,6 +222,30 @@ impl Storage for Db {
 
     fn set_chat_favorite(&self, user: i64, chat_id: i64, on: bool) -> anyhow::Result<()> {
         self.set(("chats", "chat"), user, chat_id, "favorite", &on)
+    }
+
+    fn set_chat_seen(&self, user: i64, chat_id: i64) -> anyhow::Result<bool> {
+        let (cleared, found) = self.with(|conn| {
+            let cleared = conn.execute(
+                "update chats set unread = 0 where id = ?1 and user_id = ?2 and unread = 1",
+                [chat_id, user],
+            )?;
+            let found = cleared == 1 || chat_of(conn, user, chat_id)?.is_some();
+            rusqlite::Result::Ok((cleared == 1, found))
+        })?;
+        ensure!(found, cw_core::NotFound("chat"));
+        Ok(cleared)
+    }
+
+    fn chat_unread(&self, user: i64, chat_id: i64) -> anyhow::Result<Option<bool>> {
+        Ok(self.with(|conn| {
+            conn.query_row(
+                "select unread from chats where id = ?1 and user_id = ?2",
+                [chat_id, user],
+                |row| row.get(0),
+            )
+            .optional()
+        })?)
     }
 
     fn set_chat_archived(&self, user: i64, chat_id: i64, on: bool) -> anyhow::Result<()> {

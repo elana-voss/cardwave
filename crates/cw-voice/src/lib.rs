@@ -8,11 +8,11 @@
 //! where it stopped. The native speakers' voices (`NATIVE`) are inside the
 //! program (`voices/`, `tools/voices.py`). Other languages are packs
 //! (`languages.rs`); a voice from the user's recording is `own.rs`; a reading is
-//! sped by `Stretch`; a provider's voice is `at.rs`, its model's name
+//! sped by `Stretch`; the voices to choose are `voices.rs`; a provider's voice is `at.rs`, its model's name
 //! `cw_provider::kinds`'.
 //!
 //! Sound is mono at `RATE`, -1 to 1. In the tests `Speaker::Tone` stands in for
-//! the model: a short tone for each word.
+//! the model: a short tone for each word, in a pitch of each voice's own.
 
 pub mod at;
 mod languages;
@@ -21,10 +21,13 @@ mod pieces;
 mod pocket;
 mod runtime;
 mod stretch;
+mod voices;
 
 pub use languages::LANGUAGES;
 use runtime::{RUNTIME, RUNTIME_FILE, RUNTIME_IN_PACKAGE};
 pub use stretch::Stretch;
+pub use voices::{Credit, Gender, NATIVE, Voice, all, find};
+pub(crate) use voices::{Recording, VOICES};
 
 use std::path::{Path, PathBuf};
 
@@ -37,383 +40,8 @@ pub use cw_modelfiles::{Part, download, ready_in, size_of};
 /// Samples a second, of the sound made and of a voice's recording as the model takes it.
 pub const RATE: u32 = 24_000;
 
-/// A voice to choose: its recording, and what Settings › Voices and "About
-/// Cardwave" say of it.
-pub struct Voice {
-    pub id: &'static str,
-    pub name: &'static str,
-    pub set: &'static str,
-    pub license: &'static str,
-    /// The language its speaker speaks, as the page says it.
-    pub language: &'static str,
-    recording: Recording,
-}
-
-/// Where a voice's recording comes from.
-enum Recording {
-    /// Downloaded with the model: `file` in Kyutai's `tts-voices`, of `size`
-    /// bytes, checked by `sha256`.
-    Fetched {
-        file: &'static str,
-        size: u64,
-        sha256: &'static str,
-    },
-    /// Inside the program: CML-TTS's speaker `speaker`'s WAV file.
-    Shipped {
-        speaker: &'static str,
-        wav: &'static [u8],
-    },
-}
-
-const CC0: &str = "CC0";
-const CC_BY: &str = "CC BY 4.0";
-
-/// Pocket TTS's own English voices whose sets are CC0 or CC BY 4.0, by its
-/// names (`pocket_tts/utils/utils.py`), the first the one used until another
-/// is chosen. Left out: "cosette" (Expresso) and "jean" (EARS), which are for
-/// no commercial use.
-pub(crate) const VOICES: &[Voice] = &[
-    voice(
-        "alba",
-        "Alba",
-        "Alba MacKenna",
-        CC_BY,
-        "alba-mackenna/casual.wav",
-        958_542,
-        "46264e83cb99115c3d210260e029117566d9c64f20266d10daa78107759ede3e",
-    ),
-    voice(
-        "marius",
-        "Marius",
-        "Voice donations",
-        CC0,
-        "voice-donations/Selfie.wav",
-        480_044,
-        "076968c3122520f3412eb7090e8c1c3f75fe57be1e24a2f96465583d84c71e16",
-    ),
-    voice(
-        "javert",
-        "Javert",
-        "Voice donations",
-        CC0,
-        "voice-donations/Butter.wav",
-        480_044,
-        "b889e080eec3efa824bddaf875b4f531d75464f88128d08941ae648d9d3ade70",
-    ),
-    voice(
-        "anna",
-        "Anna",
-        "VCTK",
-        CC_BY,
-        "vctk/p228_023_enhanced.wav",
-        804_630,
-        "0a6de25cf12bf1540beb85979f306a92be81fecc051c547c5395e7e5237a3856",
-    ),
-    voice(
-        "vera",
-        "Vera",
-        "VCTK",
-        CC_BY,
-        "vctk/p229_023_enhanced.wav",
-        691_416,
-        "309cf91a895830f15842b398f69a4962cb1f7e0bfab10e25dd27838e826c204b",
-    ),
-    voice(
-        "fantine",
-        "Fantine",
-        "VCTK",
-        CC_BY,
-        "vctk/p244_023_enhanced.wav",
-        674_852,
-        "5f07d4e2a3f20a15572aae885156b43ef3fc12ef3812996fd135680d9956448b",
-    ),
-    voice(
-        "charles",
-        "Charles",
-        "VCTK",
-        CC_BY,
-        "vctk/p254_023_enhanced.wav",
-        639_272,
-        "6b681a429198f16e378d53bccb08d06939da7b00144a7696111d4f8f76be7756",
-    ),
-    voice(
-        "paul",
-        "Paul",
-        "VCTK",
-        CC_BY,
-        "vctk/p259_023_enhanced.wav",
-        717_182,
-        "7aba504fe0b3b16478b69eb27ce6007e3cb42b0c1915b5f1c6a6024ae37d679b",
-    ),
-    voice(
-        "eponine",
-        "Eponine",
-        "VCTK",
-        CC_BY,
-        "vctk/p262_023_enhanced.wav",
-        716_330,
-        "a13c27fb47627b05223691a0ef2974358a18c886e6c2f9d2762ff1d02c20926b",
-    ),
-    voice(
-        "azelma",
-        "Azelma",
-        "VCTK",
-        CC_BY,
-        "vctk/p303_023_enhanced.wav",
-        823_852,
-        "60e3d26cdf2efdec5df712152c839928f4d5522821e6554ae11fd96c57ab1026",
-    ),
-    voice(
-        "george",
-        "George",
-        "VCTK",
-        CC_BY,
-        "vctk/p315_023_enhanced.wav",
-        642_692,
-        "29a41f93bf5236e5b21501091d7774c255d5f3d4e62fa4f9fdf0a92a793c84ae",
-    ),
-    voice(
-        "mary",
-        "Mary",
-        "VCTK",
-        CC_BY,
-        "vctk/p333_023_enhanced.wav",
-        639_084,
-        "a35b0468382218e9f37a9a7494d1e4b74deaf18d7ced22265b4e325bb55c183f",
-    ),
-    voice(
-        "jane",
-        "Jane",
-        "VCTK",
-        CC_BY,
-        "vctk/p339_023_enhanced.wav",
-        759_340,
-        "2f12e7f155eb3118f55425394f1b049e5b1b67bdc9b3932c8ba4521420aeb84a",
-    ),
-    voice(
-        "michael",
-        "Michael",
-        "VCTK",
-        CC_BY,
-        "vctk/p360_023_enhanced.wav",
-        751_140,
-        "b6743e9195e5e3fd34fe9d1633ae93f7ffab787b249e45f6467d7d6f7a6ee6ad",
-    ),
-    voice(
-        "eve",
-        "Eve",
-        "VCTK",
-        CC_BY,
-        "vctk/p361_023_enhanced.wav",
-        671_872,
-        "396e7cbd066b0f3fb6d67fa26e7904076958239d736d4390f15b5fe88feb14cd",
-    ),
-    voice(
-        "bill_boerst",
-        "Bill Boerst",
-        "Voice-Zero",
-        CC0,
-        "voice-zero/bill_boerst.wav",
-        955_496,
-        "be4815e4fb760ba1b78117545a260cce4a4c124c7657bc5c6127a0fef8ba661f",
-    ),
-    voice(
-        "peter_yearsley",
-        "Peter Yearsley",
-        "Voice-Zero",
-        CC0,
-        "voice-zero/peter_yearsley.wav",
-        524_448,
-        "fbb3920fda7ae26a5a8b317ffcae1d55c0bd5d89d075205f5a52b1e924b83f51",
-    ),
-    voice(
-        "stuart_bell",
-        "Stuart Bell",
-        "Voice-Zero",
-        CC0,
-        "voice-zero/stuart_bell.wav",
-        745_776,
-        "00c7baeb2fb7a8c1c6198e045b5e853a7ccc04002a51a09b4be3dd7c96994f73",
-    ),
-    voice(
-        "caro_davy",
-        "Caro Davy",
-        "Voice-Zero",
-        CC0,
-        "voice-zero/caro_davy.wav",
-        743_528,
-        "40c692c005a0268a7a5b6ebae348077d3dca6a86eb6b12bd36e343bbcd71b5f6",
-    ),
-];
-
-/// Native speakers' voices, of CML-TTS (CC BY 4.0), a lower and a higher
-/// one per language, by names Claude gave them (`tools/voices.py`).
-pub const NATIVE: &[Voice] = &[
-    native(
-        "lena",
-        "Lena",
-        "German",
-        "3277",
-        include_bytes!("../voices/lena.wav"),
-    ),
-    native(
-        "jonas",
-        "Jonas",
-        "German",
-        "138",
-        include_bytes!("../voices/jonas.wav"),
-    ),
-    native(
-        "giulia",
-        "Giulia",
-        "Italian",
-        "11247",
-        include_bytes!("../voices/giulia.wav"),
-    ),
-    native(
-        "marco",
-        "Marco",
-        "Italian",
-        "642",
-        include_bytes!("../voices/marco.wav"),
-    ),
-    native(
-        "beatriz",
-        "Beatriz",
-        "Portuguese",
-        "9056",
-        include_bytes!("../voices/beatriz.wav"),
-    ),
-    native(
-        "tiago",
-        "Tiago",
-        "Portuguese",
-        "5417",
-        include_bytes!("../voices/tiago.wav"),
-    ),
-    native(
-        "lucia",
-        "Lucía",
-        "Spanish",
-        "2592",
-        include_bytes!("../voices/lucia.wav"),
-    ),
-    native(
-        "mateo",
-        "Mateo",
-        "Spanish",
-        "1075",
-        include_bytes!("../voices/mateo.wav"),
-    ),
-    native(
-        "elise",
-        "Élise",
-        "French",
-        "577",
-        include_bytes!("../voices/elise.wav"),
-    ),
-    native(
-        "hugo",
-        "Hugo",
-        "French",
-        "4724",
-        include_bytes!("../voices/hugo.wav"),
-    ),
-];
-
-const fn voice(
-    id: &'static str,
-    name: &'static str,
-    set: &'static str,
-    license: &'static str,
-    file: &'static str,
-    size: u64,
-    sha256: &'static str,
-) -> Voice {
-    Voice {
-        id,
-        name,
-        set,
-        license,
-        language: LANGUAGE,
-        recording: Recording::Fetched { file, size, sha256 },
-    }
-}
-
-const fn native(
-    id: &'static str,
-    name: &'static str,
-    language: &'static str,
-    speaker: &'static str,
-    wav: &'static [u8],
-) -> Voice {
-    Voice {
-        id,
-        name,
-        set: "CML-TTS",
-        license: CC_BY,
-        language,
-        recording: Recording::Shipped { speaker, wav },
-    }
-}
-
-impl Voice {
-    /// The code of the language its speaker speaks ("en", "de"), which the
-    /// page names in its own language.
-    pub fn code(&self) -> &'static str {
-        LANGUAGES
-            .iter()
-            .find(|pack| pack.name == self.language)
-            .map_or("en", |pack| pack.code)
-    }
-
-    /// Whom the page "About Cardwave" names for the recording, as CC BY asks
-    /// (CC0 asks for nothing); the page puts it into words in its language.
-    pub fn credit(&self) -> Credit {
-        match (self.set, &self.recording) {
-            ("Voice donations", _) => Credit::Donated,
-            ("Alba MacKenna", _) => Credit::ActedBy("Alba MacKenna"),
-            ("VCTK", Recording::Fetched { file, .. }) => {
-                let speaker = file.trim_start_matches("vctk/");
-                Credit::Vctk(speaker.split('_').next().unwrap_or_default())
-            }
-            // The French recordings are those Kyutai picked and cleaned.
-            (_, Recording::Shipped { speaker, .. }) => Credit::CmlTts {
-                speaker,
-                cleaned: self.language == "French",
-            },
-            _ => Credit::None,
-        }
-    }
-}
-
-/// Whom a voice's recording credits: nothing; that it is donated (CC0);
-/// the actor; a speaker of the CSTR VCTK Corpus (cleaned by Kyutai); or a
-/// speaker of CML-TTS, read for LibriVox, `cleaned` where Kyutai cleaned it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Credit {
-    None,
-    Donated,
-    ActedBy(&'static str),
-    Vctk(&'static str),
-    CmlTts {
-        speaker: &'static str,
-        cleaned: bool,
-    },
-}
-
-/// Every voice to choose: the English ones, then the native speakers'.
-pub fn all() -> impl Iterator<Item = &'static Voice> {
-    VOICES.iter().chain(NATIVE)
-}
-
 /// The language the model speaks, as the dialog says it.
 pub(crate) const LANGUAGE: &str = "English";
-
-/// The voice of `id`, if there is one.
-pub fn find(id: &str) -> Option<&'static Voice> {
-    all().find(|voice| voice.id == id)
-}
 
 /// The revision of `kyutai/tts-voices` the recordings are taken from.
 const VOICES_AT: &str = "323332d33f997de8394f24a193e1a76df720e01a";
@@ -680,17 +308,23 @@ struct Tone;
 impl Speak for Tone {
     fn speak(
         &mut self,
-        _voice: &str,
+        voice: &str,
         _recording: &[u8],
         text: &str,
         out: &mut dyn FnMut(&[f32]) -> bool,
     ) -> anyhow::Result<()> {
         let tenth = (RATE / 10) as usize;
+        let pitch = 300
+            + voice
+                .bytes()
+                .fold(0, |sum, b| (sum * 31 + u32::from(b)) % 997);
         for word in text.split_whitespace() {
             // As a speaker's own failure: no code, so the answer's is voice_failed.
             ensure!(word != "FAIL", "the stand-in failed");
             let tone: Vec<f32> = (0..tenth)
-                .map(|at| (at as f32 * 440.0 * std::f32::consts::TAU / RATE as f32).sin() * 0.2)
+                .map(|at| {
+                    (at as f32 * pitch as f32 * std::f32::consts::TAU / RATE as f32).sin() * 0.2
+                })
                 .collect();
             if !out(&tone) {
                 break;

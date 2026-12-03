@@ -7,12 +7,13 @@
 // read anew (`refresh`). What a text shows is read from `edit` by where it stands, as a save gives `edit` anew. A
 // redraw of the whole page waits for the saves and is left out while something is being written (`.in-place`).
 import { account } from "../account";
-import { cardChats, cardExpressions, cardFigures, cardLorebooks, createCard, getCard, getCardEdit, libraryLorebooks, listPersonas, saveCardEdit, textDrafts } from "../api/client";
+import { cardChatPictures, cardChats, cardExpressions, cardFigures, cardLorebooks, createCard, getCard, getCardEdit, libraryLorebooks, listPersonas, saveCardEdit, textDrafts } from "../api/client";
 import type { CardContext } from "../api/generated/CardContext";
 import type { CardDetail } from "../api/generated/CardDetail";
 import type { CardEdit } from "../api/generated/CardEdit";
 import type { CardLorebook } from "../api/generated/CardLorebook";
 import type { Chat } from "../api/generated/Chat";
+import type { ChatPicture } from "../api/generated/ChatPicture";
 import type { CardFigures } from "../api/generated/CardFigures";
 import type { ExpressionPack } from "../api/generated/ExpressionPack";
 import type { EditCharacter } from "../api/generated/EditCharacter";
@@ -52,6 +53,8 @@ export interface Card {
   /** The card as its page shows it; none for a new card not made yet. */
   detail: CardDetail | null;
   chats: Chat[];
+  /** The pictures a model drew in its chats, the newest first. */
+  pictures: ChatPicture[];
   lorebooks: CardLorebook[];
   /** The library's lorebooks in plain view, for the card to have attached. */
   library: Lorebook[];
@@ -131,6 +134,7 @@ export function newCard(given: number | null, parts: Pick<Card, "node" | "body" 
     edit: blank(""),
     detail: null,
     chats: [],
+    pictures: [],
     lorebooks: [],
     library: [],
     you: wording("card-user-stand-in"),
@@ -333,7 +337,7 @@ async function texts(c: Card, card: number): Promise<void> {
   c.original = c.language ? await getCardEdit(card) : null;
 }
 
-/** Reads the card, its chats, lorebooks, expressions and figures and the library's lorebooks; a new card is empty but for who makes it. */
+/** Reads the card, its chats and their pictures, lorebooks, expressions and figures and the library's lorebooks; a new card is empty but for who makes it. */
 export async function load(c: Card): Promise<void> {
   if (c.id === null) {
     c.edit = blank(await account().then(({ name }) => name, () => ""));
@@ -344,9 +348,10 @@ export async function load(c: Card): Promise<void> {
   const card = c.id;
   c.language ??= remembered(languageKey(card));
   let personas: Persona[];
-  [c.detail, c.chats, c.lorebooks, c.library, c.expressions, c.figures, personas] = await Promise.all([
+  [c.detail, c.chats, c.pictures, c.lorebooks, c.library, c.expressions, c.figures, personas] = await Promise.all([
     getCard(card),
     cardChats(card),
+    cardChatPictures(card),
     cardLorebooks(card),
     libraryLorebooks(),
     cardExpressions(card),

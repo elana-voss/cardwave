@@ -85,9 +85,11 @@ test("from an empty data folder: first run by the provider's address, a card mad
   await expect(page.locator(".crumbs")).toHaveText("Characters/Wren of Tern Rock");
 });
 
-/** Each failure of the provider, and what the chat then tells the user. */
+/** Each failure of the provider, and what the chat then tells the user. A 400 comes twice: the first round of a run
+ * that is refused is asked once more without the ask for the tokens used (`ask_request`), which a server refusing
+ * something else refuses again. */
 const FAILURES: [string, (api: FakeProvider) => void, string][] = [
-  ["400 with the provider's text", (api) => api.fail(400, "Unsupported parameter: top_k"), "The provider refused this: Unsupported parameter: top_k."],
+  ["400 with the provider's text", (api) => [1, 2].forEach(() => api.fail(400, "Unsupported parameter: top_k")), "The provider refused this: Unsupported parameter: top_k."],
   ["500", (api) => api.fail(500, "upstream exploded"), "The provider had a fault on its side: upstream exploded. Try again later."],
   ["the stream cut", (api) => api.cuts("The tide"), "The reply broke off."],
   ["401, the key refused", (api) => api.fail(401, "Invalid API key"), "The provider did not take the key: check it in Settings › Providers."],

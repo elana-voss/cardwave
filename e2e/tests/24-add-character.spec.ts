@@ -1,5 +1,6 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
-import { button, composer, expect, test } from "../test";
+import { button, chatPanelPart, composer, expect, test } from "../test";
+import { chatWith } from "../stored";
 import { ccv4File } from "../card";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
 
@@ -104,9 +105,8 @@ const toast = (page: Page) => page.locator("#toast");
 const said = (page: Page) => toast(page).locator("span");
 const panel = (page: Page) => page.getByRole("complementary", { name: "Chat details" });
 /** A part of the panel, by its name. */
-const part = (page: Page, name: string) => panel(page).locator(".panel-part", { has: page.getByText(name, { exact: true }) });
 /** The lines of the panel's part "Characters", and the names in them: a line has its "…" and that menu's lines too. */
-const cast = (page: Page) => part(page, "Characters").locator(".item");
+const cast = (page: Page) => chatPanelPart(page, "Characters").locator(".item");
 const listed = (page: Page) => cast(page).locator(".item-text");
 /** The "+" of the message field, whose menu has "Add a character". */
 const plus = (page: Page) => button(page, "Attach, or let the AI write");
@@ -128,10 +128,7 @@ const lastPrompt = () => provider.asked.at(-1)!.body.messages.map((message: { co
 
 /** Starts a chat with these characters, each as a card's version and its ID there, past the page. Returns its id. */
 async function start(request: APIRequestContext, ...characters: [version: number, character: Character][]): Promise<number> {
-  const data = { characters: characters.map(([version_id, { id }]) => ({ version_id, character: id })) };
-  const response = await request.post("/api/chats", { data });
-  expect(response.status(), await response.text()).toBe(201);
-  return (await response.json()).chat.id;
+  return chatWith(request, characters.map(([version_id, { id }]) => ({ version_id, character: id })));
 }
 
 /** The chat's characters as the server has them: their names. */
@@ -323,8 +320,8 @@ test("a chat of several: Characters shows each one's round in speaking order and
   await expect(page.locator(".chat-rounds .avatar")).toHaveCount(2);
   for (const name of ["Halden", "Isolde"]) await expect(page.locator(`.chat-rounds [title="${name}"]`)).toHaveCount(1);
   await expect(cast(page).locator(".avatar")).toHaveCount(2);
-  await expect(part(page, "Characters").getByText("In speaking order")).toBeVisible();
-  await part(page, "Characters").getByRole("button", { name: "Add a character" }).click();
+  await expect(chatPanelPart(page, "Characters").getByText("In speaking order")).toBeVisible();
+  await chatPanelPart(page, "Characters").getByRole("button", { name: "Add a character" }).click();
   await expect(picker(page)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(picker(page)).toHaveCount(0);
@@ -335,7 +332,7 @@ test("a chat of several: Characters shows each one's round in speaking order and
   await expect(band).toContainText("This chat is in the Trash. Restore it to go on writing.");
   await expect(composer(page)).toBeHidden();
   await expect(panel(page).getByText("In the Trash: restore the chat to change it.")).toBeVisible();
-  await expect(part(page, "Characters").getByRole("button", { name: "Add a character" })).toHaveCount(0);
+  await expect(chatPanelPart(page, "Characters").getByRole("button", { name: "Add a character" })).toHaveCount(0);
   await band.getByRole("button", { name: "Restore" }).click();
   await expect(composer(page)).toBeVisible();
   await expect(band).toBeHidden();

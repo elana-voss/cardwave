@@ -28,6 +28,7 @@ error-owner-only = Chỉ tài khoản của máy tính này mới có thể { $a
     [lock_Cardwave] khóa Cardwave
    *[other] làm việc đó
 }.
+error-firewall-declined = Windows chưa nhận được sự cho phép của bạn.
 error-no-password-to-lock = Cardwave chỉ khóa được khi đã bật mật khẩu.
 error-remote-sign-in-off = Tài khoản này không thể đăng nhập từ thiết bị khác. Hãy bật trong Tài khoản › Chia sẻ.
 error-no-password-on = Chưa bật mật khẩu.
@@ -91,7 +92,7 @@ error-provider-refused = { $refusal ->
    *[other] Nhà cung cấp đã từ chối: { $reason }
 }
 error-model-declined = { $model } từ chối viết nội dung này. Hãy đổi tin nhắn, hoặc chọn mô hình khác.
-error-model-sees-no-pictures = { $model } không xem được hình ảnh, nên không nhận hình nào. Hãy chọn mô hình nhìn được hình ảnh để gửi chúng.
+error-model-sees-no-pictures = { $model } không xem được hình ảnh, và mô hình phụ trợ không mô tả được hình này. Hãy chọn mô hình trò chuyện hoặc mô hình phụ trợ nhìn được hình ảnh.
 error-card-trashed = Nhân vật đang ở trong Thùng rác; hãy khôi phục trước.
 error-lorebook-trashed = Sổ bối cảnh “{ $name }” đang ở trong Thùng rác; hãy khôi phục để dùng.
 error-own-lorebook-flags = Sổ bối cảnh riêng của một nhân vật đi cùng nhân vật đó: không thể gắn sao, lưu trữ, chuyển vào Thùng rác hay dùng trong mọi cuộc trò chuyện một cách riêng lẻ.
@@ -149,6 +150,7 @@ error-needed = { $what ->
     [message_to_improve] Không có tin nhắn nào để cải thiện.
     [model_name] Phải đặt tên cho mô hình.
     [models_folder] Hãy chọn thư mục mô hình trước.
+    [output_limit] Cardwave không biết { $model } viết được bao nhiêu mỗi lần. Hãy thử lại sau giây lát.
     [password] Mật khẩu không được để trống.
     [preset_name] Cấu hình mẫu cần có tên.
     [rewrite_given] Thiếu một thứ cần thiết. Hãy thử lại.

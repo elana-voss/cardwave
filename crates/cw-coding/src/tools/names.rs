@@ -1,10 +1,11 @@
 //! Names for new characters (`suggest_npc_name`), ported from the owner's
-//! SillyTavern extension NPC Name Suggester (0.3.0 and its upgrade 5ff9fb2, a
-//! name kept back until revealed): the chat's model asks for
+//! SillyTavern extension NPC Name Suggester (0.5.0,
+//! ccb8f62): the chat's model asks for
 //! a new character's name with up to twelve optional filters (the database's
 //! `TAGS`, each with what the model is told of it) and is given one
 //! of a tagged database (`database`), picked by the extension's rules
-//! (`picker`) and told as its JSON (`answer`). A chat tool (`chat::ChatTool`,
+//! (`picker`) and told as its JSON (`answer`), never one the user's list or
+//! the chat's people have (`excluded`). A chat tool (`chat::ChatTool`,
 //! `TOOL`) while Tools for the AI › Names for new characters is on; while it
 //! is, the model is told of it before the latest message (`advertisement.txt`,
 //! `note`). The names a chat used are kept with it (`Storage`), so a name
@@ -12,13 +13,16 @@
 
 mod answer;
 mod database;
+mod excluded;
 mod picker;
 
 use anyhow::Context;
 use serde_json::{Map, Value, json};
 
 use crate::tools::chat::{ChatTool, Ran, Turn};
+use cw_provider::Tool;
 use database::{TAGS, Tag};
+use excluded::Excluded;
 use picker::{Filters, Used};
 
 /// The tool's name.
@@ -50,11 +54,13 @@ pub trait Storage {
         first: &[String],
         last: &[String],
     ) -> anyhow::Result<()>;
+    /// The names of the chat's characters and of its persona, where it has one.
+    fn people_names(&self, chat_id: i64) -> anyhow::Result<Vec<String>>;
 }
 
 /// The tool as the model is told of it: every filter optional, each an enum
 /// of the values the database holds.
-fn definition() -> Value {
+fn definition() -> Tool {
     let names = database::names();
     let properties: Map<String, Value> = TAGS
         .iter()
@@ -77,14 +83,13 @@ fn definition() -> Value {
             },
         )
         .collect();
-    json!({
-        "type": "function",
-        "function": {
-            "name": NAME,
-            "description": format!("Settle a new character's name: call {NAME}, with filters that fit the character as already established, at the latest before the reply in which their name first appears. An earlier call is fine if you keep the name back: it is the narrator's until the user's character hears or reads it (someone says it, it is written somewhere visible); until then, describe them. Returns a curated first name, with a last name where the culture has surnames, and classification tags (era, role, intelligence, allure, etc). Do NOT invent names yourself. Pass race: human for every person; race: mythical only for a god, spirit or monster; race: elf, race: dwarf or race: dragon for those; a mythology filter goes with race: mythical, never human. Pass commonness only when the story calls for it; otherwise leave it out."),
-            "parameters": { "type": "object", "properties": properties },
-        },
-    })
+    Tool {
+        name: NAME.to_string(),
+        description: format!(
+            "Settle a new character's name: call {NAME}, with filters that fit the character as already established, at the latest before the reply in which their name first appears. An earlier call is fine if you keep the name back: it is the narrator's until the user's character hears or reads it (someone says it, it is written somewhere visible); until then, describe them. Returns a curated first name, with a last name where the culture has surnames, and classification tags (era, role, intelligence, allure, etc). Do NOT invent names yourself. Pass race: human for every person; race: mythical only for a god, spirit or monster; race: elf, race: dwarf or race: dragon for those; a mythology filter goes with race: mythical, never human. Pass commonness only when the story calls for it; otherwise leave it out. Pass role, intelligence, allure and themes only when the story calls for a name that sounds so; otherwise leave them out."
+        ),
+        parameters: json!({ "type": "object", "properties": properties }),
+    }
 }
 
 /// What the model is told before the latest message.
@@ -119,9 +124,18 @@ fn run(turn: Turn<'_>) -> Ran {
         }
         None => Used::default(),
     };
-    let picked = picker::pick(database::names(), &filters, &mut used, &mut |max| {
-        rand::random_range(0..max)
-    })?;
+    let people = match turn.chat_id {
+        Some(chat_id) => turn.store.people_names(chat_id)?,
+        None => Vec::new(),
+    };
+    let excluded = Excluded::new(&turn.tools.excluded_names, &people);
+    let picked = picker::pick(
+        database::names(),
+        &excluded,
+        &filters,
+        &mut used,
+        &mut |max| rand::random_range(0..max),
+    )?;
     if let Some(chat_id) = turn.chat_id {
         let sorted = |names: &std::collections::HashSet<String>| {
             let mut all: Vec<String> = names.iter().cloned().collect();
@@ -173,11 +187,9 @@ mod tests {
     #[test]
     fn the_model_is_told_every_filter_and_every_culture() {
         let told = definition();
-        let properties = told["function"]["parameters"]["properties"]
-            .as_object()
-            .unwrap();
+        let properties = told.parameters["properties"].as_object().unwrap();
         assert_eq!(properties.len(), 12);
-        assert!(told["function"]["parameters"].get("required").is_none());
+        assert!(told.parameters.get("required").is_none());
         let cultures = properties["language_ethnicity"]["enum"].as_array().unwrap();
         assert!(cultures.iter().any(|culture| culture == "japanese"));
         assert!(note().contains("japanese") && !note().contains("%CULTURES%"));
@@ -189,7 +201,14 @@ mod tests {
     fn the_answer_keeps_the_name_back_until_it_is_revealed() {
         let mut used = picker::Used::default();
         let filters = Filters::from([("language_ethnicity", vec!["japanese".to_string()])]);
-        let picked = picker::pick(database::names(), &filters, &mut used, &mut |_| 0).unwrap();
+        let picked = picker::pick(
+            database::names(),
+            &Excluded::default(),
+            &filters,
+            &mut used,
+            &mut |_| 0,
+        )
+        .unwrap();
         let answer: Value = serde_json::from_str(&answer::of(&picked)).unwrap();
         assert_eq!(answer["reveal"], answer::REVEAL);
         assert!(answer::REVEAL.contains("only once the user's character hears or reads it"));
@@ -201,13 +220,44 @@ mod tests {
     #[test]
     fn a_name_may_be_settled_early_and_kept_back() {
         let told = definition();
-        let description = told["function"]["description"].as_str().unwrap();
+        let description = told.description.as_str();
         for text in [note().as_str(), description] {
             assert!(text.starts_with("Settle a new character's name: call suggest_npc_name"));
             assert!(text.contains("An earlier call is fine if you keep the name back"));
         }
         assert!(description.contains("the user's character hears or reads it"));
         assert!(!note().contains("into your narration naturally"));
+    }
+
+    /// The extension's R15: the narration keeps describing the person until
+    /// the line that says the name; a short form is allowed.
+    #[test]
+    fn the_narration_describes_the_person_until_the_line_that_says_the_name() {
+        let until =
+            "the narration keeps describing the person until the line that says or shows it";
+        for text in [note().as_str(), answer::REVEAL] {
+            assert!(text.contains(until));
+        }
+        assert!(note().contains("short form or nickname of it, in every culture"));
+        assert!(!note().contains("use this one"));
+    }
+
+    /// The extension's R15-2: role, intelligence, allure and themes are passed
+    /// only when the story calls for a name that sounds so.
+    #[test]
+    fn the_sound_filters_are_passed_only_when_the_story_calls_for_them() {
+        let only = "only when the story calls for a name that sounds so; otherwise leave";
+        let (note, told) = (note(), definition());
+        let all = format!("`role`, `intelligence`, `allure` and `themes` {only} them out");
+        assert!(note.contains(&all));
+        assert!(told.description.contains(&all.replace('`', "")));
+        for field in ["role", "intelligence", "allure", "themes"] {
+            let says = told.parameters["properties"][field]["description"].to_string();
+            assert!(says.contains(&format!("Pass {only} it out")), "{field}");
+            let start = format!("- `{field}`:");
+            let line = note.lines().find(|line| line.starts_with(&start)).unwrap();
+            assert!(line.contains(&format!("Pass it {only} it out")), "{field}");
+        }
     }
 
     #[test]

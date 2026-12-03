@@ -14,4 +14,8 @@ address: string | null,
  * Where a device signed in to the same Tailscale opens Cardwave from
  * anywhere, while it reaches it; none where Tailscale is not up here.
  */
-anywhere: string | null, };
+anywhere: string | null, 
+/**
+ * Whether the firewall blocks other devices there, as far as it is told; never told another device's page.
+ */
+blocked: boolean, };

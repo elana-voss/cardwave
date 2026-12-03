@@ -10,6 +10,8 @@ import type { Account } from "../api/generated/Account";
 import type { AccountLine } from "../api/generated/AccountLine";
 import { listChats } from "../api/client";
 import type { ChatSummary } from "../api/generated/ChatSummary";
+import type { ServerEvent } from "../api/generated/ServerEvent";
+import { activityHeard } from "../chat/activity";
 import { el, SMALL } from "../dom";
 import { chatName } from "../chat-title";
 import { makeRail, type Rail } from "./rail";
@@ -228,6 +230,79 @@ test("a chat's page marks its line among the latest chats, and Chats where the l
   made.mark("library", "lorebooks");
   await settled();
   expect(marked(rail())).toEqual(["Lorebooks"]);
+});
+
+test("a latest chat's line has its activity mark and says it; Chats and the bar's rail button carry the sum", async () => {
+  vi.mocked(listChats).mockResolvedValue([
+    { id: 1, names: ["Ada"], title: "Talk 1", writing: true, unread: false, archived: false },
+    { id: 2, names: ["Ada"], title: "Talk 2", writing: false, unread: true, archived: false },
+    { id: 3, names: ["Ada"], title: "Talk 3", writing: false, unread: false, archived: false },
+  ] as ChatSummary[]);
+  make().mark("library");
+  await settled();
+  const lines = [...rail().querySelectorAll<HTMLAnchorElement>(".rail-chats a")];
+  expect(lines.map((line) => [line.querySelector(".activity")?.className ?? null, line.ariaLabel ?? null])).toEqual([
+    ["activity writing", "Ada · Talk 1, writing a reply"],
+    ["activity unread", "Ada · Talk 2, unread reply"],
+    [null, null],
+  ]);
+  expect([link("Chats").querySelector(":scope > .activity")?.className, menu().querySelector(".activity")?.className]).toEqual(["activity writing", "activity writing"]);
+});
+
+test("an activity heard sets a latest chat's mark and the sum, the chats not read anew", async () => {
+  vi.mocked(listChats).mockResolvedValue([
+    { id: 1, names: ["Ada"], title: "Talk 1", writing: false, unread: false, archived: false },
+    { id: 2, names: ["Ada"], title: "Talk 2", writing: false, unread: true, archived: false },
+  ] as ChatSummary[]);
+  const made = make();
+  made.mark("library");
+  await settled();
+  const read = vi.mocked(listChats).mock.calls.length;
+  // As main.ts tells them: the marks first, then the rail.
+  const heard = (event: ServerEvent) => {
+    activityHeard(event);
+    made.heard(event);
+  };
+  const first = () => rail().querySelector<HTMLAnchorElement>('.rail-chats a[href="#/chats/1"]')!;
+  heard({ type: "activity", chat_id: 1, writing: true, unread: false });
+  await settled();
+  expect([first().querySelector(".activity")?.className, first().ariaLabel, menu().querySelector(".activity")?.className]).toEqual(["activity writing", "Ada · Talk 1, writing a reply", "activity writing"]);
+  heard({ type: "activity", chat_id: 1, writing: false, unread: false });
+  await settled();
+  expect([first().querySelector(".activity"), first().ariaLabel, menu().querySelector(".activity")?.className]).toEqual([null, null, "activity unread"]);
+  expect(vi.mocked(listChats).mock.calls.length - read).toBe(0);
+  // The server heard again: what was heard of the chats is let go.
+  activityHeard({ type: "hello", version: "1" } as ServerEvent);
+});
+
+/** The server's chats: one with an unread reply. */
+const oneUnread = () => vi.mocked(listChats).mockResolvedValue([{ id: 2, names: ["Ada"], title: "Talk 2", writing: false, unread: true, archived: false }] as ChatSummary[]);
+
+test("Chats says the sum only while the rail is folded, where its mark shows, not in the drawer of a narrow window; the bar's rail button always", async () => {
+  oneUnread();
+  make().mark("library");
+  await settled();
+  expect([link("Chats").ariaLabel, menu().ariaLabel]).toEqual(["Chats", "Open sidebar, unread reply"]);
+  toggle().click();
+  expect(link("Chats").ariaLabel).toBe("Chats, unread reply");
+  width(500);
+  SMALL.dispatchEvent(new Event("change"));
+  expect([link("Chats").ariaLabel, menu().ariaLabel]).toEqual(["Chats", "Open sidebar, unread reply"]);
+});
+
+test("a new language says the marks in it: the folded rail's Chats, the bar's rail button and a latest chat's line", async () => {
+  oneUnread();
+  make().mark("library");
+  await settled();
+  toggle().click();
+  useLanguage("xx", english.replace(/^([a-z][\w-]*) = (.*)$/gm, "$1 = ‹$2›"));
+  try {
+    await settled();
+    const line = rail().querySelector<HTMLElement>(".rail-chats a")!;
+    expect([link("‹Chats›").ariaLabel, menu().ariaLabel, line.ariaLabel]).toEqual(["‹‹Chats›, unread reply›", "‹‹Open sidebar›, unread reply›", `‹${line.title}, unread reply›`]);
+  } finally {
+    useLanguage("en");
+  }
 });
 
 test("in a narrow window the bar's first button opens the rail as a drawer: the page under it is not reached, and the focus is on the button that closes it", () => {

@@ -29,6 +29,13 @@ describe("Search Cardwave's hits", () => {
     expect(chat.line).toBe("Today");
   });
 
+  it("call a message as its chat, its words its line, and open the chat with its ID", () => {
+    const message = shown(hit({ kind: "message", id: 12, name: "Storm night", names: ["Mira"], line: "…the lighthouse…", part: "77", when: Date.now() }));
+    expect(message).toMatchObject({ name: "Mira · Storm night", line: "…the lighthouse…", address: "#/chats/12", reveal: null, message: "77" });
+    const of = ["persona", "message", "chat"] as const;
+    expect(grouped(of.map((kind) => shown(hit({ kind })))).map(([heading]) => heading)).toEqual(["Chats", "Messages", "Personas"]);
+  });
+
   it("find the app's pages by their names and its settings by their labels, in every case", () => {
     const voices = pageHits("VOICES");
     expect(voices[0]).toMatchObject({ kind: "page", name: "Settings › Voices", line: "Settings", address: "#/settings/voices", reveal: null });

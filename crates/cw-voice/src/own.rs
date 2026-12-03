@@ -4,18 +4,19 @@
 //! data is; and the voice a card's character reads in (Settings › Voices,
 //! "Characters' voices"), kept with the card. A voice is named by an id: a
 //! shipped one's (`VOICES`), or `own-<n>` for one made, `n` never given again.
-//! `voice_of` is which voice reads a text: the one asked for, else the card's,
-//! else the account's (its setting `voice`), else the first shipped. A
-//! provider's voice (`at:<name>`, `voice::at`) is kept in the same places,
-//! checked against the provider's list by the API (`api::voice::listed`), and
-//! passed over here.
+//! `voice_of` is which voice reads a text: the one asked for, else where a card
+//! is named the one set for it, else one it gets by itself (`automatic`, kept
+//! nowhere), else the default: the account's (its setting `voice`), else the
+//! first shipped. A provider's voice (`at:<name>`, `voice::at`) is kept in the
+//! same places, checked against the provider's list by the API
+//! (`api::voice::listed`), and passed over here.
 
 use anyhow::{anyhow, ensure};
 use cw_core::{Code, Fail};
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::{VOICES, Voice, find};
+use crate::{Gender, VOICES, Voice, find};
 
 /// What a made voice's id starts with.
 const OWN: &str = "own-";
@@ -171,15 +172,46 @@ pub fn known(db: &dyn Storage, user: i64, id: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The voice a text is read in: `asked`, which must be the user's, else the
-/// card's (`card`), else the account's `account`, else the first shipped; a
-/// voice of the card or account that is gone counts as none.
+/// The card whose character speaks, and the character's gender where its voice is told by it.
+#[derive(Clone, Copy, Debug)]
+pub struct Character {
+    pub card: i64,
+    pub gender: Option<Gender>,
+}
+
+/// The voice of `voices` the card `card` gets by itself, the same each time:
+/// `voices` without the default, kept to those each of `wanted` takes in turn
+/// (one that takes none is passed over); none where there are no voices.
+pub(crate) fn automatic<T: Copy>(
+    mut voices: Vec<T>,
+    card: i64,
+    wanted: &[&dyn Fn(T) -> bool],
+) -> Option<T> {
+    for wants in wanted {
+        let kept: Vec<T> = voices.iter().copied().filter(|v| wants(*v)).collect();
+        if !kept.is_empty() {
+            voices = kept;
+        }
+    }
+    let count = i64::try_from(voices.len())
+        .ok()
+        .filter(|count| *count > 0)?;
+    voices
+        .get(usize::try_from(card.rem_euclid(count)).ok()?)
+        .copied()
+}
+
+/// The voice a text in the language `code` is read in: `asked`, which must be
+/// the user's, else that of the `character` (set, else `automatic` of the
+/// shipped, by gender, then language), else the default: the account's
+/// `account`, else the first shipped. A voice set that is gone counts as none.
 pub fn voice_of(
     db: &dyn Storage,
     user: i64,
     asked: Option<&str>,
-    card: Option<i64>,
+    character: Option<Character>,
     account: Option<&str>,
+    code: &str,
 ) -> anyhow::Result<Chosen> {
     if let Some(asked) = asked {
         return chosen(db, user, asked)?.ok_or_else(|| {
@@ -189,16 +221,22 @@ pub fn voice_of(
             )
         });
     }
-    let of_card = match card {
-        Some(card) => db.character_voice(user, card)?,
-        None => None,
+    let kept = |id: Option<&str>| match id {
+        Some(id) => chosen(db, user, id),
+        None => Ok(None),
     };
-    for id in [of_card.as_deref(), account].into_iter().flatten() {
-        if let Some(voice) = chosen(db, user, id)? {
-            return Ok(voice);
-        }
+    let default = kept(account)?.unwrap_or(Chosen::Shipped(&VOICES[0]));
+    let Some(Character { card, gender }) = character else {
+        return Ok(default);
+    };
+    if let Some(voice) = kept(db.character_voice(user, card)?.as_deref())? {
+        return Ok(voice);
     }
-    Ok(Chosen::Shipped(&VOICES[0]))
+    let others: Vec<&'static Voice> = crate::all().filter(|v| v.id != default.id()).collect();
+    let of_gender = |voice: &'static Voice| gender.is_none() || voice.gender == gender;
+    let of_language = |voice: &'static Voice| voice.code() == code;
+    let voice = automatic(others, card, &[&of_gender, &of_language]);
+    Ok(voice.map_or(default, Chosen::Shipped))
 }
 
 /// A name as kept: trimmed, not empty, at most `NAME_MOST` characters.

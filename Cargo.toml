@@ -8,7 +8,7 @@ resolver = "3"
 members = ["server", "desktop", "crates/cw-core", "crates/cw-platform", "crates/cw-faces", "crates/cw-whisper", "crates/cw-prompt", "crates/cw-ccv4", "crates/cw-key", "crates/cw-accounts", "crates/cw-modelfiles", "crates/cw-provider", "crates/cw-search", "crates/cw-voice", "crates/cw-dictation", "crates/cw-library", "crates/cw-sandbox", "crates/cw-coding", "crates/cw-chat", "crates/cw-find", "crates/cw-store"]
 
 [workspace.package]
-version = "0.3.3"
+version = "0.4.0"
 edition = "2024"
 license = "UNLICENSED"
 publish = false
@@ -99,8 +99,9 @@ libc = "0.2"
 trash = "5"
 # The search model's process is ended with the server's, by a job object (`crates/cw-provider/src/embedder.rs`).
 # The shell tool's sandbox, an AppContainer (`crates/cw-sandbox`).
-# The faces on a picture, through Windows ML, which comes with Windows (crates/cw-faces).
-windows = { version = "0.62", features = ["AI_MachineLearning", "Foundation", "Foundation_Collections", "Graphics", "Storage", "Storage_Streams", "Win32_Foundation", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_System_WinRT"] }
+# The faces on a picture, through Windows ML, which comes with Windows (crates/cw-faces); Windows'
+# firewall (crates/cw-platform/src/firewall).
+windows = { version = "0.62", features = ["AI_MachineLearning", "Foundation", "Foundation_Collections", "Graphics", "Storage", "Storage_Streams", "Win32_Foundation", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_NetworkManagement_WindowsFirewall", "Win32_Networking_NetworkListManager", "Win32_Networking_WinSock", "Win32_System_Com", "Win32_System_Ole", "Win32_System_Registry", "Win32_System_Threading", "Win32_System_Variant", "Win32_System_WinRT", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 windows-collections = "0.3"
 # The faces on a picture off Windows, through Vulkan, with own kernels (crates/cw-faces/src/vulkan).
 wgpu = { version = "30.0.2", default-features = false, features = ["std", "vulkan", "wgsl"] }
@@ -118,6 +119,8 @@ chacha20poly1305 = "0.10"
 tower = { version = "0.5", features = ["util"] }
 # A backup is sent as it is read from its file.
 tokio-util = { version = "0.7", features = ["io"] }
+# The stand-in HTTP server of the provider crate's tests.
+wiremock = "0.6"
 # Landlock for the tools' sandbox on Linux, by the kernel feature's own project.
 landlock = "0.4.8"
 # HTML read by a browser's parser (the web tools' pages).

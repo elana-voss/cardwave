@@ -1,21 +1,23 @@
-//! The pick, as the extension's `picker.js` makes it: the filters (dropped in
-//! `drop_order` while no first name fits them, each put back that was not part
-//! of the conflict, and named as relaxed), the used names of the chat (a name
-//! comes back only once every name fitting the request is used), a first name
-//! leaning to names of the story's genre (never a filter) and to common names
-//! (`lean_pick`), and a surname of the first name's culture: none for a god or
-//! a culture without surnames, of the first name's gender or none, never the
-//! first name itself.
+//! The pick, as the extension's `picker.js` (0.5.0) makes it: the names no pick
+//! may give left out (`excluded`), the filters (dropped in `drop_order` while no
+//! first name fits them, the `SOUND` ones also under `ENOUGH` names, `relax`; an
+//! age is none in past eras), the used names of the chat (a name comes back only
+//! once every name fitting the request is used), a first name leaning to names
+//! of the story's genre (never a filter) and to common names (`lean_pick`), one
+//! gender of a name that has several (`gender_of`), and a surname of the first
+//! name's culture: none for a god or a culture without surnames, of that gender
+//! or none, never the first name itself.
 //!
 //! The random source is `rng(max)`, a number below `max`, called in the
-//! extension's order (the genre's chance first, then the pick), so its tests
-//! port as they are.
+//! extension's order (the genre's chance first, then the pick, the gender, the
+//! surname), so its tests port as they are.
 
 use std::collections::{BTreeMap, HashSet};
 
 use anyhow::bail;
 
 use super::database::{Entry, Names, TAGS, drop_order};
+use super::excluded::Excluded;
 
 /// The filters asked for, each tag with the values wanted; the genre among them.
 pub(crate) type Filters = BTreeMap<&'static str, Vec<String>>;
@@ -26,8 +28,14 @@ pub(crate) type Rng<'a> = &'a mut dyn FnMut(u64) -> u64;
 /// T unused names carrying the genre take a pick with chance min(1, T / GENRE_FULL).
 const GENRE_FULL: f64 = 20.0;
 /// Common names come this share of the picks, whatever the list's sizes (`lean_for`).
-const COMMON_TARGET: f64 = 0.7;
-const MAX_LEAN: f64 = 4.0;
+const COMMON_TARGET: f64 = 0.85;
+const MAX_LEAN: f64 = 6.0;
+/// Dropped in this order until `ENOUGH` names fit, so that a small group does
+/// not give the same names in every chat.
+const SOUND: [&str; 4] = ["themes", "allure", "intelligence", "role"];
+const ENOUGH: usize = 20;
+/// The eras a name's age says nothing about: ages count from today.
+const PAST_ERAS: [&str; 4] = ["ancient", "victorian", "nineteenTwenties", "midcentury"];
 /// A draw of a share from 0 to 1.
 const DRAW: u64 = 1 << 32;
 
@@ -38,25 +46,28 @@ pub(crate) struct Used {
     pub last: HashSet<String>,
 }
 
-/// A pick: the first name, the surname where one is given, and the filters dropped.
+/// A pick: the first name, the character's one gender, the surname where one is given, and the filters dropped.
 pub(crate) struct Picked<'a> {
     pub first: &'a Entry,
+    pub gender: Option<&'a str>,
     pub last: Option<&'a Entry>,
     pub relaxed: Vec<&'static str>,
 }
 
-/// Picks a name of `names` for `filters`, keeping it among `used`.
+/// Picks a name of `names` but those of `excluded` for `filters`, keeping it among `used`.
 pub(crate) fn pick<'a>(
     names: &'a Names,
+    excluded: &Excluded,
     filters: &Filters,
     used: &mut Used,
     rng: Rng<'_>,
 ) -> anyhow::Result<Picked<'a>> {
-    if names.first_names.is_empty() {
-        bail!("the names database is empty");
+    let first_names = excluded.without(&names.first_names);
+    if first_names.is_empty() {
+        bail!("No first names to pick from");
     }
-    let (current, relaxed) = relax(&names.first_names, filters);
-    let candidates = fitting(&names.first_names, &current);
+    let (current, relaxed) = relax(&first_names, filters);
+    let candidates = fitting(&first_names, &current);
     if candidates.is_empty() {
         bail!("no first name fits, even with every filter dropped");
     }
@@ -69,17 +80,21 @@ pub(crate) fn pick<'a>(
         lean,
         current.get("genre"),
     );
+    let gender = gender_of(first, current.get("gender"), rng);
     let surnames: Vec<&Entry> = match first.race.as_deref() {
         Some("mythical") => Vec::new(),
-        _ => names
-            .last_names
-            .iter()
+        _ => excluded
+            .without(&names.last_names)
+            .into_iter()
             .filter(|surname| {
                 surname.language_ethnicity == first.language_ethnicity
                     && surname.name != first.name
-                    && (surname.gender.as_deref().is_none_or(str::is_empty)
-                        || first.gender.as_deref() == Some("ambiguous")
-                        || surname.gender == first.gender)
+                    && (surname.gender.is_empty()
+                        || gender == Some("ambiguous")
+                        || surname
+                            .gender
+                            .iter()
+                            .any(|one| Some(one.as_str()) == gender))
             })
             .collect(),
     };
@@ -87,15 +102,35 @@ pub(crate) fn pick<'a>(
         (!surnames.is_empty()).then(|| pick_unused(&surnames, &mut used.last, rng, false, None));
     Ok(Picked {
         first,
+        gender,
         last,
         relaxed,
     })
 }
 
+/// The character's one gender: of an entry's several, one of those `wanted`,
+/// else female or male. Draws only where more than one is left.
+fn gender_of<'a>(entry: &'a Entry, wanted: Option<&Vec<String>>, rng: Rng<'_>) -> Option<&'a str> {
+    let open: Vec<&str> = entry
+        .gender
+        .iter()
+        .filter(|one| {
+            entry.gender.len() == 1
+                || wanted.map_or(*one != "ambiguous", |wanted| wanted.contains(one))
+        })
+        .map(String::as_str)
+        .collect();
+    match open.len() {
+        0 | 1 => open.first().copied(),
+        several => Some(open[rng(several as u64) as usize]),
+    }
+}
+
 /// The first names that fit `filters`; the genre is no filter.
-fn fitting<'a>(names: &'a [Entry], filters: &Filters) -> Vec<&'a Entry> {
+fn fitting<'a>(names: &[&'a Entry], filters: &Filters) -> Vec<&'a Entry> {
     names
         .iter()
+        .copied()
         .filter(|entry| fits_all(entry, filters))
         .collect()
 }
@@ -111,10 +146,27 @@ fn fits_all(entry: &Entry, filters: &Filters) -> bool {
         })
 }
 
-/// Drops filters in `drop_order` until a name fits, then puts back every
-/// dropped one that was not part of the conflict, the most important first.
-fn relax(names: &[Entry], filters: &Filters) -> (Filters, Vec<&'static str>) {
+/// The filters of `asked` the pick keeps, and those dropped, in `drop_order`:
+/// drops filters in that order until a name fits, then puts back every dropped
+/// one that was not part of the conflict, the most important first; then drops
+/// the `SOUND` filters until `ENOUGH` names fit, and puts back once more what
+/// conflicted only with one of those. An age is no filter, nor named as
+/// dropped, where every era asked for is past.
+fn relax(names: &[&Entry], asked: &Filters) -> (Filters, Vec<&'static str>) {
+    let mut filters = asked.clone();
+    let past = |eras: &Vec<String>| eras.iter().all(|era| PAST_ERAS.contains(&era.as_str()));
+    if filters.get("era").is_some_and(past) {
+        filters.remove("age");
+    }
     let fits = |filters: &Filters| names.iter().any(|entry| fits_all(entry, filters));
+    let put_back = |current: &mut Filters, fields: &[&'static str]| {
+        for field in fields.iter().rev() {
+            current.insert(field, filters[field].clone());
+            if !fits(current) {
+                current.remove(field);
+            }
+        }
+    };
     let mut current = filters.clone();
     let mut dropped = Vec::new();
     for field in drop_order() {
@@ -125,15 +177,18 @@ fn relax(names: &[Entry], filters: &Filters) -> (Filters, Vec<&'static str>) {
             dropped.push(field);
         }
     }
-    for field in dropped.clone().into_iter().rev() {
-        let mut trial = current.clone();
-        trial.insert(field, filters[field].clone());
-        if fits(&trial) {
-            current = trial;
-            dropped.retain(|kept| *kept != field);
+    put_back(&mut current, &dropped);
+    for field in SOUND {
+        if fitting(names, &current).len() >= ENOUGH {
+            break;
         }
+        current.remove(field);
     }
-    (current, dropped)
+    dropped.retain(|field| !current.contains_key(field) && !SOUND.contains(field));
+    put_back(&mut current, &dropped);
+    let mut relaxed = drop_order();
+    relaxed.retain(|field| filters.contains_key(field) && !current.contains_key(field));
+    (current, relaxed)
 }
 
 /// A name of `candidates` not yet among `used`, kept there; once all are used,

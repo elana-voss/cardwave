@@ -9,6 +9,7 @@
 //
 // Trap: a press changes the line in place and redraws nothing, so focus and scroll stay.
 import type { Entry } from "../api/generated/Entry";
+import { setOff } from "../off";
 import type { InterviewText } from "../api/generated/InterviewText";
 import type { InterviewMove as Move } from "../api/generated/InterviewMove";
 import type { ReadBack } from "../api/generated/ReadBack";
@@ -44,8 +45,7 @@ function lineOf(args: {
   });
   const remove = pill(wording("interview-remove"), false, () => take(verdict === "remove" ? null : "remove"));
   const again = el("button", { type: "button", className: "pill", onclick: () => notIt?.() }, wording("interview-not-it"));
-  again.disabled = notIt === null;
-  if (notIt === null) again.title = wording("interview-not-it-off");
+  setOff(again, notIt === null ? wording("interview-not-it-off") : null);
   const pills = el("div", { className: "pillset" }, keep, change, remove, again);
   const node = el("div", { className: "flex f-col g-10" }, words, pills);
 
@@ -116,11 +116,13 @@ export function askedAgain(args: {
     box.querySelector(".ask-acts")?.before(...told);
     return box;
   }
-  const go = el("button", { type: "button", className: "btn btn-primary", disabled: !given(draft), onclick: () => next(answerMove(draft)) }, wording("interview-next"));
+  const go = el("button", { type: "button", className: "btn btn-primary", onclick: () => next(answerMove(draft)) }, wording("interview-next"));
+  const answered = () => setOff(go, given(draft) ? null : wording("off-answer-first"));
+  answered();
   const field = el("textarea", { className: "field w100 bb", rows: 4, ariaLabel: wording("interview-your-answer"), placeholder: wording("interview-few-words"), value: draft.free });
   field.oninput = () => {
     draft.free = field.value;
-    go.disabled = !given(draft);
+    answered();
     changed(draft, false);
   };
   return el("div", { className: "ask" }, field, ...told, el("div", { className: "ask-acts" }, go, backButton));

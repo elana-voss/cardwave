@@ -208,3 +208,49 @@ fn a_restore_while_the_database_is_busy_is_refused_as_busy() {
         .unwrap();
     assert_eq!(mark, "kept");
 }
+
+/// An Off refused before the list said how this model is turned off (Anthropic's
+/// `between_tools`, so a `disabled` was sent) is forgotten once the list says it,
+/// the step the user set kept; a list saying nothing new keeps the refusal.
+#[test]
+fn a_refused_off_is_forgotten_when_the_list_tells_how_off_is_sent() {
+    use cw_provider::kinds::Storage;
+    use cw_provider::steps::{Listed, Step, Thinking};
+    let scratch = Scratch::new();
+    let db = Db::open(&scratch.db(), &DbKey::generate().unwrap()).unwrap();
+    let entry = db
+        .with(|c| {
+            c.execute(
+                "insert into users (id, name, created_at) values (1, 'u', 0)",
+                [],
+            )?;
+            c.execute(
+                "insert into provider_entries (user_id, name, base_url, api_key, created_at)
+                 values (1, 'a', 'https://api.anthropic.com/v1', 'k', 0)",
+                [],
+            )?;
+            Ok(c.last_insert_rowid())
+        })
+        .unwrap();
+    let kept = || -> String {
+        db.with(|c| c.query_row("select thinking from model_thinking", [], |r| r.get(0)))
+            .unwrap()
+    };
+    let model = "claude-sonnet-5-5";
+    for (refused, after) in [(None, ""), (Some(Step::Light), "light")] {
+        db.set_thinking(1, entry, model, Thinking::Cannot(refused))
+            .unwrap();
+        db.set_listed(1, entry, model, Listed::default()).unwrap();
+        assert!(
+            kept().starts_with("cannot"),
+            "{refused:?}: nothing new said"
+        );
+        let between_tools = Listed {
+            between_tools: true,
+            ..Listed::default()
+        };
+        db.set_listed(1, entry, model, between_tools).unwrap();
+        assert_eq!(kept(), after, "{refused:?}");
+        db.set_listed(1, entry, model, Listed::default()).unwrap();
+    }
+}

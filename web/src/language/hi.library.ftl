@@ -160,6 +160,11 @@ library-actions-add-lorebook-sub = दुनिया के बारे मे
 library-actions-export = एक्सपोर्ट करें
 library-actions-export-card = कार्ड फ़ाइल के रूप में एक्सपोर्ट करें
 
+## play-as (card/play-as.ts)
+
+play-as = इस किरदार के रूप में खेलें
+play-as-done = “{ $name }” अब आपके पर्सोना में से एक है।
+
 ## list-screen (library/list-screen.ts)
 
 list-screen-all = सभी
@@ -310,6 +315,13 @@ card-box-3d-figure = 3D फ़िगर
 card-box-none-the-companion-shows = अभी कोई नहीं · किरदार की जगह Cardwave का अपना फ़िगर दिखता है
 card-box-expressions-none = अभी कोई नहीं · चैट में किरदार की तस्वीर दिखती है
 card-box-this-cards-chats = इस किरदार की चैट
+card-pictures = चैट की तस्वीरें
+card-pictures-all-chats = सभी चैट
+card-pictures-from = { $chat } से
+card-pictures-picture-from = { $chat } की तस्वीर, { $when }
+card-pictures-newer = नई तस्वीर
+card-pictures-older = पुरानी तस्वीर
+card-pictures-show-all = सभी तस्वीरें दिखाएँ
 
 ## importing (library/importing.ts)
 

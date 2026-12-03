@@ -3,7 +3,9 @@
 //! `provider::presets::Storage`): `provider_entries`, a row per provider of an
 //! account, with a ComfyUI's workflow picked (`workflow*`, empty for none); `model_kinds`, a row per kind with its
 //! provider, model and whether it was seen thinking; `model_thinking`, a row per model of an entry whose thinking
-//! was set or listed (`steps::Thinking` as `kept`, `steps::Listed`), which outlives a kind's change of model; the
+//! was set or listed (`steps::Thinking` as `kept`, `steps::Listed` with its efforts, adaptive thinking, Off as
+//! `between_tools` and output limit, read by the columns `LISTED`; a new listing keeps the thinking
+//! `Thinking::relisted` answers), which outlives a kind's change of model; the
 //! account's values for a reply as JSON in
 //! `users.sampling`; and `presets`, a row per preset or, with `replaced`, per
 //! chat model a preset took the place of. `chat` reads the chat kind as the
@@ -42,8 +44,12 @@ fn values(sampling: &Sampling) -> rusqlite::Result<String> {
         .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))
 }
 
-/// What the list says of a model's thinking, from `model_thinking`'s `thinks`, `mandatory` and `efforts`
-/// at `first` and after.
+/// The columns of `model_thinking`, as `t`, that [`listed`] reads: what the list says, the
+/// defaults where a left join finds no row.
+const LISTED: &str = "t.thinks, coalesce(t.mandatory, 0), t.efforts, t.adaptive, t.max_output,
+    coalesce(t.between_tools, 0)";
+
+/// What the list says of a model's thinking and output, from [`LISTED`] at `first` and after.
 fn listed(row: &Row, first: usize) -> rusqlite::Result<Listed> {
     let efforts: Option<String> = row.get(first + 2)?;
     Ok(Listed {
@@ -59,6 +65,9 @@ fn listed(row: &Row, first: usize) -> rusqlite::Result<Listed> {
                     error.into(),
                 )
             })?,
+        adaptive: row.get(first + 3)?,
+        max_output: row.get(first + 4)?,
+        between_tools: row.get(first + 5)?,
     })
 }
 
@@ -75,11 +84,13 @@ fn chat_with(
     model: Option<&str>,
 ) -> rusqlite::Result<Option<(Provider, i64)>> {
     conn.query_row(
-        "select e.base_url, e.api_key, coalesce(?2, k.model), u.sampling, e.name, coalesce(t.thinking, ''), e.id,
-            k.seen_thinking and k.model = coalesce(?2, k.model), t.thinks, coalesce(t.mandatory, 0), t.efforts
+        &format!(
+            "select e.base_url, e.api_key, coalesce(?2, k.model), u.sampling, e.name, coalesce(t.thinking, ''), e.id,
+            k.seen_thinking and k.model = coalesce(?2, k.model), {LISTED}
          from model_kinds k join provider_entries e on e.id = k.entry_id join users u on u.id = k.user_id
          left join model_thinking t on t.entry_id = k.entry_id and t.model = coalesce(?2, k.model)
-         where k.user_id = ?1 and k.kind = 'chat'",
+         where k.user_id = ?1 and k.kind = 'chat'"
+        ),
         params![user, model],
         |row| {
             let thinking: String = row.get(5)?;
@@ -372,8 +383,8 @@ impl Storage for Db {
 }
 
 impl kinds::Storage for Db {
-    fn chat_provider(&self, user: i64) -> anyhow::Result<Option<Provider>> {
-        Ok(self.with(|conn| chat(conn, user))?.map(|(chat, _)| chat))
+    fn chat_provider(&self, user: i64) -> anyhow::Result<Option<(Provider, i64)>> {
+        Ok(self.with(|conn| chat(conn, user))?)
     }
 
     fn entries(&self, user: i64) -> anyhow::Result<Vec<Entry>> {
@@ -405,14 +416,13 @@ impl kinds::Storage for Db {
 
     fn picked(&self, user: i64) -> anyhow::Result<Vec<Picked>> {
         Ok(self.with(|conn| {
-            conn.prepare(
-                "select k.kind, k.entry_id, k.model, coalesce(t.thinking, ''), k.seen_thinking, k.gone, t.thinks,
-                    coalesce(t.mandatory, 0), t.efforts
+            conn.prepare(&format!(
+                "select k.kind, k.entry_id, k.model, coalesce(t.thinking, ''), k.seen_thinking, k.gone, {LISTED}
                  from model_kinds k left join model_thinking t on t.entry_id = k.entry_id and t.model = k.model
                  where k.user_id = ?1
                  order by case k.kind when 'chat' then 0 when 'background' then 1 when 'images' then 2
-                    when 'search' then 3 else 4 end",
-            )?
+                    when 'search' then 3 else 4 end"
+            ))?
             .query_map([user], |r| {
                 let kind: String = r.get(0)?;
                 let thinking: String = r.get(3)?;
@@ -515,6 +525,7 @@ impl kinds::Storage for Db {
         Ok(changed == 1)
     }
 
+    /// Keeps what the list says, the thinking kept as [`Thinking::relisted`] has it.
     fn set_listed(
         &self,
         user: i64,
@@ -528,13 +539,42 @@ impl kinds::Storage for Db {
             .map(serde_json::to_string)
             .transpose()?;
         let changed = self.with(|conn| {
-            conn.execute(
-                "insert into model_thinking (entry_id, model, thinks, mandatory, efforts)
-                 select ?2, ?3, ?4, ?5, ?6 where exists (select 1 from provider_entries where id = ?2 and user_id = ?1)
+            let tx = conn.transaction()?;
+            let was = tx
+                .query_row(
+                    &format!("select t.thinking, {LISTED} from model_thinking t where t.entry_id = ?1 and t.model = ?2"),
+                    params![entry, model],
+                    |row| Ok((Thinking::read(&row.get::<_, String>(0)?), self::listed(row, 1)?)),
+                )
+                .optional()?;
+            // Written only where it changes: what else is kept stays as it was.
+            let thinking = was.and_then(|(thinking, was)| {
+                let now = thinking.relisted(&was, &listed);
+                (now != thinking).then(|| now.kept())
+            });
+            let changed = tx.execute(
+                "insert into model_thinking (entry_id, model, thinks, mandatory, efforts, adaptive, max_output,
+                    between_tools)
+                 select ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9
+                 where exists (select 1 from provider_entries where id = ?2 and user_id = ?1)
                  on conflict (entry_id, model) do update set thinks = excluded.thinks, mandatory = excluded.mandatory,
-                    efforts = excluded.efforts",
-                params![user, entry, model, listed.thinks, listed.mandatory, efforts],
-            )
+                    efforts = excluded.efforts, adaptive = excluded.adaptive, max_output = excluded.max_output,
+                    between_tools = excluded.between_tools, thinking = coalesce(?10, model_thinking.thinking)",
+                params![
+                    user,
+                    entry,
+                    model,
+                    listed.thinks,
+                    listed.mandatory,
+                    efforts,
+                    listed.adaptive,
+                    listed.max_output,
+                    listed.between_tools,
+                    thinking
+                ],
+            )?;
+            tx.commit()?;
+            Ok(changed)
         })?;
         Ok(changed == 1)
     }

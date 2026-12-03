@@ -3,9 +3,9 @@
 // is in a chat of several characters (`castPart`), who the user is in the chat (`personaPart`), the prompt preset it
 // goes by (`promptPart`), how its replies are written (`replyPart`: Reply length in five steps, greyed where not sent, and "Let the AI write tools" (Code mode); in a chat of several the pause between
 // the characters' own replies and how many they write in a row, while they keep replying by themselves), the lorebooks its characters and their cards bring along, its persona's,
-// those for every chat (each of these two saying so in grey after its name) and those it took from the library, which alone have a × (`lorebooksPart`), what the reply chosen with a click, or else the newest (`usedReply`), was given, the tools it called and what it saved to
-// memory, counting no tokens (`usedPart`, last), and before it the portrait (`portraitPart`). Lorebooks shows only
-// where the chat has one, or once the chat's menu asked for it (`addLorebook`); "Used in last reply" where it used something.
+// those for every chat (each of these two saying so in grey after its name) and those it took from the library, which alone have a × (`lorebooksPart`), what the reply chosen with a click, or else the newest (`usedReply`), was given (entries, memories as sent) and the tools it
+// called, counting no tokens (`usedPart`), what was saved to memory from it (`memorizedPart`, last), and before them the portrait (`portraitPart`).
+// Lorebooks shows only where the chat has one, or once the chat's menu asked for it (`addLorebook`); the reply's two parts where they have something.
 //
 // A chat's lorebook tells its entries' references, by which the panel knows what the chat can still leave out.
 // "Characters" has a "+" that opens "Add a character", "In speaking order" under it, and a line per character, its
@@ -16,6 +16,7 @@
 // where it lies over the chat as a sheet. A chat without a character, the AI itself, has no persona, prompt preset,
 // lorebooks or portrait (and Prompt preset hides while there is no preset to choose); it has the reply's box. A part is drawn anew only when what it shows changed (`draw`), keeping the focus.
 import type { ChatCharacter } from "../api/generated/ChatCharacter";
+import { setOff, setFieldOff } from "../off";
 import type { ChatLorebook } from "../api/generated/ChatLorebook";
 import type { ChatView } from "../api/generated/ChatView";
 import type { CallEnd } from "../api/generated/CallEnd";
@@ -145,7 +146,7 @@ const heading = (text: string, htmlFor?: string) => {
   const className = "panel-label fs-small semi m0";
   return htmlFor ? el("label", { className, htmlFor }, text) : el("h2", { className }, text);
 };
-const toggle = (on: boolean, off = false) => switchBox({ checked: on, disabled: off });
+const toggle = (on: boolean, off = false) => setFieldOff(switchBox({ checked: on }), off);
 /** An entry of a lorebook in a line: what is said of it, and under that its name. */
 const entryText = (about: string, lore: Lore) =>
   el("span", { className: "item-text" }, el("span", { className: "meta" }, about), el("span", { className: "entry-name fs-small lh-snug" }, lore.name));
@@ -175,6 +176,7 @@ export function chatPanel(actions: PanelActions): ChatPanel {
   const ofCharacters = [persona, prompt];
   const reply = replyPart(actions);
   const used = usedPart(actions);
+  const memorized = memorizedPart();
   const portrait = portraitPart();
   const close = closeButton();
   close.onclick = () => actions.close();
@@ -193,8 +195,9 @@ export function chatPanel(actions: PanelActions): ChatPanel {
     lorebooks.node,
     portrait.node,
     used.node,
+    memorized.node,
   );
-  const parts = [personal, cast, ...ofCharacters, lorebooks, reply, used, portrait];
+  const parts = [personal, cast, ...ofCharacters, lorebooks, reply, used, memorized, portrait];
   return {
     addLorebook: lorebooks.add,
     lorebooksShown: () => !lorebooks.node.hidden,
@@ -228,9 +231,10 @@ function personalRows(actions: PanelActions, rows: HTMLElement, open: { tools: b
   const on = offered.filter((tool) => !off.includes(tool));
   const tools = el(
     "button",
-    { type: "button", className: "item item-side w100 plain-button", ariaExpanded: String(open.tools), disabled: locked },
+    { type: "button", className: "item item-side w100 plain-button", ariaExpanded: String(open.tools) },
     el("span", { className: "item-text" }, el("span", { className: "item-label" }, wording("tools-title")), el("span", { className: "meta" }, on.map((tool) => toolNames()[tool]).join(comma()) || wording("css-none"))),
   );
+  setOff(tools, locked ? wording("panel-in-trash-locked") : null);
   tools.dataset.key = "tools";
   tools.onclick = () => {
     open.tools = !open.tools;
@@ -339,11 +343,11 @@ function personaPart(actions: PanelActions): Part & { field: HTMLElement } {
       // One in the Trash stays the chat's until it is gone for good, but is not chosen anew.
       persona.offer([
         { value: "", label: wording("panel-user") },
-        ...offered.map((one) => ({ value: String(one.id), label: one.name + mark(one), off: one.trashed, sub: one.is_default ? wording("panel-persona-default") : undefined })),
+        ...offered.map((one) => ({ value: String(one.id), label: one.name + mark(one), off: one.trashed ? wording("off-persona-trashed") : undefined, sub: one.is_default ? wording("panel-persona-default") : undefined })),
         { value: NEW, label: wording("panel-new-persona") },
       ]);
       persona.value = chosen;
-      persona.field.disabled = locked;
+      setOff(persona.field, locked ? wording("panel-in-trash-locked") : null);
     },
   };
 }
@@ -372,7 +376,7 @@ function promptPart(actions: PanelActions): Part {
         ...prompts.map((one) => ({ value: String(one.id), label: one.name })),
       ]);
       prompt.value = goesBy;
-      prompt.field.disabled = locked;
+      setOff(prompt.field, locked ? wording("panel-in-trash-locked") : null);
     },
   };
 }
@@ -434,7 +438,7 @@ function lengthSlider(onStep: (tokens: number) => void) {
     moving: () => document.activeElement === length,
     noted(used: boolean, says: string, locked: boolean) {
       lengthNote.textContent = says;
-      length.disabled = locked || !used;
+      setFieldOff(length, locked || !used);
       stepSays.classList.toggle("c-grey", !used);
     },
   };
@@ -525,7 +529,7 @@ function replyPart(actions: PanelActions): Part {
       // Only a chat for work offers it (Claude, 2026-11-15); one switched on stays, to be switched off.
       codeLine.hidden = !forWork(view) && !now.code_mode;
       for (const one of ofSeveral) one.hidden = view.characters.length < 2 || !talking;
-      code.disabled = pause.disabled = replies.disabled = locked;
+      for (const one of [code, pause, replies]) setFieldOff(one, locked);
       limit = { thinks: view.thinks, tools: view.tools, locked };
       noted();
     },
@@ -595,7 +599,7 @@ function lorebookRows(actions: PanelActions, book: ChatLorebook, locked: boolean
     void actions.setLore(book, !book.on);
   };
   const leftOut = (lore: Lore) => {
-    const back = el("button", { type: "button", className: "textbtn", ariaLabel: wording("panel-put-back-2", { name: lore.name }), disabled: locked }, wording("panel-restore"));
+    const back = setOff(el("button", { type: "button", className: "textbtn", ariaLabel: wording("panel-put-back-2", { name: lore.name }) }, wording("panel-restore")), locked ? wording("panel-in-trash-locked") : null);
     back.dataset.key = keyOf(lore);
     back.onclick = () => void actions.setLore(lore, true);
     return el("div", { className: "item item-side-act entry" }, entryText(wording("panel-left-out"), lore), back);
@@ -619,8 +623,8 @@ export function bookSays(book: ChatLorebook): { why: string | null; own: number 
 
 /**
  * "Used in last reply", or "Used in this reply" for a reply chosen with a click: the lorebook entries it was given
- * (those the chat has left out since aside), the tools it called and what was saved to memory from it; it counts
- * no tokens, which the reply's statistics do (stats.ts).
+ * (those the chat has left out since aside), the memories it was given as sent (`read`) and the tools it called;
+ * it counts no tokens, which the reply's statistics do (stats.ts).
  */
 function usedPart(actions: PanelActions): Part {
   const title = heading(wording("panel-used-in-last-reply"));
@@ -643,11 +647,42 @@ function usedPart(actions: PanelActions): Part {
       const rest = reply ? usedFacts(reply) : [];
       // An entry is named with its lorebook, which the chat may no longer have.
       const books = entries.map((lore) => view.lorebooks.find((book) => from(book) === from(lore) && book.entries.includes(lore.reference))?.name);
-      draw(used, [entries, kept, rest, books], () => [...entries.map((lore, at) => usedRow(actions, lore, kept[at], books[at])), ...rest.map(factRow)]);
+      const read = reply?.read ?? [];
+      draw(used, [entries, kept, rest, books, read], () => [...entries.map((lore, at) => usedRow(actions, lore, kept[at], books[at])), ...read.map(readRow), ...rest.map(factRow)]);
       // Where the reply used nothing, the part does not show.
-      node.hidden = entries.length === 0 && rest.length === 0;
+      node.hidden = entries.length === 0 && read.length === 0 && rest.length === 0;
     },
   };
+}
+
+/** "Memorized from last reply", or "from this reply" for a reply chosen: a line per memory saved from it, as saved; none, no part. */
+function memorizedPart(): Part {
+  const title = heading(wording("panel-memorized-from-last-reply"));
+  const saved = el("div", { className: "group" });
+  const node = part(title, saved);
+  return {
+    node,
+    show({ view, chosen }) {
+      title.textContent = chosen === null ? wording("panel-memorized-from-last-reply") : wording("panel-memorized-from-this-reply");
+      const memories = (view.messages.find((message) => message.id === chosen) ?? usedReply(view))?.memories ?? [];
+      draw(saved, [memories], () => memories.map((text) => el("div", { className: "item item-side" }, el("span", { className: "item-text fs-small lh-snug" }, cut(text)))));
+      node.hidden = memories.length === 0;
+    },
+  };
+}
+
+/** Where `cut` cuts (cw-coding's tools/used.rs `MOST`; server-facts.test.ts holds the two equal). */
+export const CUT_AT = 80;
+
+/** `text` cut at 80 characters with "…" where it goes on, as the server cuts a tool call's words. */
+export function cut(text: string): string {
+  const letters = [...text];
+  return letters.length > CUT_AT ? `${letters.slice(0, CUT_AT).join("")}…` : text;
+}
+
+/** A memory the reply was given, "Memory" in grey over its words as sent; not a control. */
+function readRow(text: string): HTMLElement {
+  return el("div", { className: "item item-side-act entry" }, el("span", { className: "item-text" }, el("span", { className: "meta" }, wording("panel-memory")), el("span", { className: "entry-name fs-small lh-snug" }, cut(text))));
 }
 
 /** A line of a `Fact`, with in grey at its end how it came out where that needs saying. */
@@ -706,12 +741,9 @@ function callLine(call: UsedCall): FactLine {
   return { text: call.what ? `${name} · ${call.what}` : name, ...(note ? { note } : {}) };
 }
 
-/** The tools a reply called and what was saved to memory from it. */
+/** The tools a reply called. */
 export function usedFacts(reply: MessageView): Fact[] {
-  const facts: Fact[] = [];
-  if (reply.calls.length) facts.push({ about: wording("panel-tools-used"), lines: reply.calls.map(callLine) });
-  if (reply.memories.length) facts.push({ about: wording("panel-saved-to-memory"), lines: reply.memories.map((text) => ({ text })) });
-  return facts;
+  return reply.calls.length ? [{ about: wording("panel-tools-used"), lines: reply.calls.map(callLine) }] : [];
 }
 
 function factLine(line: FactLine): HTMLElement {

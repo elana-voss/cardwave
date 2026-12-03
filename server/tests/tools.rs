@@ -481,11 +481,10 @@ async fn a_write_allowed_for_the_chat_is_not_asked_about_again_in_it() {
 #[tokio::test]
 async fn a_model_that_takes_no_tools_is_asked_without_them() {
     let server = start().await;
+    let refusal = json!({ "error": { "message": "tools are not supported" } }).to_string();
     let model = Model::start(vec![
-        (
-            400,
-            json!({ "error": { "message": "tools are not supported" } }).to_string(),
-        ),
+        (400, refusal.clone()),
+        (400, refusal),
         (200, stream(&[text_piece("Hello.")])),
         (200, stream(&[text_piece("Hello again.")])),
     ])
@@ -494,16 +493,26 @@ async fn a_model_that_takes_no_tools_is_asked_without_them() {
     code_mode(&server, &chat, true).await;
     let mut socket = server.listen().await;
 
-    assert_eq!(
-        server.post(&format!("{chat}/generate"), json!({})).await.0,
-        202
-    );
+    let (status, begun) = server.post(&format!("{chat}/generate"), json!({})).await;
+    assert_eq!(status, 202, "{begun}");
     let ended = next_event(&mut socket).await;
     assert_eq!(ended["message"]["content"], "Hello.", "{ended}");
+    // The prompt was estimated with the tools' definitions and note; it went
+    // without them, and the reply keeps the estimate of what went.
+    let (_, view) = server.get(&chat).await;
+    let reply = view["messages"].as_array().unwrap().last().unwrap().clone();
+    let (estimated, kept) = (&begun["context"]["used"], &reply["context"]["used"]);
+    assert!(kept.as_u64() < estimated.as_u64(), "{kept} of {estimated}");
+    let sum = common::sent_sum(&reply["sent"]);
+    assert_eq!(json!(sum), *kept, "{}", reply["sent"]);
     // Code mode alone offers the model its own tools.
     let asked = model.asked();
     assert_eq!(names(&asked[0]["tools"]), ["make_tool"]);
-    assert!(asked[1].get("tools").is_none());
+    // A chat's round asks for the tokens used; a refusal is first taken as one of that.
+    assert_eq!(asked[0]["stream_options"], json!({ "include_usage": true }));
+    assert!(asked[1].get("stream_options").is_none());
+    assert_eq!(names(&asked[1]["tools"]), ["make_tool"]);
+    assert!(asked[2].get("tools").is_none());
 
     // The next reply asks it without tools at once.
     assert_eq!(
@@ -513,8 +522,8 @@ async fn a_model_that_takes_no_tools_is_asked_without_them() {
     let ended = next_event(&mut socket).await;
     assert_eq!(ended["message"]["content"], "Hello again.", "{ended}");
     let asked = model.asked();
-    assert_eq!(asked.len(), 3);
-    assert!(asked[2].get("tools").is_none());
+    assert_eq!(asked.len(), 4);
+    assert!(asked[3].get("tools").is_none());
 }
 
 #[tokio::test]

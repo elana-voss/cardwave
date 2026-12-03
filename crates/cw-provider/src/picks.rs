@@ -13,7 +13,9 @@
 //! model's maker ([`cheap_worker`]), else none (the chat model does that work).
 //! Where the provider offers a family `suggested` names, its newest model leads
 //! the background candidates and is the background pick whatever the answer
-//! ([`worker`]). Under a NanoGPT subscription only the models it includes are
+//! ([`worker`]). A model models.dev knows not to see pictures is no background
+//! model while a cheap one is left that may, as that model describes them
+//! ([`Helpers::of`]). Under a NanoGPT subscription only the models it includes are
 //! candidates, kind by kind (`subscription`). Nothing is tested or stored here. Over HTTP it is `POST /api/provider/picks`.
 
 use std::cmp::Reverse;
@@ -30,7 +32,7 @@ use crate::Http;
 use crate::catalog::{self, OfferedModel};
 use crate::facts::{self, has_word};
 use crate::models_dev::{Index, Known};
-use crate::{Provider, subscription, suggested};
+use crate::{Provider, list, subscription, suggested};
 
 /// The most candidates of a kind.
 pub(crate) const CANDIDATES: usize = 15;
@@ -73,13 +75,49 @@ pub struct Candidates {
     pub images: Vec<String>,
 }
 
-impl Candidates {
-    /// `id` first among the background candidates, once, at most [`CANDIDATES`] of them.
-    fn lead(&mut self, id: &str) {
-        self.background.retain(|other| other != id);
-        self.background.insert(0, id.to_string());
-        self.background.truncate(CANDIDATES);
+/// The models that may be the background model.
+#[derive(Debug, Default, PartialEq)]
+struct Helpers {
+    texts: Vec<String>,
+    /// The cheap ones of `texts`, at most [`CANDIDATES`], the suggestion first.
+    candidates: Vec<String>,
+    suggested: Option<String>,
+}
+
+impl Helpers {
+    /// The helpers among the provider's `models`, without those `sees` says are
+    /// blind; with them where that leaves no cheap model.
+    fn of(
+        models: &[OfferedModel],
+        index: &Index,
+        suggest: impl Fn(&[String]) -> Option<String>,
+        sees: impl Fn(&str) -> Option<bool>,
+    ) -> Self {
+        let among = |texts: Vec<String>| {
+            let mut helpers = Self {
+                candidates: background(&texts, index),
+                suggested: suggest(&texts),
+                texts,
+            };
+            if let Some(id) = &helpers.suggested {
+                lead(&mut helpers.candidates, id);
+            }
+            helpers
+        };
+        let texts = || models.iter().filter(|m| m.text).map(|m| m.id.clone());
+        let seeing = among(texts().filter(|id| sees(id) != Some(false)).collect());
+        match seeing.candidates.is_empty() {
+            true => among(texts().collect()),
+            false => seeing,
+        }
     }
+}
+
+/// `id` first of `candidates`, once, at most [`CANDIDATES`] of them.
+fn lead(candidates: &mut Vec<String>, id: &str) {
+    candidates.retain(|other| other != id);
+    candidates.insert(0, id.to_string());
+    candidates.truncate(CANDIDATES);
 }
 
 /// The maker of a model: the part of its ID before its last `/`, or its first word.
@@ -164,8 +202,19 @@ fn price(known: Option<&Known>) -> i64 {
         .map_or(0, |price| (price * 10_000.0) as i64)
 }
 
-/// The rules' candidates of each kind among the provider's `models`.
-pub fn candidates(models: &[OfferedModel], index: &Index) -> Candidates {
+/// The rules' background candidates among `texts`.
+fn background(texts: &[String], index: &Index) -> Vec<String> {
+    let cheap = texts.iter().map(String::as_str).filter(|id| {
+        let price = index.get(id).and_then(|known| known.output);
+        !facts::no_chat_by_name(id)
+            && price.map_or(has_word(id, &CHEAP), |price| price <= CHEAP_PRICE)
+    });
+    ranked(cheap, index, price)
+}
+
+/// The rules' candidates of each kind among the provider's `models`, the
+/// background ones as `helpers` has them.
+fn candidates(models: &[OfferedModel], helpers: &Helpers, index: &Index) -> Candidates {
     let texts: Vec<&str> = models
         .iter()
         .filter(|m| m.text)
@@ -195,14 +244,10 @@ pub fn candidates(models: &[OfferedModel], index: &Index) -> Candidates {
             chatty.clone()
         };
     }
-    let is_cheap = |id: &&str| {
-        let price = index.get(id).and_then(|known| known.output);
-        price.map_or(has_word(id, &CHEAP), |price| price <= CHEAP_PRICE)
-    };
     Candidates {
         // The dearer first among those of a day: mostly the stronger.
         chat: ranked(chat.into_iter(), index, |known| -price(known)),
-        background: ranked(chatty.iter().copied().filter(is_cheap), index, price),
+        background: helpers.candidates.clone(),
         images: ranked(
             models.iter().filter(|m| m.image).map(|m| m.id.as_str()),
             index,
@@ -306,7 +351,11 @@ pub async fn pick(http: &Http, index: &Index, base_url: &str, key: &str) -> Pick
     if let Some(included) = &included {
         subscription::keep_included(&mut catalog.models, included);
     }
-    let mut candidates = candidates(&catalog.models, index);
+    let listing = list::models_dev_key(base_url);
+    let sees = |id: &str| index.sees(base_url, listing, id);
+    let suggest = |texts: &[String]| suggested::of(base_url, texts, index);
+    let helpers = Helpers::of(&catalog.models, index, suggest, sees);
+    let candidates = candidates(&catalog.models, &helpers, index);
     let mut picks = Picks {
         chat: candidates.chat.first().cloned(),
         images: candidates.images.first().cloned(),
@@ -314,16 +363,6 @@ pub async fn pick(http: &Http, index: &Index, base_url: &str, key: &str) -> Pick
         failed: catalog.failed,
         background: None,
     };
-    let texts: Vec<String> = catalog
-        .models
-        .iter()
-        .filter(|m| m.text)
-        .map(|m| m.id.clone())
-        .collect();
-    let suggested = suggested::of(base_url, &texts, index);
-    if let Some(id) = &suggested {
-        candidates.lead(id);
-    }
     let several = [&candidates.chat, &candidates.background, &candidates.images]
         .iter()
         .any(|ids| ids.len() > 1);
@@ -341,23 +380,31 @@ pub async fn pick(http: &Http, index: &Index, base_url: &str, key: &str) -> Pick
         }
     }
     if let Some(chat) = &picks.chat {
-        picks.background = worker(suggested, background, &texts, chat);
+        picks.background = worker(&helpers, background, chat, sees);
     }
     picks
 }
 
 /// The background pick: the suggestion, else the picking model's choice, else
-/// the cheap model of the chat model's maker; none where that is the chat model.
+/// the cheap model of the chat model's maker; where that is none or the chat
+/// model, and the chat model is blind, the first candidate known to see.
 fn worker(
-    suggested: Option<String>,
+    helpers: &Helpers,
     chosen: Option<String>,
-    texts: &[String],
     chat: &str,
+    sees: impl Fn(&str) -> Option<bool>,
 ) -> Option<String> {
+    let seeing = || {
+        let mut ids = helpers.candidates.iter();
+        let blind = sees(chat) == Some(false);
+        ids.find(|id| blind && sees(id) == Some(true)).cloned()
+    };
+    let suggested = helpers.suggested.clone();
     suggested
         .or(chosen)
-        .or_else(|| cheap_worker(texts, chat))
+        .or_else(|| cheap_worker(&helpers.texts, chat))
         .filter(|worker| worker != chat)
+        .or_else(seeing)
 }
 
 #[cfg(test)]
@@ -440,6 +487,11 @@ mod tests {
         }
     }
 
+    /// The helpers with none suggested and none known to see or not.
+    fn unfiltered(models: &[OfferedModel], index: &Index) -> Helpers {
+        Helpers::of(models, index, |_| None, |_| None)
+    }
+
     const LIST: &str = r#"{ "p": { "models": {
         "big-2": { "id": "big-2", "release_date": "2025-06-01", "cost": { "input": 3, "output": 15 }, "limit": { "context": 200000 } },
         "big-3": { "id": "big-3", "release_date": "2025-09-01", "cost": { "input": 3, "output": 15 }, "limit": { "context": 200000 } },
@@ -463,7 +515,7 @@ mod tests {
             offered("paint-1", false, true),
             offered("paint-2", false, true),
         ];
-        let found = candidates(&models, &index);
+        let found = candidates(&models, &unfiltered(&models, &index), &index);
         // Not dear, not short, no cheap one, no embedder; models.dev's newest first, the unknown last.
         assert_eq!(found.chat, ids(&["big-3", "cheapo", "big-2", "unknown-1"]));
         // Cheap by price or by name.
@@ -473,38 +525,103 @@ mod tests {
         let many: Vec<OfferedModel> = (0..20)
             .map(|n| offered(&format!("m-{n}"), true, false))
             .collect();
-        assert_eq!(candidates(&many, &index).chat.len(), CANDIDATES);
+        let found = candidates(&many, &Helpers::default(), &index);
+        assert_eq!(found.chat.len(), CANDIDATES);
     }
 
     #[test]
     fn a_suggestion_leads_the_background_candidates_and_is_the_background_pick() {
-        let mut found = Candidates {
-            background: ids(&["cheapo", "mistral-small-4", "big-3-mini"]),
-            ..Candidates::default()
+        let mut found = ids(&["cheapo", "mistral-small-4", "big-3-mini"]);
+        lead(&mut found, "mistral-small-4");
+        assert_eq!(found, ids(&["mistral-small-4", "cheapo", "big-3-mini"]));
+        let suggested = Helpers {
+            texts: ids(&["big-3", "big-3-mini", "mistral-small-4"]),
+            suggested: Some("mistral-small-4".into()),
+            ..Helpers::default()
         };
-        found.lead("mistral-small-4");
-        assert_eq!(
-            found.background,
-            ids(&["mistral-small-4", "cheapo", "big-3-mini"])
-        );
-        let texts = ids(&["big-3", "big-3-mini", "mistral-small-4"]);
-        let suggested = Some("mistral-small-4".to_string());
+        let none = Helpers {
+            suggested: None,
+            texts: suggested.texts.clone(),
+            ..Helpers::default()
+        };
         let chosen = Some("big-3-mini".to_string());
         assert_eq!(
-            worker(suggested.clone(), chosen.clone(), &texts, "big-3").as_deref(),
+            worker(&suggested, chosen.clone(), "big-3", |_| None).as_deref(),
             Some("mistral-small-4")
         );
         // None suggested: the picking model's choice, else the cheap model of the chat model's maker.
         assert_eq!(
-            worker(None, chosen, &texts, "big-3").as_deref(),
+            worker(&none, chosen, "big-3", |_| None).as_deref(),
             Some("big-3-mini")
         );
         assert_eq!(
-            worker(None, None, &texts, "big-3").as_deref(),
+            worker(&none, None, "big-3", |_| None).as_deref(),
             Some("big-3-mini")
         );
         // The chat model itself is no background pick: it does that work.
-        assert_eq!(worker(suggested, None, &texts, "mistral-small-4"), None);
+        assert_eq!(worker(&suggested, None, "mistral-small-4", |_| None), None);
+    }
+
+    /// Whether a model of these tests sees: by its name, none where it says neither.
+    fn by_name(id: &str) -> Option<bool> {
+        match (id.contains("eye"), id.contains("blind")) {
+            (true, _) => Some(true),
+            (_, true) => Some(false),
+            _ => None,
+        }
+    }
+
+    fn texts(list: &[&str]) -> Vec<OfferedModel> {
+        list.iter().map(|id| offered(id, true, false)).collect()
+    }
+
+    #[test]
+    fn a_model_known_to_be_blind_is_no_helper_while_another_cheap_one_is_left() {
+        let index = Index::default();
+        let last = |texts: &[String]| texts.last().cloned();
+        let of = |list: &[&str]| Helpers::of(&texts(list), &index, |_| None, by_name);
+        // Mixed: those that see and those nobody knows stay; the chat model's maker's likewise.
+        let mixed = of(&["sea-blind", "sea-blind-mini", "sea-eye-lite", "new-small"]);
+        assert_eq!(mixed.candidates, ids(&["new-small", "sea-eye-lite"]));
+        assert_eq!(
+            worker(&mixed, None, "sea-blind", by_name).as_deref(),
+            Some("sea-eye-lite")
+        );
+        // Sixteen blind ones do not crowd out the one that sees.
+        let mut many: Vec<String> = (0..16).map(|n| format!("a-blind-{n}-mini")).collect();
+        many.push("z-eye-mini".into());
+        let many: Vec<&str> = many.iter().map(String::as_str).collect();
+        assert_eq!(of(&many).candidates, ids(&["z-eye-mini"]));
+        // None left that is cheap: all of them, as if none were known.
+        let blind = of(&["sea-eye", "sea-blind-mini"]);
+        assert_eq!(blind.candidates, ids(&["sea-blind-mini"]));
+        assert_eq!(blind.texts, ids(&["sea-eye", "sea-blind-mini"]));
+        // A blind suggestion gives way.
+        let offered = texts(&["sea-eye-mini", "sea-blind-mini"]);
+        let gone = Helpers::of(&offered, &index, last, by_name);
+        assert_eq!(gone.suggested.as_deref(), Some("sea-eye-mini"));
+        // The chat candidates are not filtered.
+        let models = texts(&["sea-blind", "sea-eye-mini"]);
+        let found = candidates(&models, &of(&["sea-blind", "sea-eye-mini"]), &index);
+        assert_eq!(found.chat, ids(&["sea-blind"]));
+    }
+
+    #[test]
+    fn a_blind_chat_model_without_a_helper_gets_the_first_that_sees() {
+        let index = Index::default();
+        let list = ["a-new-mini", "b-eye-mini", "sea-blind-mini", "sea-eye-mini"];
+        let helpers = Helpers::of(&texts(&list), &index, |_| None, by_name);
+        // A cheap chat model has no cheap one of its maker beside it.
+        assert_eq!(
+            worker(&helpers, None, "sea-blind-mini", by_name).as_deref(),
+            Some("b-eye-mini")
+        );
+        // One that sees, or nobody knows, does that work itself.
+        assert_eq!(worker(&helpers, None, "b-eye-mini", by_name), None);
+        assert_eq!(worker(&helpers, None, "a-new-mini", by_name), None);
+        // None that sees: none.
+        let blind = Helpers::of(&texts(&["sea-blind-mini"]), &index, |_| None, by_name);
+        assert_eq!(worker(&blind, None, "sea-blind-mini", by_name), None);
     }
 
     #[test]

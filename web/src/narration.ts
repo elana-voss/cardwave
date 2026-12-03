@@ -10,6 +10,7 @@
 // loaded, which the first value read on the page stands for (`atLoad`, read at start by main.ts and the
 // companion's): switched on later, the page loads again (once under Vite's dev server, which sends no policy).
 import { changeSettings, getSettings } from "./api/client";
+import { setOff } from "./off";
 import { el, failure, reason } from "./dom";
 import { wording } from "./language/language";
 import { isWeb, joined, read, type Piece, type Reading, type Unit } from "./marks";
@@ -73,14 +74,14 @@ function heldBack(url: string, alt: string): HTMLElement {
   held.dataset.src = url;
   held.dataset.alt = alt;
   button.onclick = async () => {
-    button.disabled = true;
+    setOff(button, wording("off-wait"));
     try {
       webPictures((await changeSettings({ web_pictures: true })).web_pictures);
       for (const other of document.querySelectorAll<HTMLElement>(".web-picture")) other.replaceWith(shownPicture(other.dataset.src!, other.dataset.alt!));
     } catch (error) {
       why.replaceChildren(failure(reason(error)));
     } finally {
-      button.disabled = false;
+      setOff(button, null);
     }
   };
   return held;

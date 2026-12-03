@@ -2,7 +2,9 @@
 // picture or document, Add a character, Start a coding task; most with a grey line saying what it does), the microphone
 // while dictation is set up (dictate.ts), Send, grey while there is nothing to send and Stop while something is written, and
 // over the field the pill "Who replies" of a chat of several characters, with the turn orders, "Always" a character,
-// and "Keep replying by themselves", and the tiles of what waits attached for the next message, each with its ×.
+// and "Keep replying by themselves", and the tiles of what waits attached for the next message, each with its ×; inside
+// the box above the field the quote waiting for the next message (quote.ts), with which Send stays off until words are
+// typed or something is attached; it is kept with the unsaved text and goes once its message is sent.
 // What is attached goes to the server at once and waits there (`s.attached`), and comes back on opening the chat; a message of attachments alone is sent.
 //
 // "Write for me" and a message's Continue are steered by the field's words, which are sent as no message (C7).
@@ -12,8 +14,10 @@
 // alone, and only in a chat without a character or in the Assistant mode (`codingOffered`). Pill and menu of who replies are made anew only when what they
 // say changes, as an open menu would close. What is typed and not sent is kept as the field's unsaved text
 // (`typed`, ../unsaved.ts) and comes back when the chat is opened again. The field takes words while a reply
-// arrives; only Send waits, being Stop meanwhile.
+// arrives; only Send waits, being Stop meanwhile, and Enter sends nothing: the line under the box (`waitLine`) says why
+// until the reply ends or is stopped.
 import type { Attachment } from "../api/generated/Attachment";
+import { setOff } from "../off";
 import type { MessageView } from "../api/generated/MessageView";
 import type { Turn } from "../api/generated/Turn";
 import type { TurnOrder } from "../api/generated/TurnOrder";
@@ -22,13 +26,14 @@ import { addCharacterDialog } from "../library/add-character";
 import { forWork } from "../card/modes";
 import { startDialog } from "./coding";
 import { announce, el } from "../dom";
-import { menuOn, type MenuItem } from "../dialogs";
+import { menuOn, showLine, type MenuItem } from "../dialogs";
 import { icon } from "../icons";
 import { dictateButton } from "./dictate";
 import { attachmentNode } from "./pictures";
 import { act, busy, failed, idle, load, newest, reply, show, startDrafting, stop, toBottom, took, type Drafting, type Screen } from "./screen";
 import { canTalk, halt, talkOn } from "./talk";
 import { forget, keep, kept } from "../unsaved";
+import { drawStrip, keepQuote, keptQuote, quoteStrip } from "./quote";
 import { wording } from "../language/language";
 import { comma } from "../format";
 
@@ -60,6 +65,10 @@ export interface Composer {
   repliersFor: string;
   /** The menu's last line, under a rule; whether it can be picked is set at each drawing. */
   go: MenuItem;
+  /** The line under the message box that says why Enter sent nothing: a reply is being written. */
+  waitLine: HTMLElement;
+  /** The quote waiting for the next message, inside the box above the field (quote.ts). */
+  strip: HTMLElement;
 }
 
 export function composer(s: Screen): Composer {
@@ -84,6 +93,8 @@ export function composer(s: Screen): Composer {
     codingLine: { label: wording("coding-start-a-coding-task"), shape: "code", hidden: true, sub: "", action: () => void startDialog(s.node, s.chatId, () => void load(s)).catch((error: unknown) => failed(s, error)) },
     replier,
     repliersFor: "",
+    waitLine: el("div", { className: "composer-wait fs-small c-grey", role: "status", hidden: true }),
+    strip: quoteStrip(s),
     go: {
       label: talk(),
       shape: "play",
@@ -97,12 +108,12 @@ export function composer(s: Screen): Composer {
   const attachLine: MenuItem = { label: wording("composer-attach-picture-or-document"), shape: "clip", apart: true, action: () => pick(s) };
   const add = menuOn(el("button", { type: "button", className: "btn btn-quiet btn-icon btn-lg", ariaLabel: wording("composer-add-or-write"), title: wording("composer-add-or-write") }, icon("plus")), [c.writeLine, c.improveLine, c.pictureLine, attachLine, c.addLine, c.codingLine]);
   add.classList.add("composer-tools");
-  c.field.append(add, el("label", { htmlFor: "composer", className: "sr" }, wording("composer-message")), s.input, c.dictate.node, primary);
+  c.field.append(add, el("label", { htmlFor: "composer", className: "sr" }, wording("composer-message")), s.input, c.dictate.node, primary, c.strip);
   // A press on the field beside its text is one on the text.
   c.field.onclick = (event) => {
     if (event.target === c.field) s.input.focus();
   };
-  c.form.append(replier, c.waiting, c.field);
+  c.form.append(replier, c.waiting, c.field, c.waitLine);
   c.form.onsubmit = (event) => {
     event.preventDefault();
     if (s.drafting) s.drafting.stop.abort();
@@ -121,6 +132,8 @@ export function composer(s: Screen): Composer {
       offer(s, c);
     }
   });
+  // So does the quote kept with it.
+  void keptQuote(s);
   // So does what waits attached, beside what was attached meanwhile.
   void waitingAttachments(s.chatId).then(
     (waiting) => {
@@ -134,7 +147,9 @@ export function composer(s: Screen): Composer {
   s.input.onkeydown = (event) => {
     if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
     event.preventDefault();
+    // While a reply is written Enter sends nothing, and the line under the box says why until it ends or is stopped.
     send(s);
+    if (busy(s) && s.drafting === null && sendable(s)) Object.assign(c.waitLine, { textContent: wording("off-reply"), hidden: false });
   };
   return c;
 }
@@ -169,6 +184,7 @@ const fieldOf = (s: Screen) => `chat.${s.chatId}`;
 export function typed(s: Screen): void {
   if (s.input.value) keep(fieldOf(s), s.input.value);
   else forget(fieldOf(s));
+  keepQuote(s);
 }
 
 /**
@@ -179,15 +195,15 @@ export function typed(s: Screen): void {
 function offer(s: Screen, c: Composer): void {
   c.codingLine.hidden = !codingOffered(s);
   // The team reads and writes the task's folder with Files: while it is off the line is greyed and says so.
-  c.codingLine.off = !s.filesOn;
-  c.codingLine.sub = s.filesOn ? "" : wording("error-files-tool-off");
+  c.codingLine.off = s.filesOn ? undefined : wording("error-files-tool-off");
   const alone = !s.view || s.view.characters.length === 0;
   for (const line of [c.writeLine, c.improveLine, c.pictureLine]) line.hidden = alone;
-  c.writeLine.off = !idle(s);
-  c.improveLine.off = c.writeLine.off || !s.input.value.trim();
+  c.writeLine.off = idle(s) ? undefined : wording("off-reply");
+  c.improveLine.off = c.writeLine.off ?? (s.input.value.trim() ? undefined : wording("off-write-first"));
   c.pictureLine.off = c.writeLine.off;
-  // Send is grey while there is nothing to send; Stop never is.
-  c.primary.disabled = !busy(s) && s.drafting === null && !s.input.value.trim() && !s.attached.length;
+  // Send is grey while there is nothing to send, a quote alone being nothing; Stop never is.
+  const nothing = !busy(s) && s.drafting === null && !sendable(s);
+  setOff(c.primary, nothing ? (s.quote ? wording("composer-write-a-message-to-go") : wording("off-message-first")) : null);
 }
 
 /** Draws the field, Send or Stop with its tooltip, and the pill of who replies. */
@@ -208,7 +224,10 @@ export function drawComposer(s: Screen, c: Composer): void {
   c.addLine.hidden = !characters.length;
   s.input.readOnly = drafting !== null;
   c.field.classList.toggle("drafting", drafting !== null);
+  // First, as it drops a quote that left the branch, which Send's tooltip then leaves out.
+  drawStrip(s, c.strip, c.field);
   offer(s, c);
+  if (!busy(s)) c.waitLine.hidden = true;
   drawReplier(s, c);
   drawWaiting(s, c);
 }
@@ -282,9 +301,9 @@ function drawReplier(s: Screen, c: Composer): void {
   }
   // Whether the line can be picked changes as the characters start and stop replying by themselves, which leaves
   // the menu as it is, also where it is open then.
-  c.go.off = !canTalk(view) || s.talk !== null;
-  const line = [...c.replier.querySelectorAll<HTMLElement>('[role="menuitem"]')].at(-1);
-  if (line) line.ariaDisabled = c.go.off ? "true" : null;
+  c.go.off = !canTalk(view) ? wording("off-turn-order-first") : s.talk !== null ? wording("off-talking-already") : undefined;
+  const line = [...c.replier.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].at(-1);
+  if (line) showLine(line, c.go);
   c.replier.hidden = characters.length < 2;
 }
 
@@ -302,11 +321,15 @@ const join = (s: Screen, cardId: number, character: string) =>
     });
   });
 
+/** Whether the field or what is attached makes a message. */
+const sendable = (s: Screen): boolean => s.input.value.trim() !== "" || s.attached.length > 0;
+
 function send(s: Screen): void {
   const field = s.input.value;
   const content = field.trim();
   const attachments = s.attached.map((attached) => attached.id);
-  if ((!content && !attachments.length) || s.drafting) return;
+  const quote = s.quote ? { words: s.quote.words, from: s.quote.from } : undefined;
+  if (!sendable(s) || s.drafting) return;
   // The user's message ends the characters' replying by themselves; one being written ends first, and the words wait.
   halt(s);
   if (busy(s)) return;
@@ -316,7 +339,7 @@ function send(s: Screen): void {
     if (at !== null) s.view = await moveHead(s.chatId, { message_id: at });
     let message: MessageView;
     try {
-      message = await sendMessage(s.chatId, { content, attachments });
+      message = await sendMessage(s.chatId, { content, attachments, quote });
     } catch (error) {
       // Nothing was sent, so the view ends again where it did. Why the message
       // was not sent is what gets told, whether or not this works.
@@ -326,6 +349,8 @@ function send(s: Screen): void {
     }
     s.branchAt = null;
     s.input.value = afterSending(s.input.value, field);
+    // A quote taken meanwhile waits for the next message.
+    if (s.quote?.from === quote?.from && s.quote?.words === quote?.words) s.quote = null;
     typed(s);
     s.attached = [];
     show(s, message);

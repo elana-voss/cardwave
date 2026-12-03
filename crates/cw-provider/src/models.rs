@@ -9,7 +9,8 @@
 //!
 //! `of` asks within `Limits`; `described` asks any address and keeps what it says
 //! of each model (`Said`: OpenRouter's output kinds, parameters and reasoning, NanoGPT's
-//! capabilities), which `catalog` reads; `read` reads a list that may break off
+//! capabilities, Anthropic's thinking, efforts and `max_tokens`), which `catalog` reads;
+//! Anthropic's list is asked for its longest page (`list_url`); `read` reads a list that may break off
 //! anywhere, for `places` too. Over HTTP it is `POST /api/provider/models`.
 
 use std::fmt;
@@ -23,6 +24,9 @@ use serde::de::{DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess,
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
+
+use crate::list::{self, OwnApi};
+use crate::steps::Listed;
 
 /// How long a list may take to come, and how much of it is read: enough for
 /// the largest list seen to come whole, Featherless's, 7 MB in 23 to 30 s.
@@ -74,13 +78,11 @@ pub struct Said {
     /// What it takes (`architecture.input_modalities`, or the left side of
     /// NanoGPT's `architecture.modality`, "text->image").
     pub input: Option<Vec<String>>,
-    /// Whether it thinks first: OpenRouter's `supported_parameters` holding
-    /// "reasoning", NanoGPT's `capabilities.reasoning`.
-    pub thinks: Option<bool>,
-    /// Whether it cannot stop thinking: OpenRouter's `reasoning.mandatory`.
-    pub mandatory: bool,
-    /// The levels of effort it takes (OpenRouter's `reasoning.supported_efforts`); none where the list does not say.
-    pub efforts: Option<Vec<String>>,
+    /// Its thinking and output limit, kept with a chat model as they are: whether it thinks
+    /// (OpenRouter's `supported_parameters` holding "reasoning", NanoGPT's `capabilities.reasoning`,
+    /// Anthropic's `capabilities.thinking.supported`), cannot stop, its efforts, adaptive thinking,
+    /// `between_tools` and `max_tokens`.
+    pub listed: Listed,
     /// What it is tagged with (NanoGPT's `tags`: "text-to-image", "image-edit").
     pub tags: Option<Vec<String>>,
 }
@@ -117,6 +119,15 @@ impl Said {
     }
 }
 
+/// Where the API at `base_url` lists its models: `<base>/models`, with
+/// Anthropic's longest page asked (it sends 20 by default, at most 1000).
+pub(crate) fn list_url(base_url: &str) -> String {
+    match list::own_api(base_url) {
+        Some(OwnApi::Anthropic) => format!("{base_url}/models?limit=1000"),
+        _ => format!("{base_url}/models"),
+    }
+}
+
 /// The models the API at `base_url` lists when asked with `key`.
 pub async fn of(
     http: &Client,
@@ -124,7 +135,7 @@ pub async fn of(
     key: &str,
     limits: Limits,
 ) -> anyhow::Result<ListedModels> {
-    let described = described(http, &format!("{base_url}/models"), key, limits).await?;
+    let described = described(http, &list_url(base_url), key, limits).await?;
     Ok(ListedModels {
         models: described.models.into_iter().map(|(id, _)| id).collect(),
         more: described.more,
@@ -164,7 +175,7 @@ pub async fn described(
     };
     let status = response.status();
     if !status.is_success() {
-        let reason = crate::refusal(&mut response).await;
+        let reason = crate::sending::refusal(&mut response).await;
         // A web server's page for the error says nothing a user can read.
         let reason = if reason.is_empty() || reason.starts_with('<') {
             String::new()
@@ -231,14 +242,30 @@ pub async fn described(
     })
 }
 
+/// A model as a list has it: its ID and, read loosely as lists differ, what it says beside.
+#[derive(Deserialize)]
+struct Model {
+    id: String,
+    architecture: Option<Value>,
+    supported_parameters: Option<Value>,
+    capabilities: Option<Value>,
+    tags: Option<Value>,
+    reasoning: Option<Value>,
+    max_tokens: Option<Value>,
+}
+
 impl Said {
-    fn of(
-        architecture: Option<Value>,
-        parameters: Option<Value>,
-        capabilities: Option<Value>,
-        tags: Option<Value>,
-        reasoning: Option<Value>,
-    ) -> Self {
+    /// What the list says of `model` beside its ID.
+    fn of(model: &Model) -> Self {
+        let Model {
+            architecture,
+            supported_parameters: parameters,
+            capabilities,
+            tags,
+            reasoning,
+            max_tokens,
+            ..
+        } = model;
         let kinds = |name: &str, side: usize| {
             let architecture = architecture.as_ref()?;
             if let Some(kinds) = architecture.get(name).and_then(Value::as_array) {
@@ -261,30 +288,69 @@ impl Said {
         };
         let output = kinds("output_modalities", 1);
         let input = kinds("input_modalities", 0);
-        let listed = parameters.and_then(|parameters| {
+        let reasons = parameters.as_ref().and_then(|parameters| {
             let names = parameters.as_array()?;
             Some(names.iter().any(|name| name.as_str() == Some("reasoning")))
         });
-        let capable =
-            capabilities.and_then(|capabilities| capabilities.get("reasoning")?.as_bool());
-        Self {
-            output,
-            input,
-            thinks: capable.or(listed),
+        let capabilities = capabilities.as_ref().unwrap_or(&Value::Null);
+        let supported = |at: &[&str]| {
+            at.iter()
+                .try_fold(capabilities, |value, name| value.get(name))?
+                .get("supported")?
+                .as_bool()
+        };
+        let capable = capabilities.get("reasoning").and_then(Value::as_bool);
+        let disabled = supported(&["thinking", "types", "disabled"]);
+        let off_between_tools = disabled == Some(false)
+            && supported(&["thinking", "types", "between_tools"]) == Some(true);
+        // Anthropic's levels of effort, each `{supported}` beside the whole's own; none where the whole is
+        // not supported (Claude 4.5), apart from a list that does not say, which is read as every level.
+        let levels = capabilities
+            .get("effort")
+            .and_then(Value::as_object)
+            .and_then(|effort| match supported(&["effort"])? {
+                true => Some(
+                    effort
+                        .iter()
+                        .filter(|(_, level)| level["supported"] == true)
+                        .map(|(name, _)| name.clone())
+                        .collect(),
+                ),
+                false => Some(Vec::new()),
+            });
+        let listed = Listed {
+            thinks: capable.or(supported(&["thinking"])).or(reasons),
+            adaptive: supported(&["thinking", "types", "adaptive"]),
+            between_tools: off_between_tools,
+            max_output: max_tokens
+                .as_ref()
+                .and_then(Value::as_u64)
+                .and_then(|most| u32::try_from(most).ok())
+                .filter(|&most| most > 0),
+            // Anthropic's always-thinking models refuse thinking turned off (a 400).
             mandatory: reasoning
                 .as_ref()
                 .and_then(|reasoning| reasoning.get("mandatory")?.as_bool())
-                .unwrap_or(false),
-            efforts: reasoning.as_ref().and_then(|reasoning| {
-                let efforts = reasoning.get("supported_efforts")?.as_array()?;
-                Some(
-                    efforts
-                        .iter()
-                        .filter_map(|effort| Some(effort.as_str()?.to_string()))
-                        .collect(),
-                )
-            }),
-            tags: tags.and_then(|tags| {
+                .unwrap_or(false)
+                || (disabled == Some(false) && !off_between_tools),
+            efforts: reasoning
+                .as_ref()
+                .and_then(|reasoning| {
+                    let efforts = reasoning.get("supported_efforts")?.as_array()?;
+                    Some(
+                        efforts
+                            .iter()
+                            .filter_map(|effort| Some(effort.as_str()?.to_string()))
+                            .collect(),
+                    )
+                })
+                .or(levels),
+        };
+        Self {
+            output,
+            input,
+            listed,
+            tags: tags.as_ref().and_then(|tags| {
                 let tags = tags.as_array()?;
                 Some(
                     tags.iter()
@@ -316,14 +382,8 @@ pub(super) fn read(said: &[u8]) -> Read {
     #[derive(Deserialize)]
     #[serde(untagged)]
     enum Entry {
-        Model {
-            id: String,
-            architecture: Option<Value>,
-            supported_parameters: Option<Value>,
-            capabilities: Option<Value>,
-            tags: Option<Value>,
-            reasoning: Option<Value>,
-        },
+        /// Boxed: a model's fields outweigh what is passed over by far.
+        Model(Box<Model>),
         Other(IgnoredAny),
     }
 
@@ -351,23 +411,9 @@ pub(super) fn read(said: &[u8]) -> Read {
         fn visit_seq<A: SeqAccess<'de>>(self, mut list: A) -> Result<(), A::Error> {
             self.read.list = true;
             while let Some(entry) = list.next_element()? {
-                if let Entry::Model {
-                    id,
-                    architecture,
-                    supported_parameters,
-                    capabilities,
-                    tags,
-                    reasoning,
-                } = entry
-                {
-                    let said = Said::of(
-                        architecture,
-                        supported_parameters,
-                        capabilities,
-                        tags,
-                        reasoning,
-                    );
-                    self.read.ids.push((id, said));
+                if let Entry::Model(model) = entry {
+                    let said = Said::of(&model);
+                    self.read.ids.push((model.id, said));
                 }
             }
             Ok(())
@@ -451,14 +497,74 @@ mod tests {
             {"id":"may","supported_parameters":["reasoning"],"reasoning":{"mandatory":false,"supported_efforts":["high","low"]}},
             {"id":"plain"}]}"#,
         );
-        let mandatory: Vec<bool> = listed.ids.iter().map(|(_, said)| said.mandatory).collect();
+        let mandatory: Vec<bool> = listed
+            .ids
+            .iter()
+            .map(|(_, said)| said.listed.mandatory)
+            .collect();
         assert_eq!(mandatory, [true, false, false]);
         let efforts: Vec<_> = listed
             .ids
             .iter()
-            .map(|(_, said)| said.efforts.clone())
+            .map(|(_, said)| said.listed.efforts.clone())
             .collect();
         let listed = Some(vec!["high".to_string(), "low".to_string()]);
         assert_eq!(efforts, [None, listed, None]);
+    }
+
+    #[test]
+    fn anthropic_s_list_is_asked_for_its_longest_page() {
+        let anthropic = list_url("https://api.anthropic.com/v1");
+        assert_eq!(anthropic, "https://api.anthropic.com/v1/models?limit=1000");
+        let other = list_url("https://api.openai.com/v1");
+        assert_eq!(other, "https://api.openai.com/v1/models");
+    }
+
+    #[test]
+    fn anthropic_s_effort_without_its_own_supported_is_a_list_that_does_not_say() {
+        let listed = read(
+            br#"{"data":[{"id":"claude-x","max_tokens":1000,"capabilities":{
+              "effort":{"low":{"supported":true}}}}],"has_more":false}"#,
+        );
+        assert_eq!(listed.ids[0].1.listed.efforts, None);
+    }
+
+    #[test]
+    fn anthropic_s_list_tells_a_model_s_thinking_its_efforts_and_its_output_limit() {
+        let listed = read(
+            br#"{"data":[{"id":"claude-opus-5","max_tokens":128000,"capabilities":{
+              "effort":{"supported":true,"low":{"supported":true},"high":{"supported":true},"max":{"supported":false}},
+              "thinking":{"supported":true,"types":{"adaptive":{"supported":true},"disabled":{"supported":false},"enabled":{"supported":false}}}}},
+            {"id":"claude-sonnet-4-5","max_tokens":64000,"capabilities":{
+              "effort":{"supported":false,"low":{"supported":false}},
+              "thinking":{"supported":true,"types":{"adaptive":{"supported":false},"enabled":{"supported":true}}}}},
+            {"id":"claude-sonnet-5-5","max_tokens":128000,"capabilities":{
+              "thinking":{"supported":true,"types":{"adaptive":{"supported":true},"between_tools":{"supported":true},"disabled":{"supported":false},"enabled":{"supported":false}}}}},
+            {"id":"claude-zero","max_tokens":0}],
+            "has_more":false}"#,
+        );
+        let [(_, five), (_, older), (_, sonnet), (_, zero)] = &listed.ids[..] else {
+            panic!("{}", listed.ids.len());
+        };
+        let [five, older, sonnet, zero] = [five, older, sonnet, zero].map(|said| &said.listed);
+        assert_eq!(five.thinks, Some(true));
+        assert_eq!(five.adaptive, Some(true));
+        // It refuses thinking turned off, so it cannot stop.
+        assert!(five.mandatory);
+        assert!(!older.mandatory);
+        // One that refuses `disabled` but takes `between_tools` can stop, by it alone.
+        assert!(!sonnet.mandatory && sonnet.between_tools);
+        assert!(!five.between_tools && !older.between_tools);
+        assert_eq!(
+            five.efforts,
+            Some(vec!["high".to_string(), "low".to_string()])
+        );
+        assert_eq!(five.max_output, Some(128000));
+        assert_eq!(older.adaptive, Some(false));
+        assert_eq!(older.efforts, Some(Vec::new()));
+        assert_eq!(sonnet.efforts, None);
+        assert_eq!(older.max_output, Some(64000));
+        // A limit of none is no limit, which the store would refuse.
+        assert_eq!(zero.max_output, None);
     }
 }

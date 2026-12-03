@@ -9,6 +9,7 @@
 // square), and "Remove" goes back to the letter. Then the line "Password" (password.ts): of this computer's
 // account the setting that Settings › Data calls "Passphrase", of another its own password.
 import { wording } from "../language/language";
+import { setOff } from "../off";
 import { account, rename, showRound, take, watchAccount } from "../account";
 import { NAME_LIMIT } from "../settings/accounts";
 import { getLock, listAccounts, setPicture } from "../api/client";
@@ -25,7 +26,8 @@ function pictureLine() {
   const says = el("span", { className: "meta" });
   const wrong = el("div", { className: "item-wrong" });
   const picturing = oneAtATime(wrong);
-  const change = el("button", { type: "button", className: "btn btn-secondary", ariaLabel: wording("profile-change-picture"), disabled: true }, wording("profile-change"));
+  const change = el("button", { type: "button", className: "btn btn-secondary", ariaLabel: wording("profile-change-picture") }, wording("profile-change"));
+  setOff(change, wording("off-wait"));
   const remove = el("button", { type: "button", className: "btn btn-secondary", ariaLabel: wording("profile-remove-picture"), hidden: true }, wording("profile-remove"));
   const picker = fileField(change, PICTURES.join(","), false, ([file]) => {
     if (file)
@@ -46,7 +48,7 @@ function pictureLine() {
     show({ name, picture }: Account): void {
       says.textContent = picture ? wording("profile-your-picture") : wording("profile-no-picture", { letter: initialOf(name) });
       remove.hidden = !picture;
-      change.disabled = false;
+      setOff(change, null);
     },
   };
 }
@@ -60,7 +62,8 @@ export function profileView(): View {
 
   // The line "Name": what the account is called, and "Change".
   const says = el("span", { className: "meta" });
-  const change = el("button", { type: "button", className: "btn btn-secondary", ariaLabel: wording("profile-change-name"), disabled: true }, wording("profile-change"));
+  const change = el("button", { type: "button", className: "btn btn-secondary", ariaLabel: wording("profile-change-name") }, wording("profile-change"));
+  setOff(change, wording("off-wait"));
   const line = item(LABELS.profile.name, says, change);
 
   // While it is changed, the line is a form: the field in the name's place, with "Save" and "Cancel".
@@ -90,7 +93,7 @@ export function profileView(): View {
     called.textContent = says.textContent = name;
     kind.textContent = local ? wording("profile-this-computer") : wording("profile-on-server");
     picture.show(now);
-    change.disabled = false;
+    setOff(change, null);
     // It is told now, whatever an asking before came to.
     notice.replaceChildren();
   }

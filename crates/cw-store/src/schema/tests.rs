@@ -11,7 +11,7 @@ use rusqlite::params;
 fn the_chats_of_cards_already_in_the_trash_follow_them() {
     register_vec();
     let mut conn = Connection::open_in_memory().unwrap();
-    for step in &MIGRATIONS[..5] {
+    for step in steps::all().take(5) {
         conn.execute_batch(step).unwrap();
     }
     conn.pragma_update(None, "user_version", 5).unwrap();
@@ -59,7 +59,7 @@ fn what_chats_left_out_of_their_lorebooks_stays_when_the_table_is_made_anew() {
     register_vec();
     let mut conn = Connection::open_in_memory().unwrap();
     conn.pragma_update(None, "foreign_keys", true).unwrap();
-    for step in &MIGRATIONS[..9] {
+    for step in steps::all().take(9) {
         conn.execute_batch(step).unwrap();
     }
     conn.pragma_update(None, "user_version", 9).unwrap();
@@ -102,7 +102,7 @@ fn a_chat_from_before_the_turn_order_has_the_natural_one() {
     register_vec();
     let mut conn = Connection::open_in_memory().unwrap();
     conn.pragma_update(None, "foreign_keys", true).unwrap();
-    for step in &MIGRATIONS[..12] {
+    for step in steps::all().take(12) {
         conn.execute_batch(step).unwrap();
     }
     conn.pragma_update(None, "user_version", 12).unwrap();
@@ -151,7 +151,7 @@ fn a_chat_character_from_before_muting_is_not_muted() {
     register_vec();
     let mut conn = Connection::open_in_memory().unwrap();
     conn.pragma_update(None, "foreign_keys", true).unwrap();
-    for step in &MIGRATIONS[..13] {
+    for step in steps::all().take(13) {
         conn.execute_batch(step).unwrap();
     }
     conn.pragma_update(None, "user_version", 13).unwrap();
@@ -197,7 +197,7 @@ fn the_user_called_local_is_marked_as_this_computers_account() {
     register_vec();
     let mut conn = Connection::open_in_memory().unwrap();
     conn.pragma_update(None, "foreign_keys", true).unwrap();
-    for step in &MIGRATIONS[..14] {
+    for step in steps::all().take(14) {
         conn.execute_batch(step).unwrap();
     }
     conn.pragma_update(None, "user_version", 14).unwrap();
@@ -246,11 +246,10 @@ fn a_chat_keeps_the_code_mode_and_length_its_account_had() {
     register_vec();
     let mut conn = Connection::open_in_memory().unwrap();
     // The step that gave chats their code mode, and the steps after it, run on the rows below.
-    let before = MIGRATIONS
-        .iter()
+    let before = steps::all()
         .position(|step| step.contains("add column code_mode"))
         .unwrap();
-    for step in &MIGRATIONS[..before] {
+    for step in steps::all().take(before) {
         conn.execute_batch(step).unwrap();
     }
     conn.pragma_update(None, "user_version", before as u32)
@@ -282,7 +281,7 @@ fn a_chat_keeps_the_code_mode_and_length_its_account_had() {
 fn the_lorebooks_chats_have_are_searched_by_index() {
     register_vec();
     let conn = Connection::open_in_memory().unwrap();
-    for step in MIGRATIONS {
+    for step in steps::all() {
         conn.execute_batch(step).unwrap();
     }
     let asked = format!(
@@ -324,11 +323,10 @@ fn the_stored_provider_the_image_model_and_the_presets_become_the_list() {
     register_vec();
     let mut conn = Connection::open_in_memory().unwrap();
     conn.pragma_update(None, "foreign_keys", true).unwrap();
-    let before = MIGRATIONS
-        .iter()
+    let before = steps::all()
         .position(|step| step.contains("create table provider_entries"))
         .unwrap();
-    for step in &MIGRATIONS[..before] {
+    for step in steps::all().take(before) {
         conn.execute_batch(step).unwrap();
     }
     conn.pragma_update(None, "user_version", before as u32)
@@ -412,11 +410,10 @@ fn the_stored_provider_the_image_model_and_the_presets_become_the_list() {
 fn the_needs_answered_before_ranks_are_dropped_and_refusals_stay() {
     register_vec();
     let mut conn = Connection::open_in_memory().unwrap();
-    let after = 1 + MIGRATIONS
-        .iter()
+    let after = 1 + steps::all()
         .position(|step| step.contains("create table card_needs"))
         .unwrap();
-    for step in &MIGRATIONS[..after] {
+    for step in steps::all().take(after) {
         conn.execute_batch(step).unwrap();
     }
     conn.pragma_update(None, "user_version", after as u32)
@@ -492,8 +489,103 @@ fn the_endings_a_message_may_keep_are_those_of_the_one_list() {
         .map(|(_, name)| format!("'{name}'"))
         .collect();
     let check = format!("check (ending in ({}))", names.join(", "));
-    assert!(
-        MIGRATIONS.iter().any(|step| step.contains(&check)),
-        "{check}"
-    );
+    assert!(steps::all().any(|step| step.contains(&check)), "{check}");
+}
+
+/// A model's thinking as Anthropic's list told it before `between_tools` was
+/// kept is dropped, so the list is read anew when the model is picked; what
+/// another list told (no `adaptive`) stays with its step.
+#[test]
+fn what_anthropic_s_list_told_before_between_tools_is_dropped() {
+    register_vec();
+    let mut conn = Connection::open_in_memory().unwrap();
+    let before = steps::all()
+        .position(|step| step.contains("add column between_tools"))
+        .unwrap();
+    for step in steps::all().take(before) {
+        conn.execute_batch(step).unwrap();
+    }
+    conn.pragma_update(None, "user_version", before as u32)
+        .unwrap();
+    conn.execute_batch(
+        "insert into users (id, name, created_at, settings) values (1, 'erin', 0, '{}');
+         insert into provider_entries (id, user_id, name, base_url, api_key, created_at) values
+            (1, 1, 'chat', 'https://api.anthropic.com/v1', 'k', 0),
+            (2, 1, 'chat', 'https://openrouter.ai/api/v1', 'k', 0);
+         insert into model_thinking (entry_id, model, thinking, thinks, adaptive) values
+            (1, 'claude-sonnet-5-5', 'deep', 1, 1), (2, 'some/model', 'light', 1, null);",
+    )
+    .unwrap();
+    migrate(&mut conn).unwrap();
+    let left: Vec<(String, String)> = conn
+        .prepare("select model, thinking from model_thinking order by entry_id")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(left, [("some/model".to_string(), "light".to_string())]);
+}
+
+/// What the search model read is kept, each row with its ID, where its tables are made anew so that no ID is used
+/// twice; the IDs after go on from there.
+#[test]
+fn the_vectors_of_cards_and_texts_stay_when_their_tables_are_made_anew() {
+    register_vec();
+    let mut conn = Connection::open_in_memory().unwrap();
+    conn.pragma_update(None, "foreign_keys", true).unwrap();
+    let before = steps::all()
+        .position(|step| step.contains("create table card_chunks_new"))
+        .unwrap();
+    for step in steps::all().take(before) {
+        conn.execute_batch(step).unwrap();
+    }
+    conn.pragma_update(None, "user_version", before as u32)
+        .unwrap();
+    conn.execute_batch(
+        "insert into users (id, name, created_at, settings) values (1, 'erin', 0, '{}');
+         insert into cards (id, user_id, title, created_at, updated_at) values (3, 1, 'Ann', 0, 0);
+         insert into card_chunks (id, card_id, field, embedding) values (4, 3, 2, x'01'), (9, 3, 5, x'02');
+         insert into search_texts (id, user_id, card_id, book, entry, title, within, keys, text, line, model, embedding)
+            values (6, 1, 3, 'b', 'e', 't', 'w', 'k', 'x', 'l', 'm', x'03');
+         insert into search_texts (id, user_id, card_id, title) values (8, 1, 3, 'unread');",
+    )
+    .unwrap();
+    let rows = |conn: &Connection, table: &str| -> Vec<Vec<rusqlite::types::Value>> {
+        let mut all = conn
+            .prepare(&format!("select * from {table} order by id"))
+            .unwrap();
+        let count = all.column_count();
+        all.query_map([], |r| (0..count).map(|i| r.get(i)).collect())
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap()
+    };
+    let tables = ["card_chunks", "search_texts"];
+    let old = tables.map(|table| rows(&conn, table));
+    let objects = |conn: &Connection| -> Vec<String> {
+        conn.prepare(
+            "select name from sqlite_schema where tbl_name in ('card_chunks', 'search_texts') order by name",
+        )
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap()
+    };
+    let had = objects(&conn);
+    migrate(&mut conn).unwrap();
+    assert_eq!(tables.map(|table| rows(&conn, table)), old);
+    let has = objects(&conn);
+    assert!(had.iter().all(|name| has.contains(name)), "{has:?}");
+    conn.execute_batch(
+        "delete from card_chunks; delete from search_texts;
+         insert into card_chunks (card_id, field, embedding) values (3, 2, x'01');
+         insert into search_texts (user_id, card_id, title) values (1, 3, 'new');",
+    )
+    .unwrap();
+    let new = tables.map(|table| rows(&conn, table).remove(0).remove(0));
+    assert_eq!(new, [10.into(), 9.into()]);
+    conn.execute_batch("delete from cards").unwrap();
+    assert!(tables.iter().all(|table| rows(&conn, table).is_empty()));
 }

@@ -1,6 +1,7 @@
 // Settings › Voices while Voice is at a provider: the provider's voices, each with its model under its name, tried
 // without a download, and the one ticked stored for the account (the account and the server stand-ins).
 import { expect, test, vi } from "vitest";
+import { isOff } from "../off";
 import { account } from "../account";
 import { changeSettings, getCharacterVoices, getSettings, getVoice } from "../api/client";
 import type { Settings } from "../api/generated/Settings";
@@ -18,7 +19,7 @@ test("at a provider the page lists its voices, tried without a download, and sto
   vi.mocked(account).mockResolvedValue({ local: true } as Awaited<ReturnType<typeof account>>);
   vi.mocked(getVoice).mockResolvedValue(model);
   vi.mocked(getSettings).mockResolvedValue(settings);
-  // A character's voice of this computer is not read at the provider: its field shows the account's.
+  // A character's voice of this computer is not read at the provider: its field says it gets one by itself.
   vi.mocked(getCharacterVoices).mockResolvedValue([{ card_id: 1, name: "Mira", title: "Mira", voice: "marius" }]);
   vi.mocked(changeSettings).mockResolvedValue({ ...settings, voice: "at:alloy" });
   const page = document.body.appendChild(voicesView().node);
@@ -27,10 +28,10 @@ test("at a provider the page lists its voices, tried without a download, and sto
   const lines = [...page.querySelectorAll(".item-voice")];
   expect(lines.map((line) => line.querySelector(".item-text")!.textContent)).toEqual(["alloytts-1", "echotts-1"]);
   expect(lines[1].querySelector("input")!.checked).toBe(true);
-  expect(lines[0].querySelector("button")!.disabled).toBe(false);
+  expect(isOff(lines[0].querySelector("button")!)).toBe(false);
   expect(page.textContent).not.toContain("Make a voice from a recording");
   expect(page.textContent).not.toContain("Voice model");
-  expect(page.querySelector(".select-words")!.textContent).toBe("echo");
+  expect(page.querySelector(".select-words")!.textContent).toBe("Automatic");
 
   lines[0].querySelector("input")!.click();
   await vi.waitFor(() => expect(changeSettings).toHaveBeenCalledWith({ voice: "at:alloy" }));

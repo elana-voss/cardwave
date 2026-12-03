@@ -7,13 +7,17 @@
 //! again with its document (`remove`); sending the message takes those it
 //! names (`ensure_waiting`, `take`). Those waiting stay, across leaving the
 //! chat and restarts, and the chat lists them (`waiting`). A message's are its view's
-//! `attachments`; its pictures go into its prompt as data URLs (`pictures`),
-//! its documents into its reply's whole (`api/memory.rs`'s `recall`).
+//! `attachments`; its pictures go into its prompt (`pictures`, with their
+//! descriptions; `read_pictures` reads, right before the build, the files of
+//! those cw-prompt says go whole), its
+//! documents into its reply's whole (`api/memory.rs`'s `recall`).
 //!
 //! Traps: whether the chat model sees is asked when a picture is attached
 //! (`provider::check::sees`), by the provider's refusal, as the models' facts
-//! are not known; the handler asks it after `chats::ensure_kept`, before keeping.
+//! are not known; the handler asks it after `chats::ensure_kept`, before
+//! keeping; where it sees none, the picture is taken by the helper's description.
 //! A picture is kept made `smaller` once, when attached, as it goes whole with each later turn.
+//! Each picture sent gets a short description, written once (`describe`).
 
 use std::collections::HashMap;
 
@@ -21,8 +25,11 @@ use anyhow::ensure;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use cw_core::{Code, Fail};
+use cw_prompt::{ChatMessage, Picture, pictures_whole};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+
+pub mod describe;
 
 use crate::documents::{self, Attached, DocumentView, Owner};
 use cw_core::NotFound;
@@ -36,6 +43,15 @@ pub struct Attachment {
     /// Its file's name.
     pub name: String,
     pub picture: bool,
+}
+
+/// A picture attached to a message, as kept, without its file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeptPicture {
+    pub id: i64,
+    pub message_id: i64,
+    /// Its short description, once written (`describe`).
+    pub description: Option<String>,
 }
 
 /// What the attachments need of the database, which `cw_store::attachments` gives.
@@ -59,8 +75,14 @@ pub trait Storage {
     fn count_waiting(&self, user: i64, chat_id: i64, ids: &[i64]) -> anyhow::Result<usize>;
     /// Gives the waiting `ids` of the chat to its message.
     fn take_attachments(&self, chat_id: i64, message_id: i64, ids: &[i64]) -> anyhow::Result<()>;
-    /// The pictures attached to the messages `ids`, each with its message, the first first.
-    fn message_pictures(&self, ids: &[i64]) -> anyhow::Result<Vec<(i64, Vec<u8>)>>;
+    /// The pictures attached to the messages `ids`, the first first, no file read.
+    fn message_pictures(&self, ids: &[i64]) -> anyhow::Result<Vec<KeptPicture>>;
+    /// The files of the pictures `ids`, each with its id.
+    fn picture_files(&self, ids: &[i64]) -> anyhow::Result<Vec<(i64, Vec<u8>)>>;
+    /// Whether a picture is attached to one of the messages `ids`, none read.
+    fn any_picture(&self, ids: &[i64]) -> anyhow::Result<bool>;
+    /// Gives the picture `id` its description, unless it has one: whether it did.
+    fn describe_picture(&self, id: i64, description: &str) -> anyhow::Result<bool>;
     /// The documents attached to the user's message, out of the Trash, the
     /// first first.
     fn message_documents(&self, user: i64, message_id: i64) -> anyhow::Result<Vec<Attached>>;
@@ -103,7 +125,7 @@ const MAX_PIXELS: u64 = 100_000_000;
 /// The picture made smaller to be kept: its long side [`LONG_SIDE`] at most,
 /// upright, a JPEG or a see-through PNG. `None` to keep it as it came: small
 /// enough already, too large to read, or not made smaller by it.
-fn smaller(file: &[u8]) -> Option<Vec<u8>> {
+pub fn smaller(file: &[u8]) -> Option<Vec<u8>> {
     let small = cw_library::thumbnails::scale_down(file, MAX_PIXELS, |(wide, high)| {
         let long = wide.max(high);
         if long <= LONG_SIDE {
@@ -217,15 +239,59 @@ pub fn take(db: &dyn Storage, chat_id: i64, message_id: i64, ids: &[i64]) -> any
     db.take_attachments(chat_id, message_id, ids)
 }
 
-/// The pictures attached to the messages `ids`, as data URLs, by message.
-pub fn pictures(db: &dyn Storage, ids: &[i64]) -> anyhow::Result<HashMap<i64, Vec<String>>> {
-    let mut by_message: HashMap<i64, Vec<String>> = HashMap::new();
-    for (message, data) in db.message_pictures(ids)? {
-        let kind = picture_type(&data).unwrap_or("image/png");
-        let url = format!("data:{kind};base64,{}", STANDARD.encode(&data));
-        by_message.entry(message).or_default().push(url);
+/// The pictures attached to the messages `ids`, each with its description
+/// once written, by message; no file is read (`read_pictures`).
+pub fn pictures(db: &dyn Storage, ids: &[i64]) -> anyhow::Result<HashMap<i64, Vec<Picture>>> {
+    let mut by_message: HashMap<i64, Vec<Picture>> = HashMap::new();
+    for kept in db.message_pictures(ids)? {
+        by_message
+            .entry(kept.message_id)
+            .or_default()
+            .push(Picture {
+                id: kept.id,
+                url: None,
+                description: kept.description,
+            });
     }
     Ok(by_message)
+}
+
+/// Reads the files of the pictures a prompt of the chat's `messages` sends
+/// whole (`cw_prompt::pictures_whole`), for a model that sees none (`blind`)
+/// no file.
+pub fn read_pictures(
+    db: &dyn Storage,
+    messages: &mut [ChatMessage],
+    blind: bool,
+) -> anyhow::Result<()> {
+    let whole = pictures_whole(messages, blind);
+    if whole.is_empty() {
+        return Ok(());
+    }
+    let mut files: HashMap<i64, Vec<u8>> = db.picture_files(&whole)?.into_iter().collect();
+    for picture in messages.iter_mut().flat_map(|m| &mut m.pictures) {
+        picture.url = files.remove(&picture.id).map(|file| data_url(&file));
+    }
+    Ok(())
+}
+
+/// The ids of the messages of the chat's branch in view, the first first.
+fn branch(db: &dyn crate::chats::Storage, user: i64, chat_id: i64) -> anyhow::Result<Vec<i64>> {
+    Ok(crate::chats::path(db, user, chat_id)?
+        .iter()
+        .map(|m| m.id)
+        .collect())
+}
+
+/// Whether a message of the chat's branch in view has a picture.
+pub fn pictured(db: &dyn crate::chats::Storage, user: i64, chat_id: i64) -> anyhow::Result<bool> {
+    db.any_picture(&branch(db, user, chat_id)?)
+}
+
+/// A picture as a data URL, as a prompt carries it.
+pub fn data_url(picture: &[u8]) -> String {
+    let kind = picture_type(picture).unwrap_or("image/png");
+    format!("data:{kind};base64,{}", STANDARD.encode(picture))
 }
 
 /// The attachments waiting in the user's chat for its next message, so that
@@ -237,4 +303,92 @@ pub fn waiting(
 ) -> anyhow::Result<Vec<Attachment>> {
     crate::chats::get(db, user, chat_id)?.ok_or(NotFound("chat"))?;
     db.waiting(user, chat_id)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use super::*;
+
+    /// Kept pictures, and the ids of the files read.
+    struct Kept(Vec<KeptPicture>, RefCell<Vec<i64>>);
+
+    impl Storage for Kept {
+        fn message_pictures(&self, _: &[i64]) -> anyhow::Result<Vec<KeptPicture>> {
+            Ok(self.0.clone())
+        }
+        fn picture_files(&self, ids: &[i64]) -> anyhow::Result<Vec<(i64, Vec<u8>)>> {
+            self.1.borrow_mut().extend(ids);
+            Ok(ids.iter().map(|id| (*id, vec![*id as u8])).collect())
+        }
+        fn keep_attachment(
+            &self,
+            _: i64,
+            _: i64,
+            _: &str,
+            _: Option<&[u8]>,
+            _: Option<i64>,
+        ) -> anyhow::Result<Option<i64>> {
+            unreachable!()
+        }
+        fn attachment_picture(&self, _: i64, _: i64) -> anyhow::Result<Option<Vec<u8>>> {
+            unreachable!()
+        }
+        fn remove_waiting(&self, _: i64, _: i64) -> anyhow::Result<Option<Option<i64>>> {
+            unreachable!()
+        }
+        fn count_waiting(&self, _: i64, _: i64, _: &[i64]) -> anyhow::Result<usize> {
+            unreachable!()
+        }
+        fn take_attachments(&self, _: i64, _: i64, _: &[i64]) -> anyhow::Result<()> {
+            unreachable!()
+        }
+        fn any_picture(&self, _: &[i64]) -> anyhow::Result<bool> {
+            unreachable!()
+        }
+        fn describe_picture(&self, _: i64, _: &str) -> anyhow::Result<bool> {
+            unreachable!()
+        }
+        fn message_documents(&self, _: i64, _: i64) -> anyhow::Result<Vec<Attached>> {
+            unreachable!()
+        }
+        fn waiting(&self, _: i64, _: i64) -> anyhow::Result<Vec<Attachment>> {
+            unreachable!()
+        }
+    }
+
+    #[test]
+    fn only_a_picture_that_goes_whole_is_read_and_none_for_a_model_that_sees_none() {
+        let kept = |id, message_id, description: Option<&str>| KeptPicture {
+            id,
+            message_id,
+            description: description.map(str::to_string),
+        };
+        // Message 1 a described picture and one without; message 3, the newest with pictures, a described one.
+        let db = Kept(
+            vec![
+                kept(10, 1, Some("a lamp")),
+                kept(11, 1, None),
+                kept(12, 3, Some("a cup")),
+            ],
+            RefCell::default(),
+        );
+        let mut by_message = pictures(&db, &[1, 2, 3, 4]).unwrap();
+        let mut messages: Vec<ChatMessage> = [1, 2, 3, 4]
+            .map(|id| ChatMessage {
+                pictures: by_message.remove(&id).unwrap_or_default(),
+                ..ChatMessage::new(id.to_string(), cw_prompt::Role::User, "")
+            })
+            .into();
+        read_pictures(&db, &mut messages, true).unwrap();
+        assert_eq!(*db.1.borrow(), [0; 0]);
+        read_pictures(&db, &mut messages, false).unwrap();
+        assert_eq!(*db.1.borrow(), [11, 12]);
+        let first = &messages[0].pictures;
+        assert_eq!(first[0].url, None);
+        assert_eq!(first[1].url, Some(data_url(&[11])));
+        assert_eq!(first[0].description.as_deref(), Some("a lamp"));
+        assert_eq!(messages[2].pictures[0].url, Some(data_url(&[12])));
+    }
 }

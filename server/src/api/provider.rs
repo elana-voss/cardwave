@@ -60,7 +60,7 @@ async fn list_models(
         .run(move |db| provider::whom(db, user, &asked.base_url, asked.api_key))
         .await?;
     let listed = models::of(&state.http, &base_url, &key, Limits::default()).await?;
-    let index = state.models_dev.index(&state.http).await;
+    let index = state.http.index().await;
     let names = names(&index, listed.models.iter());
     Ok(Json(NamedModels { listed, names }))
 }
@@ -76,7 +76,7 @@ async fn picks(
     let (base_url, key) = state
         .run(move |db| provider::whom(db, user, &asked.base_url, asked.api_key))
         .await?;
-    let index = state.models_dev.index(&state.http).await;
+    let index = state.http.index().await;
     let picks = picks::pick(&state.http, &index, &base_url, &key).await;
     let chosen = [&picks.chat, &picks.background, &picks.images];
     let names = names(&index, chosen.into_iter().flatten());

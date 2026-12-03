@@ -47,6 +47,8 @@ composer-message-improved = Pesan diperbaiki.
 composer-message-written-for-you = Pesan ditulis untukmu.
 composer-message-2 = Pesan untuk { $whom }
 composer-replies = { $name } membalas
+composer-remove-the-quote = Hapus kutipan
+composer-write-a-message-to-go = Tulis pesan untuk menyertai kutipan
 
 ## dictate (chat/dictate.ts)
 
@@ -83,6 +85,7 @@ messages-message-and-the-after = Pesan itu dan { $after } setelahnya dihapus.
 messages-message-deleted = Pesan dihapus.
 messages-branch-from-here = Coba jalan lain dari sini
 messages-edit-message = Sunting pesan
+messages-quote = Kutip
 messages-stop-reading = Berhenti membacakan
 messages-read-aloud = Bacakan
 messages-message-options = Opsi pesan
@@ -139,6 +142,8 @@ panel-left-out = Tidak dipakai di chat ini
 panel-in-trash-2 = Di Sampah
 panel-used-in-last-reply = Dipakai di balasan terakhir
 panel-used-in-this-reply = Dipakai di balasan ini
+panel-memorized-from-last-reply = Diingat dari balasan terakhir
+panel-memorized-from-this-reply = Diingat dari balasan ini
 panel-tools-used = Alat yang dipakai
 panel-call-not-allowed = tidak diizinkan
 panel-call-failed = gagal
@@ -156,7 +161,6 @@ panel-tool-make-picture = Buat gambar
 panel-tool-make-tool = Buat alat
 panel-tool-cardwave = Cardwave
 panel-tool-cardwave-help = Bantuan Cardwave
-panel-saved-to-memory = Disimpan ke memori
 panel-this-character-has-no = Karakter ini tidak punya gambar.
 panel-show-portrait = Tampilkan gambar karakter
 panel-add-lorebook-to-chat = Tambahkan lorebook ke chat ini
@@ -205,6 +209,7 @@ title-new-chat = Chat baru
 chat-open-in-cardwave = Buka di Cardwave
 chat-compact-chat = Mengobrol dengan pendampingmu
 chat-read-replies-aloud = Bacakan balasan
+chat-reading-start = Pesan sebelumnya tidak lagi dikirim ke AI
 chat-no-voice = Belum ada suara yang disiapkan: pilih satu di Pengaturan › Suara
 chat-the-card-has-no = Kartu ini tidak punya karakter untuk diajak mengobrol. Pilih yang lain dengan Ganti karakter.
 chat-message = Pesan untuk { $name }
@@ -328,6 +333,7 @@ search-setup-reading-cards-left-2 = Membaca karakter · sisa { $left }
 ## find (shell/find.ts)
 
 find-pages = Halaman
+find-messages = Pesan
 find-page = Halaman
 
 ## search-panel (shell/search-panel.ts)
@@ -335,8 +341,7 @@ find-page = Halaman
 search-panel-nothing-found-for = Tidak ada yang ditemukan untuk “{ $asked }”.
 search-panel-show-all = Tampilkan semua { $count }
 search-panel-open-in-a-new = Buka di tab baru
-search-panel-what = Karakter, obrolan, lorebook, memori, dokumen, dan halaman
-search-panel-not-messages = Isi pesan tidak dicari; coba cari karakter obrolannya.
+search-panel-what = Karakter, obrolan dan pesannya, lorebook, memori, dokumen, dan halaman
 
 ## advanced (views/advanced.ts)
 
@@ -363,6 +368,23 @@ chats-couldnt-load = Chat-mu tidak bisa dimuat.
 chats-chat-character-or-card = Cari chat atau karakter
 chats-with = dengan { $others }
 chats-from = di Karakter sebagai { $join }
+chats-select = Pilih
+chats-select-chats = Pilih chat
+chats-selected = { $count ->
+   *[other] { $count } dipilih
+}
+chats-select-all = Pilih semua
+chats-select-none = Jangan pilih satu pun
+chats-select-first = Pilih chat dulu
+chats-done-archived = { $count ->
+   *[other] { $count } chat diarsipkan.
+}
+chats-done-unarchived = { $count ->
+   *[other] { $count } chat dikeluarkan dari arsip.
+}
+chats-done-trashed = { $count ->
+   *[other] { $count } chat dipindahkan ke Sampah.
+}
 
 ## coding-task (views/coding-task.ts)
 

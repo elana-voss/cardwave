@@ -17,3 +17,10 @@
 .select-field .selectbtn:not(.selectbtn-wide) {
   width: 100%;
 }
+/* The line of a QR code (qr.ts): the white square keeps its size beside its words; in a narrow window they go under it
+   (app/narrow.css). */
+.qr {
+  border-radius: var(--r-md);
+  /* Not an icon's strokes (app.css's svg), which would fill the light modules. */
+  stroke: none;
+}

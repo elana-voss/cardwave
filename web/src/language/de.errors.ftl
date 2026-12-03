@@ -28,6 +28,7 @@ error-owner-only = Nur das Konto dieses Computers kann { $action ->
     [lock_Cardwave] Cardwave sperren
    *[other] das tun
 }.
+error-firewall-declined = Windows hat deine Erlaubnis nicht bekommen.
 error-no-password-to-lock = Cardwave lässt sich nur sperren, wenn ein Passwort eingeschaltet ist.
 error-remote-sign-in-off = Dieses Konto kann sich nicht von einem anderen Gerät aus anmelden. Schalte das unter Konto › Freigabe ein.
 error-no-password-on = Es ist kein Passwort eingeschaltet.
@@ -91,7 +92,7 @@ error-provider-refused = { $refusal ->
    *[other] Der Anbieter hat das abgelehnt: { $reason }
 }
 error-model-declined = { $model } hat es abgelehnt, das zu schreiben. Ändere die Nachricht oder wähle ein anderes Modell.
-error-model-sees-no-pictures = { $model } kann keine Bilder sehen und nimmt deshalb keine an. Wähle ein Modell, das Bilder sieht, um sie zu senden.
+error-model-sees-no-pictures = { $model } kann keine Bilder sehen, und das Hilfsmodell konnte dieses nicht beschreiben. Wähle ein Chat- oder Hilfsmodell, das Bilder sieht.
 error-card-trashed = Der Charakter liegt im Papierkorb; stell ihn zuerst wieder her.
 error-lorebook-trashed = Das Lorebook „{ $name }“ liegt im Papierkorb; stell es wieder her, um es zu verwenden.
 error-own-lorebook-flags = Das eigene Lorebook eines Charakters gehört zum Charakter: Es kann nicht für sich allein markiert, archiviert, in den Papierkorb gelegt oder in jedem Chat verwendet werden.
@@ -149,6 +150,7 @@ error-needed = { $what ->
     [message_to_improve] Es gibt keine Nachricht zum Verbessern.
     [model_name] Das Modell muss genannt werden.
     [models_folder] Wähle zuerst einen Ordner mit Modellen.
+    [output_limit] Cardwave weiß nicht, wie viel { $model } auf einmal schreibt. Versuch es gleich noch einmal.
     [password] Ein Passwort darf nicht leer sein.
     [preset_name] Das Preset braucht einen Namen.
     [rewrite_given] Etwas Nötiges fehlt. Versuch es noch einmal.

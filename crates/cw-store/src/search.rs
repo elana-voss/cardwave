@@ -1,15 +1,15 @@
 //! The search's SQL (`search::Index`): the stamp of a user's vectors (`stamp_sql`, `stamp_on`), the cards'
-//! vectors read once into memory (`card_vectors`), the texts' and the documents' pieces.
+//! nearness to a query (`rank`), the texts' vectors and the documents' pieces.
 
-use std::collections::HashMap;
-use std::sync::Arc;
+use std::collections::{HashMap, HashSet};
 
 use cw_core::now_ms;
 use cw_provider::embedder::{self, MODEL};
-use cw_search::{CardVectors, Index, Piece, UNUSED, Unread};
+use cw_search::{Index, Piece, UNUSED, Unread, nearest_by};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::Db;
+use crate::vectors::{CardPiece, Rows};
 
 /// SQL of the stamp of the account whose ID is `user` (a column or a
 /// parameter): its search kind's model, address and entry, as `At::stamp`
@@ -27,30 +27,24 @@ pub(crate) fn stamp_on(conn: &Connection, user: i64) -> rusqlite::Result<String>
     conn.query_row(&format!("select {}", stamp_sql("?1")), [user], |r| r.get(0))
 }
 
-/// The cards' vectors, read once into memory beside the connection, until
-/// `keep_card_vectors` or a restore changes them: read at each search, they
-/// took about 0.3 s for 2,000 cards (12,000 pieces, a release build; the work
-/// log, "Search by description"), as SQLCipher decrypts every page they fill.
-/// Called with the connection held, which is taken before them, as `keep_card_vectors` takes it.
-pub(crate) fn card_vectors(db: &Db, conn: &Connection) -> rusqlite::Result<Arc<CardVectors>> {
-    let mut kept = db.card_vectors();
-    Ok(match &*kept {
-        Some(vectors) => vectors.clone(),
-        None => {
-            let mut read: CardVectors = HashMap::new();
-            let mut rows = conn.prepare(
-                "select ch.card_id, s.model, ch.embedding from card_chunks ch
-                 join card_search s on s.card_id = ch.card_id",
-            )?;
-            let mut found = rows.query([])?;
-            while let Some(row) = found.next()? {
-                let (stamp, pieces) = read.entry(row.get(0)?).or_default();
-                *stamp = row.get(1)?;
-                pieces.push(row.get(2)?);
-            }
-            kept.insert(Arc::new(read)).clone()
-        }
-    })
+/// How near `query` each of the cards `among` is that has vectors of the user's model, as its nearest piece.
+pub(crate) fn rank(
+    pieces: &Rows<i64, CardPiece>,
+    among: &[i64],
+    stamp: &str,
+    query: &[f32],
+) -> HashMap<i64, f32> {
+    let among: HashSet<i64> = among.iter().copied().collect();
+    let of_user = pieces
+        .values()
+        .filter(|piece| among.contains(&piece.card) && piece.model == stamp);
+    nearest_by(
+        query,
+        of_user.map(|piece| (piece.card, (), &piece.embedding)),
+    )
+    .into_iter()
+    .map(|(card, (near, ()))| (card, near))
+    .collect()
 }
 
 impl Index for Db {
@@ -203,10 +197,7 @@ impl Index for Db {
                     model = excluded.model, read_at = excluded.read_at",
                 params![card_id, version_id, stamp, now_ms()],
             )?;
-            tx.commit()?;
-            // Under the connection's lock, so that no search keeps what was there before.
-            *self.card_vectors() = None;
-            Ok(())
+            tx.commit()
         })?;
         Ok(())
     }

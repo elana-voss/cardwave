@@ -1,6 +1,7 @@
 //! Search Cardwave over HTTP (`find`): `GET /api/find?q=…` answers what the words find, at once;
 //! with `&meaning=true` also what the search model finds by meaning, where it can answer now (else the words
-//! alone). `read_after` has the search model read what a change of a lorebook, a persona or a memory wrote.
+//! alone). `read_after` has the search model read what a change of a lorebook, a persona, a memory or a chat
+//! wrote (a reply's end is `generate::writer`'s).
 
 use axum::extract::{Query, Request, State};
 use axum::http::Method;
@@ -29,6 +30,8 @@ pub(crate) struct FindQuery {
     pub meaning: Option<bool>,
 }
 
+/// Finds characters, lorebooks, chats, the messages of the chats, personas, memories and documents by the words
+/// of `q`; with `meaning=true` also by meaning. A message's hit has its chat's id as `id` and its own as `part`.
 async fn search(
     State(state): State<AppState>,
     User(user): User,
@@ -49,13 +52,22 @@ async fn search(
         .map(Json)
 }
 
-/// The paths whose changes write what Search Cardwave keeps of lorebooks, personas and memories.
-const WRITING: [&str; 4] = [
+/// The paths whose changes write what Search Cardwave keeps of lorebooks, personas and memories, or the
+/// messages it reads.
+const WRITING: [&str; 6] = [
     "/api/lorebooks",
     "/api/personas",
     "/api/memories",
     "/api/cards/",
+    "/api/chats",
+    "/api/messages/",
 ];
+
+/// Whether a path writes what Search Cardwave keeps or reads; that a chat was seen writes nothing of it.
+fn writes(path: &str) -> bool {
+    WRITING.iter().any(|one| path.starts_with(one))
+        && !(path.starts_with("/api/chats/") && path.ends_with("/seen"))
+}
 
 /// After a change that went through on one of the `WRITING` paths, the search model reads what is new.
 pub(crate) async fn read_after(
@@ -63,10 +75,7 @@ pub(crate) async fn read_after(
     request: Request,
     next: Next,
 ) -> Response {
-    let writing = request.method() != Method::GET
-        && WRITING
-            .iter()
-            .any(|path| request.uri().path().starts_with(path));
+    let writing = request.method() != Method::GET && writes(request.uri().path());
     let response = next.run(request).await;
     if writing && response.status().is_success() {
         reader::read_cards(&state);

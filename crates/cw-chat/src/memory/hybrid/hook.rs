@@ -118,6 +118,15 @@ impl Remembers for HybridFixed {
         Ok(parse(state)?.live().render(ask, vectors))
     }
 
+    /// A memory is a line of the note starting "- " (`render.rs`), that mark
+    /// taken off, its day or "no longer …: " kept; the headings are none.
+    fn read(&self, note: &str) -> Vec<String> {
+        (note.lines())
+            .filter_map(|line| line.strip_prefix("- "))
+            .map(str::to_string)
+            .collect()
+    }
+
     fn texts(&self, state: &str) -> anyhow::Result<Vec<String>> {
         Ok(parse(state)?.live().texts())
     }

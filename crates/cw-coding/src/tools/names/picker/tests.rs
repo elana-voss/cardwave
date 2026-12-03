@@ -1,9 +1,10 @@
 //! The picker's rules, each by a test of the extension's `test/product.test.js`
-//! (0.3.0) where it holds one; `fixed` is its `fixedRng` (always 0).
+//! (0.5.0) where it holds one; `fixed` is its `fixedRng` (always 0).
 
 use super::*;
 use crate::tools::names::answer;
-use serde_json::Value;
+use serde_json::{Value, json};
+
 /// Filters as a case gives them.
 type Asked = &'static [(&'static str, &'static [&'static str])];
 
@@ -11,7 +12,7 @@ fn entry(name: &str, change: impl FnOnce(&mut Entry)) -> Entry {
     let text = |all: &[&str]| all.iter().map(|value| value.to_string()).collect();
     let mut entry = Entry {
         name: name.into(),
-        gender: Some("female".into()),
+        gender: vec!["female".into()],
         language_ethnicity: "english".into(),
         mythology: None,
         race: Some("human".into()),
@@ -30,7 +31,7 @@ fn entry(name: &str, change: impl FnOnce(&mut Entry)) -> Entry {
 
 fn surname(name: &str, change: impl FnOnce(&mut Entry)) -> Entry {
     entry(name, |entry| {
-        entry.gender = None;
+        entry.gender = Vec::new();
         entry.intelligence = None;
         entry.age = Vec::new();
         change(entry);
@@ -57,7 +58,14 @@ fn names(first_names: Vec<Entry>, last_names: Vec<Entry>) -> Names {
 
 /// The answer the model reads of a pick with every draw 0, on `used`.
 fn pick_on(names: &Names, given: &[(&'static str, &[&str])], used: &mut Used) -> Value {
-    let picked = pick(names, &filters(given), used, &mut |_| 0).unwrap();
+    let picked = pick(
+        names,
+        &Excluded::default(),
+        &filters(given),
+        used,
+        &mut |_| 0,
+    )
+    .unwrap();
     serde_json::from_str(&answer::of(&picked)).unwrap()
 }
 
@@ -76,7 +84,7 @@ fn matches_gender_and_culture_exactly() {
     let all = names(
         vec![
             entry("Bo", |e| {
-                e.gender = Some("male".into());
+                e.gender = vec!["male".into()];
                 e.language_ethnicity = "japanese".into();
             }),
             entry("Alice", |_| {}),
@@ -116,7 +124,7 @@ fn drops_filters_in_their_order_and_names_them() {
             ("gender", &["female"]),
             ("language_ethnicity", &["slavicRussian"]),
             ("age", &["child"]),
-            ("era", &["nineteenTwenties"]),
+            ("era", &["nearFuture"]),
             ("role", &["villain"]),
             ("intelligence", &["bookish"]),
             ("themes", &["celestial"]),
@@ -125,7 +133,7 @@ fn drops_filters_in_their_order_and_names_them() {
     assert_eq!(picked["first_name"], "Mira");
     assert_eq!(
         picked["relaxed_filters"],
-        serde_json::json!(["themes", "age", "era"])
+        json!(["themes", "intelligence", "role", "age", "era"])
     );
 }
 
@@ -153,7 +161,7 @@ fn relaxing_puts_back_every_filter_not_part_of_the_conflict() {
         ],
     );
     assert_eq!(picked["first_name"], "Hana");
-    assert_eq!(picked["relaxed_filters"], serde_json::json!(["gender"]));
+    assert_eq!(picked["relaxed_filters"], json!(["gender"]));
 }
 
 #[test]
@@ -162,13 +170,13 @@ fn a_filter_as_a_list_matches_any_of_its_values_in_every_kind_of_field() {
         vec![
             entry("Ann", |e| {
                 e.age = vec!["child".into()];
-                e.intelligence = Some("plain".into());
+                e.commonness = Some("common".into());
                 e.genre = vec!["horror".into()];
             }),
             entry("Bob", |e| {
-                e.gender = Some("male".into());
+                e.gender = vec!["male".into()];
                 e.age = vec!["elder".into()];
-                e.intelligence = Some("bookish".into());
+                e.commonness = Some("rare".into());
                 e.genre = vec!["western".into()];
             }),
         ],
@@ -177,7 +185,7 @@ fn a_filter_as_a_list_matches_any_of_its_values_in_every_kind_of_field() {
     let cases: [(Asked, &str); 4] = [
         (&[("gender", &["male"])], "Bob"),
         (&[("age", &["elder", "nope"])], "Bob"),
-        (&[("intelligence", &["bookish"])], "Bob"),
+        (&[("commonness", &["rare"])], "Bob"),
         (&[("genre", &["western", "nope"])], "Bob"),
     ];
     for (given, name) in cases {
@@ -292,8 +300,8 @@ fn the_surname_never_repeats_the_first_name() {
 
 #[test]
 fn a_surname_of_the_other_gender_is_never_given_but_an_ambiguous_one_takes_any() {
-    let male = vec![entry("Piotr", |e| e.gender = Some("male".into()))];
-    let kowalska = || surname("Kowalska", |e| e.gender = Some("female".into()));
+    let male = vec![entry("Piotr", |e| e.gender = vec!["male".into()])];
+    let kowalska = || surname("Kowalska", |e| e.gender = vec!["female".into()]);
     let both = names(male.clone(), vec![kowalska(), surname("Wojcik", |_| {})]);
     assert_eq!(fresh(&both, &[])["last_name"], "Wojcik");
     assert!(
@@ -302,7 +310,7 @@ fn a_surname_of_the_other_gender_is_never_given_but_an_ambiguous_one_takes_any()
             .is_none()
     );
     let sasha = names(
-        vec![entry("Sasha", |e| e.gender = Some("ambiguous".into()))],
+        vec![entry("Sasha", |e| e.gender = vec!["ambiguous".into()])],
         vec![kowalska()],
     );
     assert_eq!(fresh(&sasha, &[])["last_name"], "Kowalska");
@@ -324,6 +332,7 @@ fn a_genre_makes_fitting_names_likelier_and_leaves_none_out() {
         );
         let picked = pick(
             &all,
+            &Excluded::default(),
             &filters(&[("genre", &["horror"])]),
             used,
             &mut scripted(&[chance, 0.0]),
@@ -368,7 +377,14 @@ fn shares(all: &[Entry], given: &[(&'static str, &[&str])], used: impl Fn() -> U
     let mut count = [0; 3];
     for k in 0..draws {
         let mut draw = |max: u64| (k as f64 / draws as f64 * max as f64) as u64;
-        let picked = pick(&all, &filters(given), &mut used(), &mut draw).unwrap();
+        let picked = pick(
+            &all,
+            &Excluded::default(),
+            &filters(given),
+            &mut used(),
+            &mut draw,
+        )
+        .unwrap();
         count[class_of(picked.first)] += 1;
     }
     count.map(|n| (100.0 * n as f64 / draws as f64).round() as i64)
@@ -390,24 +406,24 @@ fn classes(common: usize, uncommon: usize, rare: usize) -> Vec<Entry> {
 #[test]
 fn the_pick_leans_to_common_names_unless_a_commonness_is_asked() {
     let common = |all: Vec<Entry>| shares(&all, &[], Used::default)[0];
-    assert_eq!(common(classes(10, 10, 10)), 70);
-    assert_eq!(common(classes(10, 5, 20)), 70);
-    assert_eq!(common(classes(8, 1, 1)), 80);
+    assert_eq!(common(classes(20, 10, 10)), 85);
+    assert_eq!(common(classes(10, 5, 20)), 85);
+    assert_eq!(common(classes(18, 1, 1)), 90);
     assert_eq!(
         common(classes(1, 0, 20)),
-        (100.0 * 16.0 / 36.0_f64).round() as i64
+        (100.0 * 36.0 / 56.0_f64).round() as i64
     );
     assert_eq!(
         common(classes(1, 20, 0)),
-        (100.0 * 4.0 / 24.0_f64).round() as i64
+        (100.0 * 6.0 / 26.0_f64).round() as i64
     );
-    // Set from the unused names: an uncommon one 4x a rare one once the common are used.
+    // Set from the unused names: an uncommon one 6x a rare one once the common are used.
     let all = classes(10, 10, 10);
     let common_used = || Used {
         first: (0..10).map(|i| format!("english/common{i}")).collect(),
         last: Default::default(),
     };
-    assert_eq!(shares(&all, &[], common_used), [0, 80, 20]);
+    assert_eq!(shares(&all, &[], common_used), [0, 86, 14]);
     // A commonness asked for keeps the pick even.
     let asked = shares(
         &classes(1, 0, 19),
@@ -415,4 +431,198 @@ fn the_pick_leans_to_common_names_unless_a_commonness_is_asked() {
         Used::default,
     );
     assert_eq!(asked[0], 5);
+}
+
+/// The extension's R12.
+#[test]
+fn an_age_is_no_filter_and_not_relaxed_where_every_era_is_past() {
+    let all = names(
+        vec![
+            entry("Bess", |e| {
+                e.age = vec!["adult".into(), "elder".into()];
+                e.era = vec!["victorian".into()];
+            }),
+            entry("Zoe", |e| e.age = vec!["child".into()]),
+        ],
+        Vec::new(),
+    );
+    let ask = |era: &[&str]| {
+        let picked = fresh(&all, &[("age", &["child"]), ("era", era)]);
+        (
+            picked["first_name"].as_str().unwrap().to_string(),
+            picked["relaxed_filters"].clone(),
+        )
+    };
+    let given = |name: &str, relaxed: Value| (name.to_string(), relaxed);
+    assert_eq!(ask(&["victorian"]), given("Bess", Value::Null));
+    let past = ["victorian", "ancient", "nineteenTwenties", "midcentury"];
+    assert_eq!(ask(&past), given("Bess", Value::Null));
+    assert_eq!(ask(&["contemporary"]), given("Zoe", Value::Null));
+    // A present era among them keeps the age, as does none.
+    assert_eq!(ask(&["victorian", "modern"]), given("Bess", json!(["age"])));
+    assert_eq!(fresh(&all, &[("age", &["child"])])["first_name"], "Zoe");
+    // The age left out does not come back with the era relaxed.
+    assert_eq!(ask(&["midcentury"]).1, json!(["era"]));
+}
+
+/// `n` names, each changed by `change`, which is told its place.
+fn many(prefix: &str, n: usize, change: impl Fn(usize, &mut Entry)) -> Vec<Entry> {
+    (0..n)
+        .map(|i| entry(&format!("{prefix}{i}"), |e| change(i, e)))
+        .collect()
+}
+
+/// The extension's R15-2.
+#[test]
+fn under_twenty_names_the_sound_filters_are_dropped_until_twenty_fit() {
+    // 40 names, the first `n` of them rustic and striking.
+    let mixed = |n: usize| {
+        many("N", 40, |i, e| {
+            if i < n {
+                e.themes = vec!["rustic".into()];
+                e.allure = Some("striking".into());
+            }
+        })
+    };
+    let last = |first: Vec<Entry>, given: Asked| {
+        let all = names(first, vec![surname("Generic", |_| {})]);
+        let none = Excluded::default();
+        let mut used = Used::default();
+        let picked = pick(&all, &none, &filters(given), &mut used, &mut |max| max - 1).unwrap();
+        (picked.first.name.clone(), picked.relaxed)
+    };
+    let asked: Asked = &[("themes", &["rustic"])];
+    let both: Asked = &[("themes", &["rustic"]), ("gender", &["female"])];
+    assert_eq!(last(mixed(19), both).1, ["themes"]);
+    assert_eq!(last(mixed(19), asked).0, "N39");
+    assert_eq!(last(mixed(20), asked), ("N19".to_string(), vec![]));
+    // Dropped in their order, and no further than 20 names need.
+    let mut regal = mixed(20);
+    for (i, entry) in regal.iter_mut().enumerate() {
+        entry.themes = match i < 3 {
+            true => vec!["regal".into()],
+            false => Vec::new(),
+        };
+    }
+    let asked: Asked = &[
+        ("themes", &["regal"]),
+        ("allure", &["striking"]),
+        ("role", &["neutral"]),
+    ];
+    assert_eq!(last(regal, asked), ("N19".to_string(), vec!["themes"]));
+    // No other filter is dropped for a small group of names.
+    let mut few = many("E", 30, |_, _| {});
+    few.push(entry("Nia", |e| {
+        e.gender = vec!["male".into()];
+        e.age = vec!["child".into()];
+        e.commonness = Some("rare".into());
+        e.role = vec!["villain".into()];
+    }));
+    let asked: Asked = &[
+        ("gender", &["male"]),
+        ("age", &["child"]),
+        ("commonness", &["rare"]),
+        ("role", &["villain"]),
+    ];
+    assert_eq!(last(few, asked), ("Nia".to_string(), vec!["role"]));
+    // What conflicted only with one dropped for too few names comes back.
+    let heroes = many("H", 5, |_, e| {
+        e.role = vec!["hero".into()];
+        e.commonness = Some("common".into());
+    });
+    let rare = many("R", 30, |_, e| e.commonness = Some("rare".into()));
+    let asked: Asked = &[("commonness", &["rare"]), ("role", &["hero"])];
+    let picked = last([heroes, rare].concat(), asked);
+    assert_eq!(picked, ("R29".to_string(), vec!["role"]));
+}
+
+/// The extension's "a name of several genders answers with one the request
+/// asked for" and "settling the gender draws only for a name with several left".
+#[test]
+fn a_name_of_several_genders_answers_with_one_and_its_surname_follows() {
+    let several = || vec!["female".into(), "male".into(), "ambiguous".into()];
+    let all = names(
+        vec![entry("Sasha", |e| e.gender = several())],
+        vec![
+            surname("Kovar", |e| e.gender = vec!["male".into()]),
+            surname("Kovarova", |e| e.gender = vec!["female".into()]),
+        ],
+    );
+    let none = Excluded::default();
+    let answers = |given: Asked| {
+        let mut answers = std::collections::BTreeSet::new();
+        for (a, b) in [0.0, 0.5, 0.99].map(|a| [(a, 0.0), (a, 0.99)]).concat() {
+            // The pick, then the gender where it is drawn, then the surname.
+            let (mut draws, shares) = (0, [0.0, a, b]);
+            let mut rng = |max: u64| {
+                draws += 1;
+                (shares[(draws - 1).min(2)] * max as f64) as u64
+            };
+            let mut used = Used::default();
+            let picked = pick(&all, &none, &filters(given), &mut used, &mut rng).unwrap();
+            let relaxed = match picked.relaxed.is_empty() {
+                true => "",
+                false => " relaxed",
+            };
+            answers.insert(format!(
+                "{} {}{relaxed}",
+                picked.gender.unwrap(),
+                picked.last.unwrap().name
+            ));
+        }
+        Vec::from_iter(answers)
+    };
+    let either = ["ambiguous Kovar", "ambiguous Kovarova"];
+    assert_eq!(answers(&[("gender", &["male"])]), ["male Kovar"]);
+    assert_eq!(answers(&[("gender", &["female"])]), ["female Kovarova"]);
+    assert_eq!(answers(&[("gender", &["ambiguous"])]), either);
+    assert_eq!(answers(&[]), ["female Kovarova", "male Kovar"]);
+    assert_eq!(
+        answers(&[("gender", &["nonbinary"])]),
+        ["female Kovarova relaxed", "male Kovar relaxed"]
+    );
+    assert_eq!(
+        answers(&[("gender", &["male", "ambiguous"])]),
+        [either[0], either[1], "male Kovar"]
+    );
+    // It draws only where several are left.
+    let draws = |gender: Vec<String>, given: Asked| {
+        let all = names(
+            vec![entry("Ann", |e| e.gender = gender)],
+            vec![surname("Generic", |_| {})],
+        );
+        let mut asked = Vec::new();
+        let mut rng = |max: u64| {
+            asked.push(max);
+            0
+        };
+        let mut used = Used::default();
+        pick(&all, &none, &filters(given), &mut used, &mut rng).unwrap();
+        asked
+    };
+    assert_eq!(draws(vec!["ambiguous".into()], &[]), [DRAW, 1]);
+    assert_eq!(draws(several(), &[("gender", &["male"])]), [DRAW, 1]);
+    assert_eq!(draws(several(), &[]), [DRAW, 2, 1]);
+}
+
+/// The extension's R15-1.
+#[test]
+fn a_class_the_excluded_names_empty_relaxes_and_a_culture_s_surnames_are_none() {
+    let leo = || entry("Leo", |e| e.commonness = Some("common".into()));
+    let smith = || vec![surname("Smith", |_| {})];
+    let excluded = Excluded::new("Leo, Smith", &[]);
+    let common = filters(&[("commonness", &["common"])]);
+    let all = names(vec![leo(), entry("Ada", |_| {})], smith());
+    let mut used = Used::default();
+    let picked = pick(&all, &excluded, &common, &mut used, &mut |_| 0).unwrap();
+    assert_eq!(picked.first.name, "Ada");
+    assert_eq!(picked.relaxed, ["commonness"]);
+    assert!(picked.last.is_none());
+    // A list that empties all first names fails.
+    let none = names(vec![leo()], smith());
+    let failed = pick(&none, &excluded, &common, &mut used, &mut |_| 0);
+    assert_eq!(
+        failed.err().unwrap().to_string(),
+        "No first names to pick from"
+    );
 }

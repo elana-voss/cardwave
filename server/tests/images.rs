@@ -1,6 +1,7 @@
 //! Pictures made by a model: the image model kept, an address's image models
 //! listed, and a picture made for a chat through OpenAI's image API,
-//! OpenRouter's and a ComfyUI, and made anew of words changed. No test asks a provider or a ComfyUI: `Api`
+//! OpenRouter's and a ComfyUI, and made anew of words changed; a picture made small,
+//! and a card's pictures of all its chats. No test asks a provider or a ComfyUI: `Api`
 //! stand-ins answer the askings in turn, the worker model's at the chat
 //! provider's address. A stand-in is asked first whether it is a ComfyUI
 //! (`/system_stats`), then whether an Automatic1111 (`/sdapi/v1/sd-models`,
@@ -13,8 +14,9 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use common::api::{Api, JSON, Says, says};
 use common::server::{Server, start};
-use cw_chat::images;
+use cw_chat::images::{self, Storage};
 use cw_provider::images::Whom;
+use reqwest::Method;
 use serde_json::{Value, json};
 
 /// The worker model's whole answer, the words for a picture.
@@ -459,4 +461,167 @@ fn the_chat_model_is_told_of_a_picture_sent_in_words_it_cannot_take_for_its_own(
         told.starts_with('[') && told.contains("a lighthouse at night"),
         "{told}"
     );
+}
+
+/// A message of the character's in the chat `chat`, which shows a picture where `drawn`.
+async fn says_in(server: &Server, chat: &str, drawn: bool) -> i64 {
+    let said = json!({ "content": "Mira says", "role": "assistant" });
+    let (status, message) = server.post(&format!("{chat}/messages"), said).await;
+    assert_eq!(status, 201, "{message}");
+    let id = message["id"].as_i64().unwrap();
+    if drawn {
+        server
+            .db()
+            .keep_picture(id, &common::picture(), "a lighthouse")
+            .unwrap();
+    }
+    id
+}
+
+/// Each of the card's pictures by its message, the newest first, and the message its chat is opened at.
+async fn drawn_of(server: &Server, card: i64) -> Vec<(i64, i64)> {
+    let (status, pictures) = server
+        .get(&format!("/api/cards/{card}/chat-pictures"))
+        .await;
+    assert_eq!(status, 200, "{pictures}");
+    let id = |picture: &Value, name: &str| picture[name].as_i64().unwrap();
+    let pictures = pictures.as_array().unwrap();
+    pictures
+        .iter()
+        .map(|picture| (id(picture, "message_id"), id(picture, "open_at")))
+        .collect()
+}
+
+/// Another version of `message`, which the chat then shows.
+async fn another(server: &Server, message: i64) -> i64 {
+    let (status, version) = server
+        .post(
+            &format!("/api/messages/{message}/swipes"),
+            json!({ "content": "Another way" }),
+        )
+        .await;
+    assert_eq!(status, 201, "{version}");
+    version["id"].as_i64().unwrap()
+}
+
+#[tokio::test]
+async fn a_cards_pictures_are_those_of_all_its_chats() {
+    let server = start().await;
+    let (card, version) = server.add_card(common::card_file(), false).await;
+    let (other, other_version) = server.add_card(common::card_copy(), false).await;
+    let view = server.chat_with(&[(version, "mira")], 0).await;
+    let first = format!("/api/chats/{}", view["chat"]["id"]);
+    assert_eq!(drawn_of(&server, card).await, []);
+    let one = says_in(&server, &first, true).await;
+    let (_, pictures) = server
+        .get(&format!("/api/cards/{card}/chat-pictures"))
+        .await;
+    let picture = &pictures[0];
+    assert_eq!(picture["chat_id"], view["chat"]["id"]);
+    assert_eq!(picture["chat_title"], view["chat"]["title"]);
+    assert!(picture["created_at"].as_i64().unwrap() > 0, "{picture}");
+
+    // A chat of two cards under both, and one with the card's next version.
+    let view = server
+        .chat_with(&[(version, "mira"), (other_version, "mira")], 0)
+        .await;
+    let both = format!("/api/chats/{}", view["chat"]["id"]);
+    let two = says_in(&server, &both, true).await;
+    let (status, edited) = server
+        .edit_card(&json!(card), |form| {
+            form["characters"][0]["personality"][0]["text"] = json!("Warm.")
+        })
+        .await;
+    assert_eq!(status, 200, "{edited}");
+    let (_, shown) = server.get(&format!("/api/cards/{card}")).await;
+    let newer = shown["card"]["version_id"].as_i64().unwrap();
+    assert_ne!(newer, version);
+    let view = server.chat_with(&[(newer, "mira")], 0).await;
+    let third = format!("/api/chats/{}", view["chat"]["id"]);
+    let three = says_in(&server, &third, true).await;
+    let all = [(three, three), (two, two), (one, one)];
+    assert_eq!(drawn_of(&server, card).await, all);
+    assert_eq!(drawn_of(&server, other).await, [(two, two)]);
+
+    // An archived chat's stay; those of one in the Trash and of a deleted message do not.
+    server.patch(&first, json!({ "archived": true })).await;
+    server.patch(&both, json!({ "trashed": true })).await;
+    assert_eq!(drawn_of(&server, card).await, [(three, three), (one, one)]);
+    let gone = format!("/api/messages/{three}");
+    assert!(server.call(Method::DELETE, &gone, None).await.0 < 300);
+    assert_eq!(drawn_of(&server, card).await, [(one, one)]);
+
+    // Another account sees no card of this one's, nor its pictures.
+    let mut ada = common::server::device(&server, false).await;
+    let of_mine = format!("/api/cards/{card}/chat-pictures");
+    assert_eq!(ada.get(&of_mine).await.0, 404);
+}
+
+#[tokio::test]
+async fn a_cards_picture_tells_where_its_chat_shows_it() {
+    let server = start().await;
+    let (card, version) = server.add_card(common::card_file(), false).await;
+    let view = server.chat_with(&[(version, "mira")], 0).await;
+    let chat = format!("/api/chats/{}", view["chat"]["id"]);
+    let greeting = view["messages"][0]["id"].as_i64().unwrap();
+    let one = says_in(&server, &chat, true).await;
+    let between = says_in(&server, &chat, false).await;
+    let two = says_in(&server, &chat, true).await;
+    assert_eq!(drawn_of(&server, card).await, [(two, two), (one, one)]);
+
+    // Under another version: at the version the chat shows in its place.
+    let instead = another(&server, between).await;
+    assert_eq!(drawn_of(&server, card).await, [(two, instead), (one, one)]);
+    let elsewhere = another(&server, one).await;
+    let both = [(two, elsewhere), (one, elsewhere)];
+    assert_eq!(drawn_of(&server, card).await, both);
+
+    // The chat gone back to before it: at its last message.
+    let back = json!({ "message_id": greeting });
+    assert!(server.put(&format!("{chat}/head"), back).await.0 < 300);
+    let both = [(two, greeting), (one, greeting)];
+    assert_eq!(drawn_of(&server, card).await, both);
+
+    // Under another first message: at the one the chat shows.
+    let begun = another(&server, greeting).await;
+    let both = [(two, begun), (one, begun)];
+    assert_eq!(drawn_of(&server, card).await, both);
+}
+
+#[tokio::test]
+async fn a_picture_is_answered_small_and_kept_where_its_time_is_named() {
+    let server = start().await;
+    let (_, version) = server.add_card(common::card_file(), false).await;
+    let view = server.chat_with(&[(version, "mira")], 0).await;
+    let chat = format!("/api/chats/{}", view["chat"]["id"]);
+    let message = says_in(&server, &chat, false).await;
+    let whole = common::photo(1024, 768, None);
+    server
+        .db()
+        .keep_picture(message, &whole, "a lighthouse")
+        .unwrap();
+    let path = format!("/api/messages/{message}/picture");
+
+    let (headers, small) = server
+        .download(&format!("{path}?size=320x320&at=1764000000000"))
+        .await;
+    assert!(small.len() < whole.len(), "{}", small.len());
+    let drawn = image::load_from_memory(&small).unwrap();
+    assert_eq!((drawn.width(), drawn.height()), (427, 320));
+    assert_eq!(headers["content-type"], "image/jpeg");
+    let kept = "private, max-age=31536000, immutable";
+    assert_eq!(headers["cache-control"], kept);
+
+    // Its number alone may come again, so neither is kept without the time.
+    let (headers, same) = server.download(&format!("{path}?size=320x320")).await;
+    assert_eq!(same, small);
+    assert_eq!(headers["cache-control"], "private, no-cache");
+    let (headers, data) = server.download(&path).await;
+    assert_eq!(data, whole);
+    assert_eq!(headers["cache-control"], "private, no-cache");
+
+    // One no larger than that is answered as it is.
+    let little = says_in(&server, &chat, true).await;
+    let path = format!("/api/messages/{little}/picture?size=320x320");
+    assert_eq!(server.download(&path).await.1, common::picture());
 }

@@ -335,10 +335,8 @@ fn in_a_group_chat_the_other_characters_lines_carry_their_names() {
 
     chats::append(db, me, chat_id, &user("Thanks.")).unwrap();
     let line = NewMessage {
-        role: Role::Assistant,
         speaker_id: Some(bare),
-        content: "Mind the step.",
-        complete: true,
+        ..NewMessage::new(Role::Assistant, "Mind the step.")
     };
     chats::append(db, me, chat_id, &line).unwrap();
 
@@ -380,10 +378,8 @@ fn in_a_group_chat_the_other_characters_lines_carry_their_names() {
     let elsewhere = chat_with_mira(&scratch, None, 0);
     let stranger = chats::participants(db, me, elsewhere).unwrap()[0].id;
     let foreign = NewMessage {
-        role: Role::Assistant,
         speaker_id: Some(stranger),
-        content: "Hello.",
-        complete: true,
+        ..NewMessage::new(Role::Assistant, "Hello.")
     };
     assert!(chats::append(db, me, chat_id, &foreign).is_err());
 
@@ -688,8 +684,8 @@ fn a_reply_that_ends_without_text_is_removed() {
     // With text it is a complete message; nobody else can end it.
     let half = chats::append(db, me, chat_id, &writing("")).unwrap();
     let sam = users::create(db, "sam").unwrap();
-    assert!(chats::finish_reply(db, sam, half, "The causeway", None, Some(asked)).is_err());
-    let done = chats::finish_reply(db, me, half, "The causeway", None, Some(asked))
+    assert!(chats::finish_reply(db, sam, half, "The causeway", None, Some(asked), true).is_err());
+    let done = chats::finish_reply(db, me, half, "The causeway", None, Some(asked), true)
         .unwrap()
         .unwrap();
     assert_eq!(
@@ -701,7 +697,7 @@ fn a_reply_that_ends_without_text_is_removed() {
     chats::set_head(db, me, chat_id, asked).unwrap();
     let empty = chats::append(db, me, chat_id, &writing("")).unwrap();
     assert!(
-        chats::finish_reply(db, me, empty, " \n", None, Some(asked))
+        chats::finish_reply(db, me, empty, " \n", None, Some(asked), true)
             .unwrap()
             .is_none()
     );
@@ -711,7 +707,7 @@ fn a_reply_that_ends_without_text_is_removed() {
     );
 
     // Ended once, it cannot be ended again.
-    assert!(chats::finish_reply(db, me, half, "", None, Some(asked)).is_err());
+    assert!(chats::finish_reply(db, me, half, "", None, Some(asked), true).is_err());
     assert_eq!(chats::swipes(db, me, half).unwrap().len(), 1);
 }
 
@@ -746,7 +742,7 @@ fn a_chat_takes_nothing_else_while_a_reply_is_generated() {
             .content,
         "The ti"
     );
-    chats::finish_reply(db, me, half, "The tide.", None, Some(first))
+    chats::finish_reply(db, me, half, "The tide.", None, Some(first), true)
         .unwrap()
         .unwrap();
     assert!(chats::write_reply(db, me, half, "The tide. And").is_err());
@@ -766,6 +762,23 @@ fn a_chat_takes_nothing_else_while_a_reply_is_generated() {
     );
     assert!(chats::finish_abandoned(db, me, chat_id).unwrap().is_empty());
     chats::append(db, me, chat_id, &user("Hello again?")).unwrap();
+}
+
+#[test]
+fn a_reply_cut_off_by_a_restart_with_words_is_unread() {
+    let scratch = Scratch::new();
+    let (db, me) = (&scratch.db, scratch.user);
+    let chat_id = chat_with_mira(&scratch, None, 0);
+    chats::append(db, me, chat_id, &user("Why tonight?")).unwrap();
+    chats::append(db, me, chat_id, &writing("The cause")).unwrap();
+    let other = chat_with_mira(&scratch, None, 0);
+    chats::append(db, me, other, &user("And you?")).unwrap();
+    chats::append(db, me, other, &writing("")).unwrap();
+
+    chats::finish_interrupted(db).unwrap();
+    // `seen` answers whether the chat was unread.
+    assert!(chats::seen(db, me, chat_id).unwrap());
+    assert!(!chats::seen(db, me, other).unwrap());
 }
 
 #[test]
@@ -811,4 +824,56 @@ fn replies_cut_off_by_a_restart_are_ended() {
     );
     assert_eq!(chats::swipes(db, me, first).unwrap().len(), 1);
     assert_eq!(count(&scratch, "messages where complete = 0"), 0);
+}
+
+/// A reply whose first round went without the tools' definitions and note
+/// keeps the estimate of what went, and the provider's count held to it
+/// gives the chat's next prompts the true ratio: the finding 1 of 180's review
+/// (estimate 1000 of which tools 200, counted 800: ratio 1.0, not 0.8).
+#[test]
+fn a_count_of_a_prompt_sent_without_its_tools_keeps_the_true_ratio() {
+    let scratch = Scratch::new();
+    let (db, me) = (&scratch.db, scratch.user);
+    let chat_id = chat_with_mira(&scratch, None, 0);
+    let asked = chats::append(db, me, chat_id, &user("Why tonight?")).unwrap();
+    let chat = chats::get(db, me, chat_id).unwrap().unwrap();
+    let inputs = chats::prompt_inputs_after(db, me, &chat, None, Some(asked)).unwrap();
+    let answered = |tools: usize, first: chats::FirstRound| {
+        let id = chats::append(db, me, chat_id, &reply("The causeway.")).unwrap();
+        let sent = chats::Sent {
+            card: 400,
+            history: 600,
+            ..chats::Sent::default()
+        };
+        let context = chats::ContextUse {
+            used: 1000,
+            size: 8192,
+        };
+        let fitted = chats::Fitted {
+            context,
+            sent,
+            tools,
+            ..common::fitted()
+        };
+        chats::save_used(db, me, id, &inputs, &[], fitted).unwrap();
+        chats::set_model(db, me, id, "m", "p").unwrap();
+        let kept = chats::save_reported(db, me, id, fitted, first).unwrap();
+        let window = chats::window(db, me, chat_id, 8192, "m", "p").unwrap();
+        (kept, window.ratio, chats::view(db, me, id).unwrap())
+    };
+    let without = |reported| chats::FirstRound {
+        without_tools: true,
+        reported: Some(reported),
+    };
+    let (kept, ratio, view) = answered(200, without(800));
+    assert_eq!((kept, ratio), (true, Some(1.0)));
+    // Kept without the tools, which were the card's: the count equals the
+    // estimate, so the view shows the parts unscaled.
+    let shown = view.sent.unwrap();
+    assert_eq!((shown.card, shown.history), (200, 600));
+    assert_eq!(view.context.unwrap().used, 800);
+    // A count far below the whole estimate but plausible against what went is kept.
+    let (kept, ratio, _) = answered(700, without(250));
+    assert!(kept);
+    assert!((ratio.unwrap() - 250.0 / 300.0).abs() < 1e-9, "{ratio:?}");
 }

@@ -5,8 +5,6 @@
 mod common;
 
 use common::server::{Server, answer, event, start};
-use cw_key::FILE_NAME;
-use cw_store::Db;
 use futures_util::StreamExt;
 use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite::Message;
@@ -302,23 +300,13 @@ async fn server_locked(server: &Server) -> bool {
     server.get("/api/lock").await.1["locked"].as_bool().unwrap()
 }
 
-/// The database of `server`, opened beside it, to plant what the API cannot.
-fn database(server: &Server) -> Db {
-    let options = server.options();
-    Db::open(
-        &options.data_dir.join(FILE_NAME),
-        options.key.given().unwrap(),
-    )
-    .unwrap()
-}
-
 #[tokio::test]
 async fn a_backup_restored_is_tidied_as_at_a_start() {
     let first = start().await;
     let (status, imported) = first.upload("/api/cards", common::card_file()).await;
     assert_eq!(status, 201, "{imported}");
     // A card waiting to be described when the backup was made: nothing describes it on the other computer.
-    database(&first)
+    first.db()
         .with(|c| {
             c.execute(
                 "insert into card_descriptions (card_id, state, updated_at) values (?1, 'queued', 0)",
@@ -330,7 +318,8 @@ async fn a_backup_restored_is_tidied_as_at_a_start() {
 
     let second = start().await;
     assert_eq!(second.restore(file, Some("harbour lights")).await.0, 204);
-    let queued: i64 = database(&second)
+    let queued: i64 = second
+        .db()
         .with(|c| {
             c.query_row(
                 "select count(*) from card_descriptions where state = 'queued'",

@@ -71,6 +71,16 @@ pub enum PageEvent {
     Chat {
         id: i64,
     },
+    /// A reply began or ended in the chat, or its unread reply was seen: its
+    /// marks as they now stand, which a list of chats (the Chats list, the
+    /// rail's latest) sets without reading anew.
+    Activity {
+        chat_id: i64,
+        /// A reply is being written in it.
+        writing: bool,
+        /// A reply ended in it since the user last had it in view.
+        unread: bool,
+    },
     /// A tool the model wrote was switched on or off, deleted, or put back. A
     /// page that shows the written tools, or whether a chat offers a tool,
     /// reads it anew.

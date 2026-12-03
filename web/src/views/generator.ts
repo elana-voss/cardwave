@@ -9,6 +9,7 @@
 // button reads "Writing the character…" and Stop beside it hangs up, which gives the page back as it was; then the new
 // card's page opens. A failure stands in red over the button with the picks kept. Leaving the page stops it too.
 import { wording } from "../language/language";
+import { setOff, setFieldOff } from "../off";
 import { generateCard } from "../api/client";
 import type { Age } from "../api/generated/Age";
 import type { Build } from "../api/generated/Build";
@@ -167,7 +168,8 @@ export function generatorView(): View {
 
   /** The page as it is while the card is written, or given back. */
   function busy(now: boolean): void {
-    fieldset.disabled = make.disabled = now;
+    setFieldOff(fieldset, now);
+    setOff(make, now ? wording("off-wait") : null);
     make.textContent = now ? wording("gen-writing") : wording("gen-make");
     stop.hidden = !now;
   }

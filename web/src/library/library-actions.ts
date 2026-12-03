@@ -197,7 +197,8 @@ export const exportChatLine = (chatId: number, what: string, run: Run): MenuItem
  * The lines of a card's menu (board "Card's picture"): in the desktop app make it the companion, add a document,
  * export it, archive it or take it back out, and delete it. `reload` shows the screen anew after a change. Deleting moves the
  * card to the trash; a screen that cannot go on showing it passes its own
- * `remove`. A screen that shows one of the card's characters names it, for the export.
+ * `remove`. A screen that shows one of the card's characters names it, for the export. The Character page's `own`
+ * lines come first in the group under the rule.
  */
 export function cardItems(
   card: CardSummary,
@@ -205,6 +206,7 @@ export function cardItems(
   reload: () => Promise<void>,
   remove?: () => void,
   character?: Character,
+  own: MenuItem[] = [],
 ): MenuItem[] {
   const put = undoable(cardTitle(card.title), run, async (flags) => {
     await changeCard(card.id, flags);
@@ -215,6 +217,6 @@ export function cardItems(
   const exported: MenuItem = { label: wording("library-actions-export-card"), shape: "export", action: () => run(() => exportTo(card, character)) };
   // The Character page's menu in its own order (design.md, "Card page"); the library's as its rows' "…" (design.md, "List rows").
   // There Add a document ends the "Add …" group, and the card's own lines stand under a rule of their own.
-  if (remove) return [add, ...[...companion, exported, archiveLine(card.archived, put)].map((item, at) => ({ ...item, apart: at === 0 })), trashItem(remove)];
+  if (remove) return [add, ...[...own, ...companion, exported, archiveLine(card.archived, put)].map((item, at) => ({ ...item, apart: at === 0 })), trashItem(remove)];
   return [archiveLine(card.archived, put), exported, add, ...companion, deleteLine(put)];
 }

@@ -10,6 +10,7 @@
 //! proxy would look the names up itself. `public` is the one check of what
 //! is on the open internet, for a lookup and for an address that is a number.
 //! Every client drops an unused connection before its server would (`IDLE`).
+//! A test's stand-in server is asked a public address at `stand_in_address`.
 
 use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
@@ -166,6 +167,14 @@ pub async fn addresses(host: &str, keep: fn(IpAddr) -> bool) -> std::io::Result<
         .collect())
 }
 
+/// `address` (`https://host/path`, or `http://`) as a test's stand-in server
+/// at `at` is asked it: `<at>/host/path`, so that no test asks the real host.
+pub fn stand_in_address(at: &str, address: &str) -> String {
+    let at = at.trim_end_matches('/');
+    let unschemed = address.split_once("://").map_or(address, |(_, rest)| rest);
+    format!("{at}/{unschemed}")
+}
+
 /// Looks names up past a `Lookup`.
 struct Checked(Lookup);
 
@@ -220,5 +229,13 @@ mod tests {
         tokio::time::sleep(IDLE + Duration::from_millis(500)).await;
         client.get(&url).send().await.unwrap().text().await.unwrap();
         assert_eq!(taken.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn an_address_keeps_its_host_path_and_query_under_the_stand_in() {
+        assert_eq!(
+            stand_in_address("http://a/", "http://b.org/p?q=1"),
+            "http://a/b.org/p?q=1"
+        );
     }
 }

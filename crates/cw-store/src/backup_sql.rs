@@ -47,12 +47,11 @@ impl Storage for Db {
     fn replace_with(&self, restored: &Db, key: &DbKey) -> anyhow::Result<()> {
         let done = restored.with(|from| {
             from.pragma_update(None, "rekey", format!("x'{}'", key.to_hex()))?;
-            // The caches go while the live connection is still held: no search reads old vectors meanwhile.
+            // The vectors held go while the live connection is still held: no search reads old vectors meanwhile.
             self.with(|live| {
                 let done = whole(from, live)?;
                 if done {
-                    *self.card_vectors() = None;
-                    *self.text_vectors() = None;
+                    self.vectors.forget();
                 }
                 Ok(done)
             })

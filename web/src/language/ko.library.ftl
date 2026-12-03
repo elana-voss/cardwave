@@ -162,6 +162,11 @@ library-actions-add-lorebook-sub = AI가 채팅하면서 찾아보는 세계에 
 library-actions-export = 내보내기
 library-actions-export-card = 카드 파일로 내보내기
 
+## play-as (card/play-as.ts)
+
+play-as = 이 캐릭터로 플레이
+play-as-done = 이제 “{ $name }” 캐릭터가 내 페르소나에 있어요.
+
 ## list-screen (library/list-screen.ts)
 
 list-screen-all = 전체
@@ -312,6 +317,13 @@ card-box-3d-figure = 3D 피규어
 card-box-none-the-companion-shows = 아직 없어요 · Cardwave의 기본 피규어가 캐릭터를 대신해요
 card-box-expressions-none = 아직 없어요 · 채팅에 캐릭터 사진이 보여요
 card-box-this-cards-chats = 이 캐릭터의 채팅
+card-pictures = 채팅의 그림
+card-pictures-all-chats = 모든 채팅
+card-pictures-from = { $chat }에서
+card-pictures-picture-from = { $chat }의 그림, { $when }
+card-pictures-newer = 더 새로운 그림
+card-pictures-older = 더 오래된 그림
+card-pictures-show-all = 모든 그림 보기
 
 ## importing (library/importing.ts)
 

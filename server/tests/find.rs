@@ -183,7 +183,7 @@ async fn a_lorebook_is_found_by_its_name_and_an_entry_by_its_keywords_and_conten
 }
 
 #[tokio::test]
-async fn a_chat_is_found_by_its_title_and_characters_not_its_messages() {
+async fn a_chat_itself_is_found_by_its_title_and_characters_alone() {
     let server = start().await;
     let (_, card) = server.upload("/api/cards", common::card_file()).await;
     let new = json!({ "characters": [{ "version_id": card["version_id"], "character": "mira" }] });
@@ -204,7 +204,11 @@ async fn a_chat_is_found_by_its_title_and_characters_not_its_messages() {
         (&chats[0]["id"], &chats[0]["names"], &chats[0]["picture"]),
         (&chat, &json!(["Mira"]), &card["version_id"])
     );
-    assert!(find(&server, "pineapple").await.is_empty());
+    let found = hits(&server, "pineapple", false).await;
+    assert!(
+        found.iter().all(|hit| hit["kind"] == "message"),
+        "{found:?}"
+    );
     // The first eight words count, as for every other kind.
     let found = hits(
         &server,
@@ -390,4 +394,143 @@ async fn a_document_in_the_trash_is_not_found_by_meaning_nor_hides_one_less_near
     assert_eq!(server.patch(&path, trashed).await.0, 200);
     let found = until_found(&server, "ocean", |found| named(found, "Far.txt")).await;
     assert!(!named(&found, "Near.txt"), "{found:?}");
+}
+
+/// A chat with Mira. Answers its ID, hers in it and the version of her card.
+async fn chat_with_mira(server: &Server) -> (Value, Value, Value) {
+    let (_, card) = server.upload("/api/cards", common::card_file()).await;
+    let new = json!({ "characters": [{ "version_id": card["version_id"], "character": "mira" }] });
+    let (status, view) = server.post("/api/chats", new).await;
+    assert_eq!(status, 201, "{view}");
+    let speaker = view["chat"]["characters"][0]["id"].clone();
+    (
+        view["chat"]["id"].clone(),
+        speaker,
+        card["version_id"].clone(),
+    )
+}
+
+/// A message of the chat, the user's or the `speaker`'s. Answers its ID.
+async fn say(server: &Server, chat: &Value, speaker: Option<&Value>, content: &str) -> i64 {
+    let message = match speaker {
+        Some(speaker) => json!({ "content": content, "role": "assistant", "speaker_id": speaker }),
+        None => json!({ "content": content }),
+    };
+    let (status, made) = server
+        .post(&format!("/api/chats/{chat}/messages"), message)
+        .await;
+    assert_eq!(status, 201, "{made}");
+    made["id"].as_i64().unwrap()
+}
+
+/// Another version of the message `id`, which its chat then shows.
+async fn swipe(server: &Server, id: i64, content: &str) -> i64 {
+    let (status, made) = server
+        .post(
+            &format!("/api/messages/{id}/swipes"),
+            json!({ "content": content }),
+        )
+        .await;
+    assert_eq!(status, 201, "{made}");
+    made["id"].as_i64().unwrap()
+}
+
+/// The messages among `found`, by their IDs.
+fn messages(found: &[Value]) -> Vec<i64> {
+    let of_kind = found.iter().filter(|hit| hit["kind"] == "message");
+    of_kind
+        .map(|hit| hit["part"].as_str().unwrap().parse().unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn a_chats_messages_are_found_by_their_words_in_the_branch_it_shows() {
+    let server = start().await;
+    let (chat, mira, version) = chat_with_mira(&server).await;
+    let asked = say(&server, &chat, None, "Who lit the Zeppelin's lamp?").await;
+    let reply = say(
+        &server,
+        &chat,
+        Some(&mira),
+        "The zeppelin left, with the anchovies.",
+    )
+    .await;
+    let swiped = swipe(&server, reply, "No zeppelin was ever here.").await;
+
+    // The newest first, each as its chat; of a character's the picture.
+    let found = hits(&server, "zeppelin", false).await;
+    assert_eq!(messages(&found), [swiped, asked], "{found:?}");
+    assert_eq!(
+        (
+            &found[0]["id"],
+            &found[0]["names"],
+            &found[0]["picture"],
+            &found[0]["line"]
+        ),
+        (
+            &chat,
+            &json!(["Mira"]),
+            &version,
+            &json!("No zeppelin was ever here.")
+        )
+    );
+    assert_eq!(found[1]["picture"], Value::Null);
+    // A version swiped away is not.
+    assert!(find(&server, "anchovies").await.is_empty());
+    // Nor is another account's, nor one written.
+    let mut ada = common::server::device(&server, false).await;
+    assert_eq!(ada.get("/api/find?q=zeppelin").await, (200, json!([])));
+    server.plant(|conn| conn.execute("update messages set complete = 0 where id = ?1", [swiped]));
+    assert_eq!(messages(&hits(&server, "zeppelin", false).await), [asked]);
+
+    // However many newer ones the chat does not show.
+    server.plant(|conn| conn.execute("update messages set complete = 1 where id = ?1", [swiped]));
+    server.plant(|conn| {
+        conn.execute(
+            "with recursive n (n) as (select 1 union all select n + 1 from n where n < 700)
+             insert into messages (chat_id, role, content, created_at) select ?1, 'user', 'A zeppelin', 0 from n",
+            [chat.as_i64()],
+        )
+    });
+    assert_eq!(
+        messages(&hits(&server, "zeppelin", false).await),
+        [swiped, asked]
+    );
+
+    // Nor one of a chat in the Trash.
+    let (status, body) = server
+        .patch(&format!("/api/chats/{chat}"), json!({ "trashed": true }))
+        .await;
+    assert_eq!(status, 200, "{body}");
+    assert!(find(&server, "zeppelin").await.is_empty());
+}
+
+#[tokio::test]
+async fn a_message_is_found_by_its_meaning_and_read_anew_when_rewritten() {
+    let stand_in = Embedder::start().await;
+    let server = start_searching(stand_in.setup()).await;
+    let (status, _) = server.post("/api/search/download", json!({})).await;
+    assert_eq!(status, 200);
+    let (chat, mira, _) = chat_with_mira(&server).await;
+    let away = say(&server, &chat, Some(&mira), "The harbor sleeps.").await;
+    let told = swipe(&server, away, "She sails the waves.").await;
+    let found = until_found(&server, "ocean", |found| !messages(found).is_empty()).await;
+    assert_eq!(messages(&found), [told], "{found:?}");
+    let hit = found.iter().find(|hit| hit["kind"] == "message").unwrap();
+    assert_eq!(
+        (&hit["id"], &hit["line"]),
+        (&chat, &json!("She sails the waves."))
+    );
+    assert!(messages(&hits(&server, "ocean", false).await).is_empty());
+
+    let (status, body) = server
+        .patch(
+            &format!("/api/messages/{told}"),
+            json!({ "content": "She walks among the trees and the moss." }),
+        )
+        .await;
+    assert_eq!(status, 200, "{body}");
+    let found = until_found(&server, "forest", |found| messages(found) == [told]).await;
+    assert!(!found.is_empty());
+    assert!(messages(&hits(&server, "ocean", true).await).is_empty());
 }

@@ -10,7 +10,7 @@
 //! `Size` is the sizes, each called by the pixels of its box on the wire
 //! (`ThumbnailSize` in the UI); `shrink` scales a PNG down with the crate
 //! `image`, as a JPEG, or as a PNG where it is see-through (`scale_down` any
-//! picture, upright, as a chat's attached one is); `kept` and `make`
+//! picture, upright, as a chat's attached one is, to the size `fitted` gives); `kept` and `make`
 //! read and keep them (`Storage`, the table `thumbnails`); who makes a
 //! small picture takes a turn first (`Turns`, a `Turn`) and hands it to `make`,
 //! as `small_image` in `api/cards.rs` does; `remove_unasked` runs at the
@@ -278,8 +278,8 @@ fn written<P: PixelWithColorType<Subpixel = u8>>(
 
 /// Width and height of a picture scaled down until it just fills `frame`: one
 /// side as long as the frame's, the other no shorter. `None` for a picture
-/// that would have to grow, or stay as it is, for that.
-fn fitted((width, height): (u32, u32), (wide, high): (u32, u32)) -> Option<(u32, u32)> {
+/// that would have to grow, or stay as it is, for that. A size for `scale_down`.
+pub fn fitted((width, height): (u32, u32), (wide, high): (u32, u32)) -> Option<(u32, u32)> {
     let scale = f64::max(
         f64::from(wide) / f64::from(width),
         f64::from(high) / f64::from(height),

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { isOff, offReason } from "../off";
 
 const started: number[] = [];
 /** The companion's settings as stored, and the changes saved. */
@@ -15,6 +16,7 @@ const held: { generate?: Promise<void> } = {};
 const viewed: number[] = [];
 vi.mock("../api/client", () => ({
   avatarUrl: () => "",
+  seeChat: async () => {},
   cardChats: async () => {
     if (failing.chats) throw new Error("not answering");
     return chats;
@@ -41,9 +43,9 @@ vi.mock("../api/client", () => ({
 /** What was read aloud, and how to end each reading. */
 const read: { text: string; card?: number; ended: () => void }[] = [];
 vi.mock("../voice/voice", () => ({
-  spoken: (text: string) => text.replaceAll("*", ""),
+  inVoices: (text: string, card?: number) => [{ text: text.replaceAll("*", ""), reader: { card } }],
   stopReading: () => {},
-  readAloud: (text: string, _rate: number, ended: () => void, reader: { card?: number }) => {
+  readAloud: ([{ text, reader }]: { text: string; reader: { card?: number } }[], _rate: number, ended: () => void) => {
     read.push({ text, card: reader.card, ended });
     return () => {};
   },
@@ -205,8 +207,8 @@ describe("the compact chat", () => {
     const chat = compactChat(3, hooks);
     await chat.open();
     const speaker = chat.node.querySelectorAll<HTMLButtonElement>("header button")[1];
-    await vi.waitFor(() => expect(speaker.disabled).toBe(true));
-    expect(speaker.title).toMatch(/Voices/);
+    await vi.waitFor(() => expect(isOff(speaker)).toBe(true));
+    expect(offReason(speaker)).toMatch(/Voices/);
   });
 
   it("asks the server again for its chat after a failed search", async () => {

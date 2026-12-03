@@ -265,7 +265,7 @@ a.tab {
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   gap: var(--s18) var(--s16);
 }
-.item.plain-told {
+.item.text-line {
   padding-block: var(--s12) var(--s14);
 }
 dialog.dialog.own-css-dialog {
@@ -695,3 +695,18 @@ dialog.dialog.expressions-dialog {
 }
 
 
+
+/* The reason a greyed-out button cannot be used (off.ts): the design system's tooltip, in the top layer by the
+   window, so the popover's own place, frame and margin go; a long reason wraps inside the window (Claude). */
+.off-tip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  border: 0;
+  max-width: min(320px, calc(100vw - 12px));
+  white-space: normal;
+}
+.off-tip[hidden] { display: none; }
+/* A greyed-out select field, picture button, text button or list row, as the design system greys one the browser
+   disables (cardwave.css); a row keeps its pointer, which cardwave.css takes, so pointing at it shows why (Claude). */
+:is(.selectbtn, .rbtn, .textbtn, button.item)[aria-disabled=true] { opacity: .45; cursor: default; pointer-events: auto; }

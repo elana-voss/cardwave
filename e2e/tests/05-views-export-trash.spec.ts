@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { button, chooseView, expect, test, viewLine } from "../test";
 import { cardFile, ccv4File, readCard, type CardParts } from "../card";
-import { setSettings } from "../stored";
+import { setSettings, chatWith } from "../stored";
 
 // The library's three views (list, Gallery and Discovery, chosen in the view menu), a card's export from its row, with the texts'
 // history where the switch in Settings › Data asks for it, and the Trash's Restore of a card with its chats.
@@ -256,15 +256,6 @@ test("Chat message colours picked in the view menu mark a character's chat at on
 // The Trash.
 
 const trashRow = (page: Page, title: string) => page.locator(".trash .row", { hasText: title });
-
-/** Starts a chat with a card's first character, past the page. Returns the chat's id. */
-async function chatWith(request: APIRequestContext, card: number): Promise<number> {
-  const detail = await (await request.get(`/api/cards/${card}`)).json();
-  const characters = [{ version_id: detail.card.version_id, character: detail.characters[0].id }];
-  const response = await request.post("/api/chats", { data: { characters } });
-  expect(response.status()).toBe(201);
-  return (await response.json()).chat.id;
-}
 
 const chats: Record<"vera" | "vito", number> = { vera: 0, vito: 0 };
 

@@ -11,6 +11,7 @@
 // (`pickModel` of api/client.ts). Search and Voice have first the group "This computer" with its downloaded
 // model (`ProvidersView.own`, as the server names it), which takes the kind back from its provider (`unpickKind`).
 import { pickModel, providerModels, unpickKind } from "../api/client";
+import { setOff } from "../off";
 import type { Catalog } from "../api/generated/Catalog";
 import type { EntryView } from "../api/generated/EntryView";
 import type { Kind } from "../api/generated/Kind";
@@ -212,20 +213,20 @@ export function pickKind(home: HTMLElement, kind: Kind, view: ProvidersView, lis
     const none = !lines.length && !search.value.trim();
     list.replaceChildren(...(none ? [el("p", { className: "meta kind-note" }, wording("kinds-none-of-the-kind"))] : lines));
     list.scrollTop = top;
-    use.disabled = !chosen;
+    setOff(use, chosen ? null : wording("off-choose-first"));
   }
   search.addEventListener("input", draw);
   form.onsubmit = async (event) => {
     event.preventDefault();
     if (!chosen) return;
-    use.disabled = true;
+    setOff(use, wording("off-wait"));
     try {
       const after = chosen.provider === null ? await unpickKind(kind) : await pickModel(kind, { provider_id: chosen.provider, model: chosen.model });
       box.close();
       taken(after);
     } catch (error) {
       wrong.replaceChildren(failure(reason(error)));
-      use.disabled = false;
+      setOff(use, null);
     }
   };
   draw();

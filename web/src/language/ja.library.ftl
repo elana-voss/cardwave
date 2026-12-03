@@ -162,6 +162,11 @@ library-actions-add-lorebook-sub = チャット中に AI が調べる、世界�
 library-actions-export = エクスポート
 library-actions-export-card = カードファイルとしてエクスポート
 
+## play-as (card/play-as.ts)
+
+play-as = このキャラクターになりきる
+play-as-done = 「{ $name }」がペルソナに加わりました。
+
 ## list-screen (library/list-screen.ts)
 
 list-screen-all = すべて
@@ -312,6 +317,13 @@ card-box-3d-figure = 3Dフィギュア
 card-box-none-the-companion-shows = まだありません・Cardwave自身のフィギュアがキャラクターの代わりになります
 card-box-expressions-none = まだありません・チャットにはキャラクターの画像が表示されます
 card-box-this-cards-chats = このキャラクターのチャット
+card-pictures = チャットの画像
+card-pictures-all-chats = すべてのチャット
+card-pictures-from = { $chat } より
+card-pictures-picture-from = { $chat } の画像、{ $when }
+card-pictures-newer = 新しい画像へ
+card-pictures-older = 古い画像へ
+card-pictures-show-all = すべての画像を表示
 
 ## importing (library/importing.ts)
 

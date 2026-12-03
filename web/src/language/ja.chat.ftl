@@ -47,6 +47,8 @@ composer-message-improved = メッセージを改善しました。
 composer-message-written-for-you = メッセージを代わりに書きました。
 composer-message-2 = { $whom }へのメッセージ
 composer-replies = { $name }が返信
+composer-remove-the-quote = 引用を外す
+composer-write-a-message-to-go = 引用に添えるメッセージを書いてください
 
 ## dictate (chat/dictate.ts)
 
@@ -83,6 +85,7 @@ messages-message-and-the-after = メッセージとその後の{ $after }を削�
 messages-message-deleted = メッセージを削除しました。
 messages-branch-from-here = ここから別の展開を試す
 messages-edit-message = メッセージを編集
+messages-quote = 引用
 messages-stop-reading = 読み上げを停止
 messages-read-aloud = 読み上げ
 messages-message-options = メッセージのオプション
@@ -139,6 +142,8 @@ panel-left-out = このチャットでは使わない
 panel-in-trash-2 = ゴミ箱内
 panel-used-in-last-reply = 前回の返信で使用
 panel-used-in-this-reply = この返信で使用
+panel-memorized-from-last-reply = 前回の返信から記憶
+panel-memorized-from-this-reply = この返信から記憶
 panel-tools-used = 使ったツール
 panel-call-not-allowed = 許可されず
 panel-call-failed = 失敗
@@ -156,7 +161,6 @@ panel-tool-make-picture = 画像の作成
 panel-tool-make-tool = ツールの作成
 panel-tool-cardwave = Cardwave
 panel-tool-cardwave-help = Cardwave ヘルプ
-panel-saved-to-memory = 記憶に保存
 panel-this-character-has-no = このキャラクターには画像がありません。
 panel-show-portrait = キャラクターの画像を表示
 panel-add-lorebook-to-chat = このチャットにロアブックを追加
@@ -205,6 +209,7 @@ title-new-chat = 新しいチャット
 chat-open-in-cardwave = Cardwaveで開く
 chat-compact-chat = コンパニオンとチャット
 chat-read-replies-aloud = 返信を読み上げる
+chat-reading-start = これより前のメッセージはAIに送られなくなりました
 chat-no-voice = 音声が設定されていません。設定 › 音声で選んでください
 chat-the-card-has-no = このカードにはチャットできるキャラクターがいません。「キャラクターを変更」で別のキャラクターを選んでください。
 chat-message = { $name }へのメッセージ
@@ -328,6 +333,7 @@ search-setup-reading-cards-left-2 = キャラクターを読み込み中・残�
 ## find (shell/find.ts)
 
 find-pages = ページ
+find-messages = メッセージ
 find-page = ページ
 
 ## search-panel (shell/search-panel.ts)
@@ -335,8 +341,7 @@ find-page = ページ
 search-panel-nothing-found-for = 「{ $asked }」は見つかりませんでした。
 search-panel-show-all = { $count }件すべて表示
 search-panel-open-in-a-new = 新しいタブで開く
-search-panel-what = キャラクター、チャット、ロアブック、記憶、ドキュメント、ページ
-search-panel-not-messages = メッセージの本文は検索されません。チャットのキャラクターで探してみてください。
+search-panel-what = キャラクター、チャットとそのメッセージ、ロアブック、記憶、ドキュメント、ページ
 
 ## advanced (views/advanced.ts)
 
@@ -363,6 +368,23 @@ chats-couldnt-load = チャットを読み込めませんでした。
 chats-chat-character-or-card = チャットやキャラクターを検索
 chats-with = { $others }と一緒に
 chats-from = キャラクターでは { $join }
+chats-select = 選択
+chats-select-chats = チャットを選択
+chats-selected = { $count ->
+   *[other] { $count }件を選択中
+}
+chats-select-all = すべて選択
+chats-select-none = すべて解除
+chats-select-first = 先にチャットを選択してください
+chats-done-archived = { $count ->
+   *[other] { $count }件のチャットをアーカイブしました。
+}
+chats-done-unarchived = { $count ->
+   *[other] { $count }件のチャットをアーカイブから戻しました。
+}
+chats-done-trashed = { $count ->
+   *[other] { $count }件のチャットをゴミ箱に移しました。
+}
 
 ## coding-task (views/coding-task.ts)
 

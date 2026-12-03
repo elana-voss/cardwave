@@ -27,6 +27,7 @@ error-owner-only = 이 컴퓨터의 계정만 { $action ->
     [lock_Cardwave] Cardwave를 잠글 수 있어요
    *[other] 그 작업을 할 수 있어요
 }.
+error-firewall-declined = Windows가 권한을 받지 못했어요.
 error-no-password-to-lock = Cardwave는 비밀번호가 켜져 있을 때만 잠겨요.
 error-remote-sign-in-off = 이 계정은 다른 기기에서 로그인할 수 없어요. 계정 › 공유에서 켜세요.
 error-no-password-on = 켜져 있는 비밀번호가 없어요.
@@ -90,7 +91,7 @@ error-provider-refused = { $refusal ->
    *[other] 제공자가 거절했어요: { $reason }
 }
 error-model-declined = { $model } 모델이 이 글을 쓰기를 거부했어요. 메시지를 바꾸거나 다른 모델을 고르세요.
-error-model-sees-no-pictures = { $model } 모델은 이미지를 볼 수 없어서 받지 않아요. 그림을 보내려면 그림을 볼 수 있는 모델을 고르세요.
+error-model-sees-no-pictures = { $model } 모델은 이미지를 볼 수 없고, 보조 모델도 이 이미지를 설명하지 못했어요. 이미지를 볼 수 있는 채팅 모델이나 보조 모델을 고르세요.
 error-card-trashed = 이 캐릭터는 휴지통에 있어요. 먼저 복원하세요.
 error-lorebook-trashed = “{ $name }” 로어북이 휴지통에 있어요. 사용하려면 복원하세요.
 error-own-lorebook-flags = 캐릭터 자체의 로어북은 캐릭터와 함께해요. 따로 별표를 달거나, 보관하거나, 휴지통으로 옮기거나, 모든 채팅에서 쓸 수 없어요.
@@ -148,6 +149,7 @@ error-needed = { $what ->
     [message_to_improve] 다듬을 메시지가 없어요.
     [model_name] 모델 이름을 적어야 해요.
     [models_folder] 먼저 모델 폴더를 선택하세요.
+    [output_limit] Cardwave는 { $model }이(가) 한 번에 얼마나 쓰는지 모릅니다. 잠시 후 다시 시도하세요.
     [password] 비밀번호는 비워 둘 수 없어요.
     [preset_name] 프리셋에는 이름이 필요해요.
     [rewrite_given] 필요한 것이 빠졌어요. 다시 시도하세요.

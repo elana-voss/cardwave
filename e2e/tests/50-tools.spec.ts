@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, test } from "../test";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
-import { setSettings } from "../stored";
+import { setSettings, chatWith } from "../stored";
 
 // Tools: Settings › Advanced's group "Tools for the AI", whose Files waits for a folder chosen in its dialog, and a file the character
 // writes in a chat, which waits over the message field until the user allows it, as a card Cardwave's own
@@ -30,10 +30,7 @@ async function chat(request: APIRequestContext): Promise<number> {
   const data = { title: "North Light", tags: [], creator: "", name: "Mira", greetings: ["You came in the storm."], description: "A lighthouse keeper.", personality: "", scenario: "", example_dialogue: "", creator_notes: "" };
   const made = await request.post("/api/cards/new", { data });
   expect(made.status(), await made.text()).toBe(201);
-  const card = await (await request.get(`/api/cards/${(await made.json()).card_id}`)).json();
-  const started = await request.post("/api/chats", { data: { characters: [{ version_id: card.card.version_id, character: card.characters[0].id }] } });
-  expect(started.status(), await started.text()).toBe(201);
-  return (await started.json()).chat.id;
+  return chatWith(request, (await made.json()).card_id);
 }
 
 test("files are switched on once a folder is chosen, and then ask before writing", async ({ page, request }) => {
@@ -79,8 +76,7 @@ test("a file the character writes waits until the user allows it", async ({ page
 test("Cardwave's own tools make a card in a chat without a character once the user allows it", async ({ page, request }) => {
   await request.put("/api/provider", { data: { base_url: api.url, model: "tide-1" } });
   await setSettings(request, { tools: { app: true } });
-  const started = await request.post("/api/chats", { data: { characters: [] } });
-  await page.goto(`/#/chats/${(await started.json()).chat.id}`);
+  await page.goto(`/#/chats/${await chatWith(request, [])}`);
 
   const body = { title: "Harbour Watch", tags: [], creator: "", name: "Ines", greetings: ["Ahoy."], description: "A harbour pilot.", personality: "", scenario: "", example_dialogue: "", creator_notes: "" };
   api.calls("cardwave", { tool: "post_cards_new", arguments: { body } });

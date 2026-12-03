@@ -49,6 +49,8 @@ composer-message-improved = Сообщение улучшено.
 composer-message-written-for-you = Сообщение написано за вас.
 composer-message-2 = Сообщение: { $whom }
 composer-replies = { $name } отвечает
+composer-remove-the-quote = Убрать цитату
+composer-write-a-message-to-go = Напишите сообщение к цитате
 
 ## dictate (chat/dictate.ts)
 
@@ -85,6 +87,7 @@ messages-message-and-the-after = Сообщение и { $after } после н�
 messages-message-deleted = Сообщение удалено.
 messages-branch-from-here = Попробовать иначе отсюда
 messages-edit-message = Изменить сообщение
+messages-quote = Цитировать
 messages-stop-reading = Остановить чтение
 messages-read-aloud = Прочитать вслух
 messages-message-options = Параметры сообщения
@@ -141,6 +144,8 @@ panel-left-out = Не используется в этом чате
 panel-in-trash-2 = В Корзине
 panel-used-in-last-reply = Использовано в прошлом ответе
 panel-used-in-this-reply = Использовано в этом ответе
+panel-memorized-from-last-reply = Запомнено из последнего ответа
+panel-memorized-from-this-reply = Запомнено из этого ответа
 panel-tools-used = Использованные инструменты
 panel-call-not-allowed = не разрешено
 panel-call-failed = не удалось
@@ -158,7 +163,6 @@ panel-tool-make-picture = Создание изображения
 panel-tool-make-tool = Создание инструмента
 panel-tool-cardwave = Cardwave
 panel-tool-cardwave-help = Справка Cardwave
-panel-saved-to-memory = Сохранено в память
 panel-this-character-has-no = У этого персонажа нет изображения.
 panel-show-portrait = Показать изображение персонажа
 panel-add-lorebook-to-chat = Добавить лорбук в этот чат
@@ -207,6 +211,7 @@ title-new-chat = Новый чат
 chat-open-in-cardwave = Открыть в Cardwave
 chat-compact-chat = Чат с компаньоном
 chat-read-replies-aloud = Читать ответы вслух
+chat-reading-start = Более ранние сообщения больше не отправляются ИИ
 chat-no-voice = Голос не настроен: выберите его в Настройки › Голоса
 chat-the-card-has-no = В этой карточке нет персонажа для чата. Выберите другого через «Сменить персонажа».
 chat-message = Сообщение: { $name }
@@ -330,6 +335,7 @@ search-setup-reading-cards-left-2 = Чтение персонажей · ост�
 ## find (shell/find.ts)
 
 find-pages = Страницы
+find-messages = Сообщения
 find-page = Страница
 
 ## search-panel (shell/search-panel.ts)
@@ -337,8 +343,7 @@ find-page = Страница
 search-panel-nothing-found-for = По запросу «{ $asked }» ничего не найдено.
 search-panel-show-all = Показать все ({ $count })
 search-panel-open-in-a-new = Открыть в новой вкладке
-search-panel-what = Персонажи, чаты, лорбуки, воспоминания, документы и страницы
-search-panel-not-messages = Текст сообщений не ищется; попробуйте персонажа чата.
+search-panel-what = Персонажи, чаты и их сообщения, лорбуки, воспоминания, документы и страницы
 
 ## advanced (views/advanced.ts)
 
@@ -365,6 +370,35 @@ chats-couldnt-load = Не удалось загрузить ваши чаты.
 chats-chat-character-or-card = Найти чат или персонажа
 chats-with = ещё: { $others }
 chats-from = в Персонажах: { $join }
+chats-select = Выбрать
+chats-select-chats = Выберите чаты
+chats-selected = { $count ->
+    [one] Выбрано: { $count }
+    [few] Выбрано: { $count }
+    [many] Выбрано: { $count }
+   *[other] Выбрано: { $count }
+}
+chats-select-all = Выбрать все
+chats-select-none = Снять выбор
+chats-select-first = Сначала выберите чат
+chats-done-archived = { $count ->
+    [one] { $count } чат перемещён в архив.
+    [few] { $count } чата перемещены в архив.
+    [many] { $count } чатов перемещены в архив.
+   *[other] { $count } чата перемещены в архив.
+}
+chats-done-unarchived = { $count ->
+    [one] { $count } чат возвращён из архива.
+    [few] { $count } чата возвращены из архива.
+    [many] { $count } чатов возвращены из архива.
+   *[other] { $count } чата возвращены из архива.
+}
+chats-done-trashed = { $count ->
+    [one] { $count } чат перемещён в Корзину.
+    [few] { $count } чата перемещены в Корзину.
+    [many] { $count } чатов перемещены в Корзину.
+   *[other] { $count } чата перемещены в Корзину.
+}
 
 ## coding-task (views/coding-task.ts)
 

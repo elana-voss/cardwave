@@ -144,6 +144,56 @@ async fn names_are_offered_once_switched_on_and_not_given_twice_in_a_chat() {
 }
 
 #[tokio::test]
+async fn an_excluded_name_and_those_of_the_chat_s_people_are_never_given() {
+    // Of the database's six Greek first names of ambiguous gender the list
+    // holds three, the persona and a character one each.
+    let filters = json!({ "language_ethnicity": "greek", "gender": "ambiguous" });
+    let call = || (200, stream(&call_pieces("suggest_npc_name", &filters)));
+    let mut replies: Vec<_> = (0..2).map(|_| call()).collect();
+    replies.push((200, stream(&[text_piece("Two names.")])));
+    let server = start().await;
+    let model = Model::start(replies).await;
+    let chat = chat_at(&server, &model).await;
+    let persona = server
+        .post(
+            "/api/personas",
+            json!({ "name": "Oenomaus Pell", "description": "" }),
+        )
+        .await
+        .1;
+    let given = server
+        .put(
+            &format!("{chat}/persona"),
+            json!({ "persona_id": persona["id"] }),
+        )
+        .await;
+    assert!((200..300).contains(&given.0), "{given:?}");
+    let card = common::card_png(&json!({ "data": { "name": "Thaleia" } }));
+    let (_, card) = server.upload("/api/cards", card).await;
+    let add = json!({ "card_id": card["card_id"], "character": "thaleia" });
+    let joined = server.post(&format!("{chat}/characters"), add).await;
+    assert_eq!(joined.0, 201, "{joined:?}");
+    let on = server
+        .patch(
+            "/api/settings",
+            json!({ "tools": { "names": true, "excluded_names": "CHELÓNE\nephialtes; Thanatos" } }),
+        )
+        .await;
+    assert_eq!(
+        on.1["tools"]["excluded_names"], "CHELÓNE\nephialtes; Thanatos",
+        "{on:?}"
+    );
+    let mut socket = server.listen().await;
+    assert_eq!(
+        server.post(&format!("{chat}/generate"), json!({})).await.0,
+        202
+    );
+    assert_eq!(next_event(&mut socket).await["type"], "reply_ended");
+    let given: Vec<String> = model.asked()[1..3].iter().map(name_given).collect();
+    assert_eq!(given, ["Hesperis", "Hesperis"]);
+}
+
+#[tokio::test]
 async fn used_in_this_reply_names_the_filters_never_the_name_kept_back() {
     let filters = json!({ "language_ethnicity": "japanese", "gender": "female" });
     let server = start().await;

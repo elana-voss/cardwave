@@ -1,6 +1,7 @@
 // Parts of a settings line shared by Settings and Settings › Advanced: `settingSwitch`, the switch of a setting
 // of the server's that is on or off, and `lineFiller`, which fills a line of a group by itself.
 import { changeSettings } from "../api/client";
+import { setFieldOff } from "../off";
 import type { Settings } from "../api/generated/Settings";
 import { failure, reason, switchBox, type oneAtATime } from "../dom";
 
@@ -8,8 +9,8 @@ import { failure, reason, switchBox, type oneAtATime } from "../dom";
  * The switch of a setting that is on or off, which cannot be pressed until `show` has shown what the server holds,
  * nor while its change is on its way, so it never shows what the server does not hold.
  */
-export function settingSwitch(attempt: ReturnType<typeof oneAtATime>, label: string, key: "describe_imported" | "export_history" | "web_pictures" | "check_updates" | "watch" | "recycle") {
-  const toggle = switchBox({ ariaLabel: label, disabled: true });
+export function settingSwitch(attempt: ReturnType<typeof oneAtATime>, label: string, key: "describe_imported" | "export_history" | "web_pictures" | "check_updates" | "notifications" | "watch" | "recycle") {
+  const toggle = setFieldOff(switchBox({ ariaLabel: label }), true);
   // The folder of cards' two are held within its settings.
   const held = (settings: Settings) => (key === "watch" || key === "recycle" ? settings.card_folder[key] : settings[key]);
   const change = (on: boolean) => (key === "watch" || key === "recycle" ? { card_folder: { [key]: on } } : { [key]: on });
@@ -18,14 +19,14 @@ export function settingSwitch(attempt: ReturnType<typeof oneAtATime>, label: str
     let ran = false;
     void attempt(async () => {
       ran = true;
-      toggle.disabled = true;
+      setFieldOff(toggle, true);
       try {
         toggle.checked = held(await changeSettings(change(toggle.checked)));
       } catch (error) {
         toggle.checked = !toggle.checked;
         throw error;
       } finally {
-        toggle.disabled = false;
+        setFieldOff(toggle, false);
       }
     }).then((done) => {
       if (!done && !ran) toggle.checked = !toggle.checked;
@@ -33,7 +34,7 @@ export function settingSwitch(attempt: ReturnType<typeof oneAtATime>, label: str
   };
   const show = (settings: Settings) => {
     toggle.checked = held(settings);
-    toggle.disabled = false;
+    setFieldOff(toggle, false);
   };
   return { toggle, show };
 }

@@ -161,6 +161,11 @@ library-actions-add-lorebook-sub = Những điều về thế giới mà AI tra 
 library-actions-export = Xuất
 library-actions-export-card = Xuất thành tệp thẻ
 
+## play-as (card/play-as.ts)
+
+play-as = Nhập vai nhân vật này
+play-as-done = “{ $name }” giờ là một trong các persona của bạn.
+
 ## list-screen (library/list-screen.ts)
 
 list-screen-all = Tất cả
@@ -311,6 +316,13 @@ card-box-3d-figure = Hình 3D
 card-box-none-the-companion-shows = Chưa có · hình 3D của Cardwave thay cho nhân vật
 card-box-expressions-none = Chưa có · cuộc trò chuyện hiện ảnh nhân vật
 card-box-this-cards-chats = Các cuộc trò chuyện của nhân vật này
+card-pictures = Hình từ các cuộc trò chuyện
+card-pictures-all-chats = Tất cả cuộc trò chuyện
+card-pictures-from = Từ { $chat }
+card-pictures-picture-from = Hình từ { $chat }, { $when }
+card-pictures-newer = Hình mới hơn
+card-pictures-older = Hình cũ hơn
+card-pictures-show-all = Hiện tất cả hình
 
 ## importing (library/importing.ts)
 

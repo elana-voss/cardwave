@@ -6,13 +6,18 @@
 //! per step (`own.toml`'s `[provider.steps]`, [`Table`]); every step is sent,
 //! Normal too, as a provider's own default is not its middle. A model offers the
 //! steps where its provider has a table with levels and the model thinks: the
-//! levels its provider's list says it takes (OpenRouter's `supported_efforts`,
-//! all three where it does not say), Off only where it can stop (not OpenRouter's
-//! `mandatory`, not a `cannot_stop` model) and its provider did not refuse it.
+//! levels whose effort it takes ([`takes_effort`], one reading for the page and
+//! the request: the efforts its provider's list names, OpenRouter's
+//! `supported_efforts` or Anthropic's `capabilities.effort`, every one where the
+//! list does not say; a level by budget alone where the model thinks by budget,
+//! [`Listed::by_budget`]), Off only where it can stop (not OpenRouter's
+//! `mandatory`, not a `cannot_stop` model nor one `only` names without its Off's
+//! level) and its provider did not refuse it.
 //! A level kept while the model shows the switch is not sent: the switch is on.
 //! Any other model keeps the switch, whose Off is found by trying the known forms
 //! ([`NoThinking`], `check::thinking_off`). An Off, the table's too, is tried once
-//! before it is kept: a provider refusing it marks the model as one that cannot.
+//! before it is kept: a provider refusing it marks the model as one that cannot,
+//! until its list says otherwise how Off is sent ([`Thinking::relisted`]).
 //!
 //! Trap: no level is found by trying: a provider answers 200 to a field it
 //! ignores, and a Deep try would cost a full deep answer.
@@ -149,22 +154,51 @@ impl Thinking {
             .unwrap_or(Thinking::On)
     }
 
+    /// As it stands once the list, which said `was`, says `now`: a refused Off is forgotten, the
+    /// user's step kept, where the list now says otherwise how the model is turned off (the Off
+    /// was refused in another form).
+    pub fn relisted(self, was: &Listed, now: &Listed) -> Thinking {
+        let other_off = was.between_tools != now.between_tools || was.mandatory != now.mandatory;
+        match self {
+            Thinking::Cannot(None | Some(Step::Off)) if other_off => Thinking::On,
+            Thinking::Cannot(Some(step)) if other_off => Thinking::Step(step),
+            _ => self,
+        }
+    }
+
     /// Whether the model is told not to think.
     pub fn off(self) -> bool {
         matches!(self, Thinking::Step(Step::Off) | Thinking::OffBy(_))
     }
 }
 
-/// What a provider's list of models says of a model's thinking (OpenRouter's), kept with the model.
+/// What a provider's list of models says of a model's thinking (OpenRouter's, Anthropic's), kept with the model.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Listed {
     /// Whether it thinks; none where the list does not say.
     pub thinks: Option<bool>,
-    /// Whether it cannot stop thinking (OpenRouter's `reasoning.mandatory`).
+    /// Whether it cannot stop thinking (OpenRouter's `reasoning.mandatory`; Anthropic's list refusing both
+    /// `disabled` and `between_tools`).
     pub mandatory: bool,
-    /// The provider's levels of effort it takes (OpenRouter's `reasoning.supported_efforts`); none where the
-    /// list does not say.
+    /// The provider's levels of effort it takes (OpenRouter's `reasoning.supported_efforts`, Anthropic's
+    /// supported levels, empty where Anthropic's list says it takes no effort); none where the list does
+    /// not say, read as every level ([`takes_effort`]).
     pub efforts: Option<Vec<String>>,
+    /// Whether it takes adaptive thinking (Anthropic's `capabilities.thinking.types.adaptive`); none where
+    /// the list does not say.
+    pub adaptive: Option<bool>,
+    /// Whether thinking is turned off by Anthropic's `between_tools` alone, not `disabled` (Sonnet 5.5).
+    pub between_tools: bool,
+    /// The most tokens it writes in one reply (Anthropic's `max_tokens`); none where the list does not say.
+    pub max_output: Option<u32>,
+}
+
+impl Listed {
+    /// Whether it thinks by a budget of tokens, not adaptively (Anthropic's list refusing `adaptive`,
+    /// Claude 4.5); a model the list does not say of is taken for the newest, which thinks adaptively.
+    pub(crate) fn by_budget(&self) -> bool {
+        self.adaptive == Some(false)
+    }
 }
 
 /// A provider's documented values per step (`own.toml`'s `[provider.steps]`):
@@ -180,7 +214,8 @@ pub struct Table {
     #[serde(default)]
     cannot_stop: Vec<String>,
     /// Parts of the IDs of its models that take only some levels, with those
-    /// levels in the provider's words, as a list of models would name them.
+    /// levels in the provider's words, as a list of models would name them;
+    /// one whose levels leave out its Off's cannot stop thinking.
     #[serde(default)]
     only: BTreeMap<String, Vec<String>>,
 }
@@ -196,22 +231,42 @@ impl Table {
         }
     }
 
+    /// The levels its table names for `model` (lowercase) in the provider's words, where `only` names it.
+    fn only(&self, model: &str) -> Option<&Vec<String>> {
+        self.only
+            .iter()
+            .find(|(part, _)| model.contains(part.as_str()))
+            .map(|(_, efforts)| efforts)
+    }
+
     /// Whether it has Light, Normal and Deep; one with only an Off keeps the switch.
     pub(crate) fn levels(&self) -> bool {
         self.light.is_some() && self.normal.is_some() && self.deep.is_some()
     }
 
-    /// The provider's own name of the level sent for `step` (OpenRouter's `reasoning.effort`): the one word
-    /// among its fields, as a list of models names the levels a model takes; none for a budget in tokens.
+    /// The provider's own name of the level sent for `step` (OpenRouter's `reasoning.effort`): the word of
+    /// the field named for effort among its fields, as a list of models names the levels a model takes;
+    /// none for a budget in tokens alone.
     fn effort(&self, step: Step) -> Option<&str> {
-        fn word(value: &Value) -> Option<&str> {
-            match value {
-                Value::String(word) => Some(word),
-                Value::Object(fields) => fields.values().find_map(word),
+        fn word(fields: &Map<String, Value>) -> Option<&str> {
+            fields.iter().find_map(|(name, value)| match value {
+                Value::String(word) if name.contains("effort") => Some(word.as_str()),
+                Value::Object(fields) => word(fields),
                 _ => None,
-            }
+            })
         }
-        self.of(step)?.values().find_map(word)
+        word(self.of(step)?)
+    }
+
+    /// Whether the level sent for `step` carries a budget of thinking in tokens (Anthropic's `budget_tokens`).
+    fn budget(&self, step: Step) -> bool {
+        fn has(fields: &Map<String, Value>) -> bool {
+            fields.iter().any(|(name, value)| match value {
+                Value::Object(fields) => has(fields),
+                _ => name == "budget_tokens",
+            })
+        }
+        self.of(step).is_some_and(has)
     }
 
     /// Whether it has some level but not all three (a mistake of the list).
@@ -280,21 +335,26 @@ pub fn offer(provider: &Provider) -> Offer {
         return Offer::Switch;
     }
     let model = provider.model.to_lowercase();
+    // A model the table names some levels for (`only`) stops only where one of them is its Off's.
+    let only_levels = table.only(&model).is_some_and(|efforts| {
+        table
+            .effort(Step::Off)
+            .is_none_or(|off| !efforts.iter().any(|e| e == off))
+    });
     let stops = !matches!(provider.thinking, Thinking::Cannot(_))
         && !provider.listed.mandatory
+        && !only_levels
         && !table
             .cannot_stop
             .iter()
             .any(|part| model.contains(part.as_str()));
-    let only = table
-        .only
-        .iter()
-        .find(|(part, _)| model.contains(part.as_str()))
-        .map(|(_, efforts)| efforts);
-    let efforts = provider.listed.efforts.as_ref().or(only);
-    let takes = |step: &Step| match (efforts, table.effort(*step)) {
-        (Some(efforts), Some(effort)) => efforts.iter().any(|listed| listed == effort),
-        _ => true,
+    // A level is told apart by its effort where the model takes it, else by its budget where the model
+    // thinks by one; a level of neither would send what another sends.
+    let takes = |step: &Step| match table.effort(*step) {
+        Some(effort) => {
+            takes_effort(provider, effort) || (provider.listed.by_budget() && table.budget(*step))
+        }
+        None => true,
     };
     let levels: Vec<Step> = [Step::Light, Step::Normal, Step::Deep]
         .into_iter()
@@ -310,6 +370,21 @@ pub fn offer(provider: &Provider) -> Offer {
             .chain(levels)
             .collect(),
     )
+}
+
+/// Whether `provider`'s model takes the level of effort `effort` (in its provider's words): one its list
+/// names, else one its provider's table names for it (`only`); every level where neither says, as a model
+/// its list does not tell of is taken for the newest of its kind (Anthropic's effort.md: every Claude 5 model
+/// takes effort). The page's levels and the request's effort both read it.
+pub(crate) fn takes_effort(provider: &Provider, effort: &str) -> bool {
+    let model = provider.model.to_lowercase();
+    let only = || list::steps(&provider.base_url)?.only(&model);
+    provider
+        .listed
+        .efforts
+        .as_ref()
+        .or_else(only)
+        .is_none_or(|efforts| efforts.iter().any(|listed| listed == effort))
 }
 
 /// The fields a request to `provider` carries for its thinking: its step's,
@@ -353,8 +428,20 @@ pub enum ThinkingView {
         step: Step,
         refused: bool,
     },
-    /// "on", "off", or "cannot" where the provider took no form of turning it off.
-    Switch { state: String },
+    Switch {
+        state: SwitchState,
+    },
+}
+
+/// Where a model's thinking switch stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export, rename = "ThinkingSwitch")]
+pub enum SwitchState {
+    On,
+    Off,
+    /// The user turned it off and the provider took no form of it.
+    Cannot,
 }
 
 /// How `provider`'s thinking is shown.
@@ -372,11 +459,10 @@ pub fn view(provider: &Provider) -> ThinkingView {
         },
         Offer::Switch => ThinkingView::Switch {
             state: match thinking {
-                Thinking::Cannot(_) => "cannot",
-                thinking if thinking.off() => "off",
-                _ => "on",
-            }
-            .to_string(),
+                Thinking::Cannot(_) => SwitchState::Cannot,
+                thinking if thinking.off() => SwitchState::Off,
+                _ => SwitchState::On,
+            },
         },
     }
 }
@@ -444,6 +530,28 @@ mod tests {
         assert_eq!(each(dashscope, "qwen3-max"), qwen);
         let china = "https://dashscope.aliyuncs.com/compatible-mode/v1";
         assert_eq!(each(china, "qwen3-8b"), qwen);
+        let level = |effort: &str, budget: u64| {
+            json!({ "output_config": { "effort": effort },
+                "thinking": { "type": "enabled", "budget_tokens": budget } })
+        };
+        let claude = [
+            json!({ "thinking": { "type": "disabled" } }),
+            level("low", 1024),
+            level("medium", 10000),
+            level("high", 16000),
+            level("medium", 10000),
+        ];
+        assert_eq!(
+            each("https://api.anthropic.com/v1", "claude-opus-5"),
+            claude
+        );
+    }
+
+    #[test]
+    fn a_level_is_named_by_its_field_of_effort_beside_a_budget() {
+        let claude = list::steps("https://api.anthropic.com/v1").unwrap();
+        assert_eq!(claude.effort(Step::Light), Some("low"));
+        assert_eq!(claude.effort(Step::Off), None);
     }
 
     #[test]
@@ -514,6 +622,40 @@ mod tests {
     }
 
     #[test]
+    fn a_refused_off_is_forgotten_the_step_kept_when_the_list_says_otherwise_how_off_is_sent() {
+        let was = Listed::default();
+        let between_tools = Listed {
+            between_tools: true,
+            ..Listed::default()
+        };
+        let mandatory = Listed {
+            mandatory: true,
+            ..Listed::default()
+        };
+        for (thinking, after) in [
+            (Thinking::Cannot(None), Thinking::On),
+            (Thinking::Cannot(Some(Step::Off)), Thinking::On),
+            (
+                Thinking::Cannot(Some(Step::Light)),
+                Thinking::Step(Step::Light),
+            ),
+            (Thinking::Step(Step::Off), Thinking::Step(Step::Off)),
+        ] {
+            assert_eq!(
+                thinking.relisted(&was, &between_tools),
+                after,
+                "{thinking:?}"
+            );
+            assert_eq!(thinking.relisted(&was, &mandatory), after, "{thinking:?}");
+            assert_eq!(
+                thinking.relisted(&was, &was),
+                thinking,
+                "{thinking:?}: nothing new said"
+            );
+        }
+    }
+
+    #[test]
     fn a_kept_level_is_not_sent_while_the_model_shows_the_switch() {
         let mut deep = at(
             "https://api.deepseek.com/v1",
@@ -526,7 +668,7 @@ mod tests {
         assert_eq!(
             view(&deep),
             ThinkingView::Switch {
-                state: "on".to_string()
+                state: SwitchState::On
             }
         );
     }
@@ -546,14 +688,13 @@ mod tests {
     }
 
     #[test]
-    fn a_provider_without_levels_keeps_the_switch_and_its_off() {
+    fn claude_offers_its_levels_and_off_and_another_provider_keeps_the_switch() {
         let anthropic = at(
             "https://api.anthropic.com/v1",
             "claude-sonnet-4-5",
             Thinking::On,
         );
-        assert_eq!(offer(&anthropic), Offer::Switch);
-        assert!(sent(&anthropic).is_empty());
+        assert_eq!(offer(&anthropic), Offer::Steps(Step::ALL.into()));
         assert_eq!(offs(&anthropic), [Thinking::Step(Step::Off)]);
         let off = at(
             "https://api.anthropic.com/v1",
@@ -563,12 +704,6 @@ mod tests {
         assert_eq!(
             sent(&off),
             [("thinking".to_string(), json!({ "type": "disabled" }))]
-        );
-        assert_eq!(
-            view(&off),
-            ThinkingView::Switch {
-                state: "off".into()
-            }
         );
 
         let elsewhere = at("http://localhost:1234/v1", "qwen3", Thinking::On);

@@ -196,6 +196,8 @@ pub trait Remembers: Send + Sync {
     /// The memory note for `ask`; empty where there is none. `vectors` has
     /// the vectors of `texts` and of the asked texts, where there are any.
     fn render(&self, state: &str, ask: &Ask, vectors: Option<&Vectors>) -> anyhow::Result<String>;
+    /// The memories of a `note` that `render` wrote, each as it stands there, in its order.
+    fn read(&self, note: &str) -> Vec<String>;
     /// The texts whose vectors `render` uses.
     fn texts(&self, state: &str) -> anyhow::Result<Vec<String>>;
     /// What is remembered, deleted entries left out.
@@ -360,7 +362,7 @@ pub struct ChatRead {
 }
 
 /// Who wrote a message, as the memory names them.
-fn writer(message: &Message, user: &str, cast: &[(i64, String)]) -> String {
+pub(crate) fn writer(message: &Message, user: &str, cast: &[(i64, String)]) -> String {
     match message.role {
         Role::User => user.to_string(),
         Role::Assistant => message
@@ -373,7 +375,11 @@ fn writer(message: &Message, user: &str, cast: &[(i64, String)]) -> String {
 }
 
 /// What the user is called in the chat.
-fn user_name(db: &dyn crate::chats::Storage, user: i64, chat: &Chat) -> anyhow::Result<String> {
+pub(crate) fn user_name(
+    db: &dyn crate::chats::Storage,
+    user: i64,
+    chat: &Chat,
+) -> anyhow::Result<String> {
     Ok(match chats::persona_of(db, user, chat)? {
         Some(persona) => persona.name,
         None => cw_library::settings::user_stand_in(db, user)?.to_string(),
@@ -400,11 +406,6 @@ fn owner_name(db: &dyn crate::chats::Storage, user: i64, owner: &Owner) -> anyho
     })
 }
 
-/// Whether the memory reads `message`: a finished one with words.
-fn is_read(message: &Message) -> bool {
-    message.complete && !message.content.trim().is_empty()
-}
-
 /// The chat on its branch down to `last` (its head where none), as its memory reads it.
 pub fn read_chat(
     db: &dyn crate::chats::Storage,
@@ -418,7 +419,7 @@ pub fn read_chat(
     let mut said = Vec::new();
     let mut chains = Vec::new();
     let mut chain = Sha256::new();
-    for message in path.iter().filter(|m| is_read(m)) {
+    for message in path.iter().filter(|m| chats::transcript::is_read(m)) {
         chain.update(message.id.to_le_bytes());
         chain.update(message.speaker_id.unwrap_or(-1).to_le_bytes());
         chain.update([message.role as u8]);
@@ -426,7 +427,7 @@ pub fn read_chat(
         chain.update([0]);
         let n = said.len() as i64 + 1;
         let speaker = writer(message, &user_name, &cast);
-        let text = message.content.clone();
+        let text = chats::quote::with_quote(message);
         said.push((
             Said {
                 n,

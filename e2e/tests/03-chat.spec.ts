@@ -5,7 +5,8 @@ import { startFakeProvider, type FakeProvider } from "../fake-provider";
 
 // The chat, from a card imported by file: the provider set up on the page Providers, a reply streamed in,
 // Regenerate's swipes, a message edited in place, a message deleted and put back, a reply continued, and the
-// message written and bettered by the model (the menu of "+", `tools`).
+// message written and bettered by the model (the menu of "+", `tools`), and words of a message quoted in the
+// user's next one.
 //
 // One server and one database for the file: the tests build on each other (no provider, then the provider,
 // then chats that use it). `say` sends a message, and `pick` picks a line of a message's menu "…".
@@ -149,6 +150,9 @@ test("the provider is added on the page Providers, its model made the chat model
 
 test("a reply streams in piece by piece", async ({ page }) => {
   await newChat(page);
+  // Send, greyed out while the field is empty, says why on hover.
+  await button(page, "Send").hover();
+  await expect(page.getByRole("tooltip")).toHaveText("Write a message first");
   // A message of nothing but blanks is not sent.
   await say(page, "  ");
   const reply = provider.hold(["The tide", " is out."]);
@@ -158,14 +162,17 @@ test("a reply streams in piece by piece", async ({ page }) => {
   await expect(texts(page)).toHaveText(["The lamp is lit.", "How is the sea?", "The tide"]);
   await expect(button(page, "Stop")).toBeVisible();
   await expect(button(page, "Write again")).toHaveCount(0);
-  // Nothing else is sent meanwhile; what was typed waits.
+  // Nothing else is sent meanwhile; what was typed waits, and the line under the field says why.
   await say(page, "Wait");
+  await expect(page.locator(".composer-wait")).toBeVisible();
+  await expect(page.locator(".composer-wait")).toHaveText("Wait for the reply to finish, or stop it");
 
   reply.release();
   await expect(newestText(page)).toHaveText("The tide is out.");
   await expect(button(page, "Send")).toBeVisible();
   await expect(button(page, "Write again")).toBeEnabled();
   await expect(composer(page)).toHaveValue("Wait");
+  await expect(page.locator(".composer-wait")).toBeHidden();
   await expect(page.getByRole("alert")).toBeHidden();
   // Send's tooltip says how much of the context the reply's prompt took.
   await expect(button(page, "Send")).toHaveAttribute("title", /^[\d,]+ of [\d,]+ tokens$/);
@@ -290,4 +297,35 @@ test("the model writes the user's message or betters it, into the field, and is 
   await expect(composer(page)).toHaveValue("I came for the lamp.");
   await expect.poll(() => held.hungUp()).toBe(true);
   await expect(texts(page)).toHaveText(["The lamp is lit."]);
+});
+
+test("words selected in a message are quoted, go with the user's message and reach the model above its words", async ({ page }) => {
+  await newChat(page);
+  const greeting = messages(page).first();
+  // The user selects "the lamp" in Mira's greeting, then picks Quote in its menu.
+  await greeting.locator(".text").evaluate((text) => {
+    const range = document.createRange();
+    const node = text.querySelector("p")?.firstChild ?? text.firstChild!;
+    range.setStart(node, 4);
+    range.setEnd(node, 8);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+  });
+  await pick(greeting, "Quote");
+  await expect(page.locator(".quote-strip")).toHaveText("lamp");
+  await expect(composer(page)).toBeFocused();
+  // A quote alone is no message: Send waits for words.
+  await expect(button(page, "Send")).toBeDisabled();
+
+  provider.next(["It is."]);
+  await say(page, "Is it bright?");
+  await expect(page.locator(".quote-strip")).toBeHidden();
+  const mine = messages(page).nth(1);
+  await expect(mine.locator(".msg-quote")).toHaveText("lamp");
+  await expect(mine.locator(".text")).toHaveText("Is it bright?");
+  await expect(newestText(page)).toHaveText("It is.");
+  expect(provider.asked.at(-1)!.body.messages.at(-1).content).toContain("> Mira: lamp\n\nIs it bright?");
+
+  await page.reload();
+  await expect(messages(page).nth(1).locator(".msg-quote")).toHaveText("lamp");
 });

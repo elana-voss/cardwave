@@ -167,55 +167,29 @@ mod tests {
     use super::*;
     use crate::Provider;
     use crate::models_dev::Index;
+    use wiremock::{Mock, MockServer, Request, ResponseTemplate, matchers::any};
 
     /// What a stand-in was asked, a request line ("GET /api/ps") each.
     type Seen = Arc<Mutex<Vec<String>>>;
 
     /// A stand-in server on this machine: `route` answers each request line,
     /// given those before it, with a status and a body.
-    async fn stand_in(route: fn(&str, &[String]) -> (u16, String)) -> (String, Seen) {
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let root = format!("http://{}", listener.local_addr().unwrap());
+    async fn stand_in(route: fn(&str, &[String]) -> (u16, String)) -> (MockServer, Seen) {
+        let server = MockServer::start().await;
         let seen = Seen::default();
         let kept = seen.clone();
-        tokio::spawn(async move {
-            while let Ok((mut socket, _)) = listener.accept().await {
-                let mut request = Vec::new();
-                let mut buffer = [0; 4096];
-                // The whole request is read, so closing the socket resets nothing.
-                while let Ok(read @ 1..) = socket.read(&mut buffer).await {
-                    request.extend_from_slice(&buffer[..read]);
-                    let text = String::from_utf8_lossy(&request).to_lowercase();
-                    let Some(end) = text.find("\r\n\r\n") else {
-                        continue;
-                    };
-                    let length = text
-                        .lines()
-                        .find_map(|line| line.strip_prefix("content-length:"))
-                        .and_then(|length| length.trim().parse::<usize>().ok())
-                        .unwrap_or(0);
-                    if request.len() >= end + 4 + length {
-                        break;
-                    }
-                }
-                let text = String::from_utf8_lossy(&request);
-                let line: String = text.split(" HTTP/").next().unwrap_or_default().to_string();
-                let (status, body) = {
-                    let mut seen = kept.lock().unwrap();
-                    let answer = route(&line, &seen);
-                    seen.push(line);
-                    answer
-                };
-                let reply = format!(
-                    "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
-                    body.len()
-                );
-                // A test whose answer is not taken fails on its own.
-                let _sent = socket.write_all(reply.as_bytes()).await;
+        let answer = move |request: &Request| {
+            let mut line = format!("{} {}", request.method, request.url.path());
+            if let Some(query) = request.url.query() {
+                line = format!("{line}?{query}");
             }
-        });
-        (root, seen)
+            let mut seen = kept.lock().unwrap();
+            let (status, body) = route(&line, &seen);
+            seen.push(line);
+            ResponseTemplate::new(status).set_body_raw(body, "application/json")
+        };
+        Mock::given(any()).respond_with(answer).mount(&server).await;
+        (server, seen)
     }
 
     /// The window `crate::window` settles for `model` at `root`.
@@ -260,7 +234,8 @@ mod tests {
 
     #[tokio::test]
     async fn ollama_tells_the_window_it_loaded_the_model_with_after_loading_it() {
-        let (root, seen) = stand_in(ollama).await;
+        let (server, seen) = stand_in(ollama).await;
+        let root = server.uri();
         assert_eq!(window(&root, "llama3.2").await, Some(8192));
         assert_eq!(window(&root, "other:7b").await, Some(4096));
         assert!(
@@ -286,7 +261,8 @@ mod tests {
 
     #[tokio::test]
     async fn lm_studio_tells_its_loaded_instances_window_else_loads_the_model() {
-        let (root, seen) = stand_in(lm_studio).await;
+        let (server, seen) = stand_in(lm_studio).await;
+        let root = server.uri();
         assert_eq!(window(&root, "a/loaded").await, Some(4096));
         assert!(
             !seen
@@ -340,11 +316,11 @@ mod tests {
     #[tokio::test]
     async fn a_refusal_or_a_server_that_tells_no_loaded_window_gives_none() {
         let (refusing, _) = stand_in(refusing).await;
-        assert_eq!(window(&refusing, "gone").await, None);
+        assert_eq!(window(&refusing.uri(), "gone").await, None);
         let (old, _) = stand_in(old).await;
-        assert_eq!(window(&old, "old").await, None);
+        assert_eq!(window(&old.uri(), "old").await, None);
         let (lm_studio, _) = stand_in(failing_load).await;
-        assert_eq!(window(&lm_studio, "b/idle").await, None);
+        assert_eq!(window(&lm_studio.uri(), "b/idle").await, None);
     }
 
     #[test]

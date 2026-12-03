@@ -6,6 +6,7 @@
 // Trap: the list comes over the network: the button stands off until it is there, and stays off with none. A provider
 // that does not answer is left out of it.
 import { getProviderList, providerModels } from "../api/client";
+import { setOff } from "../off";
 import type { OtherModel } from "../api/generated/OtherModel";
 import { menuOn, type MenuItem } from "../dialogs";
 import { el } from "../dom";
@@ -40,24 +41,25 @@ export function writeRow(why: string | null, press: () => void): HTMLElement {
 
 /** The button while the character is written, and Stop. */
 export function writingRow(stop: () => void): HTMLElement {
-  const busy = el("button", { type: "button", className: "btn btn-primary", disabled: true }, wording("gen-writing"));
+  const busy = setOff(el("button", { type: "button", className: "btn btn-primary" }, wording("gen-writing")), wording("off-wait"));
   return el("div", { className: "flex g-8" }, busy, button("btn btn-secondary", wording("gen-stop"), stop));
 }
 
 /** The refusal in the page's ink, and its two ways on. */
 export function declinedRow(args: { why: string; tried: OtherModel | null; pick: (model: OtherModel) => void; without: () => void }): HTMLElement {
   const { why, tried, pick, without } = args;
-  const off = el("button", { type: "button", className: "btn btn-secondary", disabled: true }, wording("interview-try-another"));
+  const off = setOff(el("button", { type: "button", className: "btn btn-secondary" }, wording("interview-try-another")), wording("off-wait"));
   const own = button("btn btn-secondary", wording("interview-without-topic"), without);
   const row = el("div", { className: "flex g-8 wrap" }, off, own);
   void otherModels(tried).then(
     (models) => {
-      if (models.length === 0) return;
+      if (models.length === 0) return void setOff(off, wording("off-no-other-model"));
       const items: MenuItem[] = models.map(({ label, provider_id, model }) => ({ label, action: () => pick({ provider_id, model }) }));
       const open = el("button", { type: "button", className: "btn btn-secondary" }, wording("interview-try-another"));
       off.replaceWith(el("div", { className: "model-menu" }, menuOn(open, items)));
     },
-    () => {}, // No list: the button stays off, and the other way stands.
+    // No list: what the button would offer is not known, so it goes, and the other way stands.
+    () => void off.remove(),
   );
   return el("div", { className: "flex f-col g-10" }, el("p", { className: "m0", role: "alert" }, why), row);
 }

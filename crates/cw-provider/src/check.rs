@@ -61,7 +61,7 @@ pub fn whom(db: &dyn Storage, user: i64, asked: TestModel) -> anyhow::Result<Pro
     Ok(Provider::new(
         base_url,
         api_key,
-        crate::model(&asked.model)?,
+        crate::typed::model(&asked.model)?,
     ))
 }
 

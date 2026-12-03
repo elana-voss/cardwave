@@ -13,8 +13,10 @@
 //! imported before that has them, for chats with several characters of one card.
 //! `lore` has the lorebook tests' world-info files and chats; `user`, `reply`
 //! and `writing` are messages to store; `generator_picks` the character generator's.
+//! `pictures` has what the tests of attached pictures share.
 #![allow(dead_code)]
 
+pub mod anthropic;
 pub mod api;
 pub mod describing;
 pub mod edit;
@@ -23,6 +25,7 @@ pub mod lore;
 pub mod lorebook_edit;
 pub mod memory;
 pub mod model;
+pub mod pictures;
 pub mod server;
 pub mod streamed;
 
@@ -57,7 +60,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use cw_ccv4::png::{self, Container};
-use cw_chat::chats::NewMessage;
+use cw_chat::chats::{self, NewMessage};
 use cw_key::DbKey;
 use cw_key::FILE_NAME;
 use cw_library::cards;
@@ -186,6 +189,28 @@ pub fn pixels() -> Vec<u8> {
 /// A one-pixel PNG without card data.
 pub fn picture() -> Vec<u8> {
     png_of(&[header(), pixels(), chunk(b"IEND", &[])])
+}
+
+/// A photo `width` by `height` as a JPEG of fine detail, as a camera's is,
+/// with the EXIF orientation `turned` (6: turned a quarter clockwise) where given.
+pub fn photo(width: u32, height: u32, turned: Option<u8>) -> Vec<u8> {
+    let picture = image::RgbImage::from_fn(width, height, |x, y| {
+        let noise = (x.wrapping_mul(7919) ^ y.wrapping_mul(104_729)) % 61;
+        image::Rgb([(x % 256) as u8, (y % 256) as u8, (noise * 4) as u8])
+    });
+    let mut file = Vec::new();
+    let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut file, 95);
+    picture.write_with_encoder(encoder).unwrap();
+    let Some(turned) = turned else { return file };
+    // An APP1 segment of one IFD entry, Orientation (0x0112), right after SOI.
+    let mut exif = b"Exif\0\0II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0".to_vec();
+    exif.extend_from_slice(&[turned, 0, 0, 0, 0, 0, 0, 0]);
+    let length = (exif.len() + 2) as u16;
+    let mut segment = vec![0xFF, 0xE1];
+    segment.extend_from_slice(&length.to_be_bytes());
+    segment.extend_from_slice(&exif);
+    file.splice(2..2, segment);
+    file
 }
 
 /// A PNG `tEXt` chunk.
@@ -399,22 +424,30 @@ pub fn generator_picks(name: &str) -> Json {
 
 /// A message of the user, complete.
 pub fn user(content: &str) -> NewMessage<'_> {
-    NewMessage {
-        role: Role::User,
-        speaker_id: None,
-        content,
-        complete: true,
+    NewMessage::new(Role::User, content)
+}
+
+/// A reply's `Fitted` with one token used of two and nothing sent, for tests
+/// of what the storage keeps; a test of a figure sets it by `..fitted()`.
+pub fn fitted() -> chats::Fitted {
+    chats::Fitted {
+        context: chats::ContextUse { used: 1, size: 2 },
+        ratio: None,
+        sent: chats::Sent::default(),
+        tools: 0,
     }
+}
+
+/// What "Sent to the AI" adds up to: its parts of a reply's `sent`, which
+/// equal the reply's `context.used`.
+pub fn sent_sum(sent: &Json) -> u64 {
+    let parts = ["card", "persona", "memory", "lorebook", "history"];
+    parts.iter().map(|name| sent[name].as_u64().unwrap()).sum()
 }
 
 /// A character's reply, complete.
 pub fn reply(content: &str) -> NewMessage<'_> {
-    NewMessage {
-        role: Role::Assistant,
-        speaker_id: None,
-        content,
-        complete: true,
-    }
+    NewMessage::new(Role::Assistant, content)
 }
 
 /// A reply that is still being generated.

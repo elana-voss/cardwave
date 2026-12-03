@@ -1,5 +1,6 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, test } from "../test";
+import { chatWith } from "../stored";
 import { cardFile } from "../card";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
 import { picture, stopClock } from "../pictures";
@@ -29,9 +30,7 @@ async function newCard(request: APIRequestContext, name: string, description: st
 
 /** A chat with the characters of `versions`, each called by its `character`: its number. */
 async function newChat(request: APIRequestContext, ...characters: { version_id: number; character: string }[]): Promise<number> {
-  const started = await request.post("/api/chats", { data: { characters } });
-  expect(started.status(), await started.text()).toBe(201);
-  return (await started.json()).chat.id;
+  return chatWith(request, characters);
 }
 
 const editor = (page: Page) => page.getByRole("region", { name: "Character page" });

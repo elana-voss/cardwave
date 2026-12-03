@@ -191,9 +191,12 @@ test("a click on the head and one on a hand each have the figure answer that tou
     await expect.poll(async () => (await state()).saying).toBe(said);
     // Its reaction once the bubble was read (a step waits for what it says).
     await expect.poll(async () => (await state()).feeling).toBe(feeling);
-    // The answer done, the figure stands again.
-    await page.clock.runFor(12_000);
-    await expect(page.locator(".companion-say")).toBeHidden();
+    // The answer done, the figure stands again. The clock runs on only until then: each faked second draws the
+    // figure's frames, which on a busy machine take over two seconds of the test's time.
+    await expect(async () => {
+      await page.clock.runFor(1_000);
+      await expect(page.locator(".companion-say")).toBeHidden({ timeout: 0 });
+    }).toPass({ timeout: 40_000 });
   }
   // Its answers are not in its chat.
   // (The page's clock faked, the mouse's own double-click: a locator's waits on frames.)

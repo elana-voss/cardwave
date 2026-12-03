@@ -3,11 +3,12 @@ import { NOW, picture, stopClock } from "../pictures";
 
 // Settings › "About Cardwave": the settings' line with the version leads to the page, whose head says the version
 // and the day the server was built; a model's and a list's "Licence" and a library's row open the panel with the
-// texts; the libraries are searched by name; a voice under CC BY names whom its set asks for. The picture
+// texts; "Copy" beside the version copies it with the build day; the libraries are searched by name; a voice under CC BY names whom its set asks for. The picture
 // (`about`, 1440 px, light) is of the page answered with three libraries by `page.route`, and the day it was
 // built with `NOW`, as the real list changes with every library updated and the day with every build.
 
-test("the settings' line leads to the page, whose panel shows each license's text", async ({ page, request }) => {
+test("the settings' line leads to the page, whose panel shows each license's text", async ({ context, page, request }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const status = await (await request.get("/api/status")).json();
   const all = await (await request.get("/licenses.json")).json();
   await page.goto("/#/settings");
@@ -16,6 +17,12 @@ test("the settings' line leads to the page, whose panel shows each license's tex
   await link.click();
   await expect(page).toHaveURL(/#\/settings\/about$/);
   await expect(page.locator(".about-head")).toContainText(new RegExp(`^CardwaveVersion ${status.version.replaceAll(".", "\\.")} · .+\\d{4}`));
+
+  // "Copy" beside the version puts the version and the day it was built (UTC) on the clipboard for a bug report.
+  await page.getByRole("button", { name: "Copy the version" }).click();
+  await expect(page.getByText("Version copied.")).toBeVisible();
+  const built = new Date(status.built).toISOString().slice(0, 10);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`Cardwave ${status.version} (built ${built})`);
 
   // "Logs" stands under the head, before What's new, which points to it.
   await expect(page.locator(".page-col > :nth-child(2)")).toContainText("Logs");

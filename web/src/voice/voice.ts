@@ -1,6 +1,7 @@
-// Reading aloud: a text sent to the server's voice (`speak`, server/src/api/voice.rs) a sentence at a time
+// Reading aloud: a message cut into what each voice reads (`inVoices`: the character's speech and the narration,
+// parts.ts), sent to the server's voice (`speak`, server/src/api/voice.rs) a sentence at a time
 // (`sentences`), each answer, 16-bit samples as they are made, played as it comes, each piece after the one
-// before (Web Audio), so the first words are heard a fraction of a second after the asking and the next sentence
+// before (Web Audio), whichever voice it is in, so the first words are heard a fraction of a second after the asking and the next sentence
 // is made while the one before plays. `spoken` is what of a message is read: its text without the asterisks of
 // its narration and the ">" of its quotation blocks (marks.ts). The server makes it faster or slower (Settings › Voices, "Speed").
 //
@@ -12,7 +13,8 @@
 // cannot play sound at all ends the reading at once, saying so.
 import { speak } from "../api/client";
 import { reason } from "../dom";
-import { joined, plain, read } from "../marks";
+import { joined, plain, read, WORD } from "../marks";
+import { parts } from "./parts";
 import { wording } from "../language/language";
 
 /** How long a sentence's sound may stop coming before it is asked for again. */
@@ -25,6 +27,7 @@ export const FIRST_MS = 60_000;
  * (asterisks, underline) and of its quotation blocks, a link by its words, a picture by none.
  */
 export const spoken = (text: string) => joined(text, (unit) => plain(read(unit.text, { links: true }))).join("");
+
 
 /** A text cut into its sentences: after a full stop, a question or an exclamation mark (and the quote that closes it), and at each line's end. */
 export const sentences = (text: string): string[] =>
@@ -67,15 +70,25 @@ export const stopReading = () => playing?.();
 /** Whose voice reads: the voice `voice`, else the voice of the card `card`, else the account's. */
 export type Reader = { voice?: string; card?: number };
 
+/** A stretch of words and whose voice reads it. */
+export type Said = { text: string; reader?: Reader };
+
+/**
+ * A message as it is read aloud: a character's (`card`) speech in its voice and its narration in the account's,
+ * any other whole in the account's.
+ */
+export const inVoices = (text: string, card?: number): Said[] =>
+  card === undefined ? [{ text: spoken(text) }] : parts(text).map((part) => ({ text: part.text, reader: part.speech ? { card } : {} }));
+
 /** What a sentence's sound did: came to its end, or stopped coming. */
 type Heard = "ended" | "stalled";
 
 /**
- * Reads `text` aloud at `rate` samples a second, in the voice `reader` names, after stopping the reading
- * before. `ended` is called once: when it has been heard to its end, when it is stopped (with nothing), or when
+ * Reads what is `said` aloud, each stretch in its own voice, at `rate` samples a second, after stopping the
+ * reading before. `ended` is called once: when it has been heard to its end, when it is stopped (with nothing), or when
  * it failed (with why). Answers what stops it.
  */
-export function readAloud(text: string, rate: number, ended: (why?: string) => void, reader: Reader = {}): () => void {
+export function readAloud(said: Said[], rate: number, ended: (why?: string) => void): () => void {
   playing?.();
   let sound: AudioContext;
   try {
@@ -111,7 +124,7 @@ export function readAloud(text: string, rate: number, ended: (why?: string) => v
   /** The samples of the sentence being read that have been played, which its second asking skips. */
   let played = 0;
   /** Plays a sentence's sound as it comes, after the first `skip` samples; answers whether it came to its end or stalled. */
-  const play = async (sentence: string, skip = 0): Promise<Heard> => {
+  const play = async (sentence: string, reader: Reader, skip = 0): Promise<Heard> => {
     hangUp = new AbortController();
     const asked = hangUp;
     let watch: ReturnType<typeof setTimeout> | undefined;
@@ -157,10 +170,14 @@ export function readAloud(text: string, rate: number, ended: (why?: string) => v
   };
   void (async () => {
     try {
-      for (const sentence of sentences(text)) {
-        if (over) return;
-        if ((await play(sentence)) === "stalled" && !over && (await play(sentence, played)) === "stalled") {
-          return stop(wording("voice-the-voice-stopped-answering"));
+      for (const { text, reader = {} } of said) {
+        for (const sentence of sentences(text)) {
+          // A line's dash or bullet before a quote: no voice is asked to read a lone sign.
+          if (!WORD.test(sentence)) continue;
+          if (over) return;
+          if ((await play(sentence, reader)) === "stalled" && !over && (await play(sentence, reader, played)) === "stalled") {
+            return stop(wording("voice-the-voice-stopped-answering"));
+          }
         }
       }
       // Ended when what was given has been played.

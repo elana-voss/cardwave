@@ -1,16 +1,25 @@
 //! A reply on its way from the model, read piece by piece: its words, its
 //! thinking, the tools it calls and how it ended ([`Ending`]), whether streamed
-//! or sent as one document. A stream whose server hangs up without saying
-//! its end (`[DONE]` or a finish reason) broke off, which is an error after
-//! the words it brought. The tokens it used ([`Usage`]), where its server
-//! said, are logged once it is complete.
+//! or sent as one document. Its events are read by its [`Form`]'s reader
+//! (`openai::read`, `anthropic::Stream`) into what has [`Arrived`]; this
+//! module only cuts the stream into events and hands the pieces out. A stream
+//! whose server hangs up without saying its end (`[DONE]`, a finish reason,
+//! `message_stop`) broke off, which is an error after the words it brought.
+//! The tokens it used ([`Usage`]), where its server said, are logged once it
+//! is complete, and the model's turn ([`Turn`]) is handed out to go back in
+//! the next tool round.
 
-use anyhow::{Context, bail, ensure};
+use anyhow::{Context, ensure};
 use cw_core::{Code, Fail};
 use cw_platform::http::Response;
-use serde_json::{Value, json};
+use serde_json::Value;
 
-use crate::{REPLY_LIMIT, error_code, reason, thinking};
+use crate::sending::{error_code, reason};
+use crate::{Form, Turn, anthropic, openai, thinking};
+
+/// A reply longer than this is cut off, and so is a single line of the stream:
+/// neither is a chat reply any more.
+const REPLY_LIMIT: usize = 1 << 20;
 
 /// A reply on its way from the model.
 pub struct Reply {
@@ -32,11 +41,58 @@ pub struct Reply {
     heard: bool,
     /// What went wrong after text that had yet to be handed out.
     failed: Option<anyhow::Error>,
-    /// The tools the model calls, as far as they have come.
-    calls: Vec<Call>,
+    /// The model's turn as far as it has come: the words handed out, the
+    /// tools it calls.
+    turn: Turn,
     /// Tells a `<think>` part of the text apart from the reply.
     splitter: thinking::Splitter,
     ending: Ending,
+    /// Reads the events in the reply's form.
+    events: Events,
+}
+
+/// The reader of a reply's events, by the form it was asked in.
+enum Events {
+    OpenAi,
+    Messages(anthropic::Stream),
+}
+
+impl Events {
+    /// Reads one event of a stream, or a reply that came whole.
+    fn read(&mut self, event: &Value, arrived: Arrived) -> anyhow::Result<Heard> {
+        match self {
+            Events::OpenAi => openai::read(event, arrived),
+            Events::Messages(stream) => stream.read(event, arrived),
+        }
+    }
+
+    fn read_whole(&mut self, answer: &Value, arrived: Arrived) -> anyhow::Result<()> {
+        match self {
+            Events::OpenAi => openai::read(answer, arrived).map(drop),
+            Events::Messages(stream) => stream.read_whole(answer, arrived),
+        }
+    }
+}
+
+/// What one event brings, which its form's reader adds to: the words and the
+/// thinking shown, the model's turn (its signed thinking and its calls; its
+/// words are added as they are handed out) and how the reply ended.
+pub(crate) struct Arrived<'a> {
+    pub text: &'a mut String,
+    pub thinking: &'a mut String,
+    pub turn: &'a mut Turn,
+    pub ending: &'a mut Ending,
+}
+
+/// What an event said of the reply's end.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Heard {
+    /// Nothing: more is to come.
+    More,
+    /// Its end, after which the server may still send what it used.
+    End,
+    /// Its end, after which nothing is part of the reply.
+    Over,
 }
 
 /// How a reply ended, by what its provider said of it, as far as it has come.
@@ -66,8 +122,9 @@ impl Usage {
     /// Reads a `usage` in OpenAI's names, the cache's in OpenRouter's
     /// (`prompt_tokens_details.cached_tokens`, `cache_write_tokens`) or
     /// NanoGPT's (`cache_read_input_tokens`, `cache_creation_input_tokens`);
-    /// none where there is none.
-    fn of(usage: &Value) -> Option<Self> {
+    /// none where there is none or it tells no input, as a route's placeholder
+    /// (all at 0) or an object without the names would.
+    pub(crate) fn of(usage: &Value) -> Option<Self> {
         usage.as_object()?;
         let details = &usage["prompt_tokens_details"];
         // The larger of two names: a route may send OpenAI's at 0 beside its own.
@@ -78,8 +135,9 @@ impl Usage {
                 .max()
                 .unwrap_or(0)
         };
-        Some(Self {
-            input: count([&usage["prompt_tokens"], &usage["input_tokens"]]),
+        let input = count([&usage["prompt_tokens"], &usage["input_tokens"]]);
+        (input > 0).then(|| Self {
+            input,
             cached_read: count([&details["cached_tokens"], &usage["cache_read_input_tokens"]]),
             cache_written: count([
                 &details["cache_write_tokens"],
@@ -94,7 +152,7 @@ impl Ending {
     /// Reads what one choice says: a `refusal` (OpenAI's) and a finish reason,
     /// the route's own and, through OpenRouter, the model's (Anthropic's
     /// `refusal`, Gemini's safety blocks).
-    fn read(&mut self, choice: &Value) {
+    pub(crate) fn read(&mut self, choice: &Value) {
         for part in [&choice["delta"], &choice["message"]] {
             if let Some(words) = part["refusal"].as_str().filter(|words| !words.is_empty()) {
                 self.declined.get_or_insert_default().push_str(words);
@@ -145,7 +203,7 @@ pub struct Piece {
 
 impl Reply {
     /// The reply `response` brings; `streamed` as its server said.
-    pub(crate) fn of(response: Response, streamed: bool) -> Self {
+    pub(crate) fn of(response: Response, streamed: bool, form: Form) -> Self {
         Self {
             response,
             streamed,
@@ -155,9 +213,13 @@ impl Reply {
             said_end: false,
             heard: false,
             failed: None,
-            calls: Vec::new(),
+            turn: Turn::default(),
             splitter: thinking::Splitter::default(),
             ending: Ending::default(),
+            events: match form {
+                Form::OpenAi => Events::OpenAi,
+                Form::Messages => Events::Messages(anthropic::Stream::default()),
+            },
         }
     }
 
@@ -166,17 +228,18 @@ impl Reply {
         &self.ending
     }
 
-    /// The tools the model called, once the reply is complete. A call some
-    /// servers send without an ID is given one.
-    pub fn calls(&mut self) -> Vec<Call> {
-        let mut calls = std::mem::take(&mut self.calls);
-        calls.retain(|call| !call.name.is_empty());
-        for (at, call) in calls.iter_mut().enumerate() {
+    /// The model's turn, once the reply is complete: its words, as handed
+    /// out, and the tools it called, to send back in the next round. A call
+    /// some servers send without an ID is given one.
+    pub fn turn(&mut self) -> Turn {
+        let mut turn = std::mem::take(&mut self.turn);
+        turn.calls.retain(|call| !call.name.is_empty());
+        for (at, call) in turn.calls.iter_mut().enumerate() {
             if call.id.is_empty() {
                 call.id = format!("call_{at}");
             }
         }
-        calls
+        turn
     }
 
     /// The next piece of the reply's words, or `None` when the reply is
@@ -220,6 +283,7 @@ impl Reply {
                     )
                     .with("what", "reply")
                 );
+                self.turn.text.push_str(&piece.words);
                 return Ok(Some(piece));
             }
             if end {
@@ -263,19 +327,21 @@ impl Reply {
 
     /// Takes the text and the thinking out of what has arrived.
     fn read_arrived(&mut self, text: &mut String, thinking: &mut String) -> anyhow::Result<()> {
+        let arrived = Arrived {
+            text,
+            thinking,
+            turn: &mut self.turn,
+            ending: &mut self.ending,
+        };
         if !self.streamed {
             // The one document is whole when the server has hung up.
             if self.done && !self.unread.is_empty() {
                 let answer = serde_json::from_slice(&std::mem::take(&mut self.unread));
-                read_event(
-                    &answer.context(
-                        Fail::said(Code::ModelAnswer, "the model's server sent no chat reply")
-                            .with("what", "no_chat_reply"),
-                    )?,
-                    (text, thinking),
-                    &mut self.calls,
-                    &mut self.ending,
+                let answer = answer.context(
+                    Fail::said(Code::ModelAnswer, "the model's server sent no chat reply")
+                        .with("what", "no_chat_reply"),
                 )?;
+                self.events.read_whole(&answer, arrived)?;
             }
             return Ok(());
         }
@@ -283,7 +349,8 @@ impl Reply {
         // parts is whole again before it is read as text.
         while let Some(end) = self.unread.iter().position(|&byte| byte == b'\n') {
             let line: Vec<u8> = self.unread.drain(..=end).collect();
-            // Only `data:` lines carry anything; the rest are comments and keep-alives.
+            // Only `data:` lines carry anything; the rest are comments, keep-alives
+            // and event names, which each event's data repeats.
             let line = String::from_utf8_lossy(&line);
             let Some(data) = line.trim().strip_prefix("data:").map(str::trim_start) else {
                 continue;
@@ -293,101 +360,54 @@ impl Reply {
                 self.said_end = true;
             } else if let Ok(event) = serde_json::from_str::<Value>(data) {
                 self.heard = true;
-                self.said_end |= !event["choices"][0]["finish_reason"].is_null();
-                read_event(
-                    &event,
-                    (&mut *text, &mut *thinking),
-                    &mut self.calls,
-                    &mut self.ending,
-                )?;
+                let arrived = Arrived {
+                    text: &mut *arrived.text,
+                    thinking: &mut *arrived.thinking,
+                    turn: &mut *arrived.turn,
+                    ending: &mut *arrived.ending,
+                };
+                match self.events.read(&event, arrived)? {
+                    Heard::More => {}
+                    Heard::End => self.said_end = true,
+                    Heard::Over => {
+                        self.said_end = true;
+                        self.done = true;
+                        self.unread.clear();
+                        break;
+                    }
+                }
             }
         }
         Ok(())
     }
 }
 
-/// Takes the text and the thinking out of one answer of the API: a piece of a
-/// streamed reply, or a reply that came whole; and the tools it calls, which a
-/// stream sends in pieces, by their place in the list, the first piece of each
-/// with its ID. Thinking comes as `reasoning_content` (DeepSeek, llama.cpp,
-/// vLLM) or `reasoning` (OpenRouter, Ollama). How it ends goes into `ending`.
-fn read_event(
-    event: &Value,
-    (text, thinking): (&mut String, &mut String),
-    calls: &mut Vec<Call>,
-    ending: &mut Ending,
-) -> anyhow::Result<()> {
-    if !event["error"].is_null() {
-        let reason = reason(event);
-        let reported = Fail::said(
-            Code::ModelAnswer,
-            format!("the model's server reported: {reason}"),
-        )
-        .with("what", "server_reported")
-        .with("reason", reason);
-        bail!(match error_code(event) {
-            Some(code) => reported.with("code", code),
-            None => reported,
-        });
-    }
-    if let Some(usage) = Usage::of(&event["usage"]) {
-        ending.usage = Some(usage);
-    }
-    let choice = &event["choices"][0];
-    ending.read(choice);
-    if let Some(piece) = choice["delta"]["content"]
-        .as_str()
-        .or(choice["message"]["content"].as_str())
-    {
-        text.push_str(piece);
-    }
-    for part in [&choice["delta"], &choice["message"]] {
-        if let Some(thought) = part["reasoning_content"]
-            .as_str()
-            .or(part["reasoning"].as_str())
-        {
-            thinking.push_str(thought);
-        }
-    }
-    let called = choice["delta"]["tool_calls"]
-        .as_array()
-        .or(choice["message"]["tool_calls"].as_array());
-    for piece in called.into_iter().flatten() {
-        // Without its place, a piece with an ID of its own begins a call, and
-        // any other goes on with the last.
-        let id = piece["id"].as_str().filter(|id| !id.is_empty());
-        let place = match piece["index"].as_u64() {
-            Some(index) => index as usize,
-            None if id.is_some_and(|id| calls.last().is_none_or(|last| last.id != id)) => {
-                calls.len()
-            }
-            None => calls.len().saturating_sub(1),
-        };
-        ensure!(
-            place < 64,
-            Fail::said(Code::ModelAnswer, "the model called too many tools")
-                .with("what", "too_many_tools")
-        );
-        if calls.len() <= place {
-            calls.resize_with(place + 1, Call::default);
-        }
-        let call = &mut calls[place];
-        if let Some(id) = id {
-            call.id = id.to_string();
-        }
-        let function = &piece["function"];
-        if let Some(name) = function["name"].as_str().filter(|name| !name.is_empty()) {
-            call.name = name.to_string();
-        }
-        if let Some(arguments) = function["arguments"].as_str() {
-            call.arguments.push_str(arguments);
-        }
-    }
-    Ok(())
+/// The most tool calls one reply may make.
+pub(crate) const MOST_CALLS: usize = 64;
+
+/// The failure of a reply that calls more than [`MOST_CALLS`] tools.
+pub(crate) fn too_many_calls() -> Fail {
+    Fail::said(Code::ModelAnswer, "the model called too many tools").with("what", "too_many_tools")
+}
+
+/// The failure an event that tells of one reports: its server's reason and,
+/// where it names one, its code.
+pub(crate) fn reported(event: &Value) -> anyhow::Error {
+    let reason = reason(event);
+    let reported = Fail::said(
+        Code::ModelAnswer,
+        format!("the model's server reported: {reason}"),
+    )
+    .with("what", "server_reported")
+    .with("reason", reason);
+    anyhow::Error::from(match error_code(event) {
+        Some(code) => reported.with("code", code),
+        None => reported,
+    })
 }
 
 /// A call of a tool, as the model sent it.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Call {
     pub id: String,
     pub name: String,
@@ -396,15 +416,6 @@ pub struct Call {
 }
 
 impl Call {
-    /// The call as the model's message names it in the prompt.
-    pub fn sent(&self) -> Value {
-        json!({
-            "id": self.id,
-            "type": "function",
-            "function": { "name": self.name, "arguments": self.arguments },
-        })
-    }
-
     pub fn argument(&self, name: &str) -> String {
         let arguments: Value = serde_json::from_str(&self.arguments).unwrap_or_default();
         arguments[name].as_str().unwrap_or_default().to_string()
@@ -422,9 +433,11 @@ mod tests {
             "prompt_tokens": 2000, "completion_tokens": 50,
             "prompt_tokens_details": { "cached_tokens": 1800, "cache_write_tokens": 150 }
         });
-        // OpenAI's name may stand beside, at 0, where the count is in NanoGPT's.
+        // OpenAI's name may stand beside, at 0, where the count is in NanoGPT's;
+        // NanoGPT's `input_tokens` leaves the cache read out, `prompt_tokens`
+        // holds it (measured at `deepseek/deepseek-v4-flash`, 2026-11-25).
         let nano = json!({
-            "prompt_tokens": 2000, "completion_tokens": 50,
+            "prompt_tokens": 2000, "input_tokens": 200, "completion_tokens": 50,
             "prompt_tokens_details": { "cached_tokens": 0 },
             "cache_read_input_tokens": 1800, "cache_creation_input_tokens": 150
         });

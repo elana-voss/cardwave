@@ -1,3 +1,23 @@
+# 0.4.0
+
+Câu trả lời được đọc to bằng hai giọng, máy tính báo cho bạn khi câu trả lời đã xong, và tìm kiếm tìm được từ trong các cuộc trò chuyện của bạn.
+
+- Đọc to giờ dùng hai giọng: lời thoại của nhân vật bằng giọng của chính nhân vật, phần còn lại bằng giọng mặc định. Nhân vật chưa có giọng sẽ tự được một giọng phù hợp; chọn giọng khác ở trang Giọng nói, trong "Giọng nói của nhân vật".
+- Khi bạn đang ở chương trình khác, máy tính báo cho bạn khi câu trả lời đã xong hoặc thất bại, hoặc khi một công cụ đang chờ bạn cho phép. "Thông báo" trong Cài đặt tắt việc này.
+- Danh sách trò chuyện hiện ba chấm xám ở cuộc trò chuyện đang được viết câu trả lời, và một chấm xanh dương cho đến khi bạn mở câu trả lời mới.
+- Tìm kiếm (Ctrl+K) giờ cũng tìm được từ trong tin nhắn của các cuộc trò chuyện, ở mục "Tin nhắn".
+- Ở trang Trò chuyện, "Chọn" lưu trữ nhiều cuộc trò chuyện cùng lúc hoặc chuyển chúng vào Thùng rác.
+- Mới trong menu của tin nhắn: "Trích dẫn" đưa nó vào tin nhắn tiếp theo của bạn.
+- Trang của nhân vật hiện hình ảnh từ mọi cuộc trò chuyện của nhân vật đó, có bộ lọc theo cuộc trò chuyện. Hình mở ra lớn, có mũi tên và liên kết tới cuộc trò chuyện của nó.
+- Mới trong menu của nhân vật: "Nhập vai nhân vật này" biến nhân vật thành một trong các persona của bạn.
+- Trong "Đã dùng ở câu trả lời này", bảng bên của cuộc trò chuyện giờ cũng liệt kê các ký ức mà câu trả lời đã dùng, và bên dưới là những gì đã ghi nhớ từ đó.
+- Mô hình trò chuyện không xem được hình giờ nhận mô tả của từng hình, và trong cuộc trò chuyện dài, hình cũ được gửi dưới dạng mô tả ngắn, giúp tiết kiệm token. Phần thiết lập ban đầu chọn mô hình phụ trợ xem được hình nếu nhà cung cấp của bạn có mô hình rẻ như vậy.
+- Claude với khóa Anthropic của riêng bạn giờ có các mức suy nghĩ, bộ nhớ đệm prompt và công cụ, và chữ hiện ra ngay khi được viết.
+- Số token của câu trả lời giờ là số do chính nhà cung cấp đếm, và cuộc trò chuyện điều chỉnh các tin nhắn cũ theo đó. Trong cuộc trò chuyện dài khi bảng bên đang mở, dòng "Các tin nhắn trước không còn được gửi cho AI" cho biết AI bắt đầu đọc từ đâu.
+- Tài khoản › Chia sẻ hiện mã QR để quét bằng điện thoại, và cho biết khi Tường lửa Windows chặn thiết bị khác: "Cho phép trong mạng này" để chúng kết nối được.
+- "Tên cho nhân vật mới" có danh sách lớn hơn, không bao giờ đặt tên đã có trong cuộc trò chuyện, và bỏ qua những tên bạn nhập ở "Tên bị loại trừ" trong Cài đặt › Nâng cao.
+- Mọi nút và dòng menu bị mờ đều cho biết lý do, và "Sao chép" trong Giới thiệu Cardwave sao chép phiên bản.
+
 # 0.3.3
 
 Cardwave giờ biết mỗi AI đọc được bao nhiêu một lần, và bạn chọn mức AI suy nghĩ cũng như tô màu cho các cuộc trò chuyện.

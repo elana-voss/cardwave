@@ -2,7 +2,7 @@
 import { expect, test } from "vitest";
 import { toolLines, writtenSays } from "./tools";
 
-const none = { web: false, files: false, ask_writes: true, commands: false, ask_commands: true, pictures: false, ask_new_tools: true, app: false, dice: false, names: false, folder: null };
+const none = { web: false, files: false, ask_writes: true, commands: false, ask_commands: true, pictures: false, ask_new_tools: true, app: false, dice: false, names: false, excluded_names: "", folder: null };
 
 test("files and commands are this computer's account's, need a folder, and ask while they are on", () => {
   const labels = (lines: { label: string }[]) => lines.map(({ label }) => label);

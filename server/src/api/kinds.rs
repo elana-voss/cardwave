@@ -259,11 +259,7 @@ async fn thinking(
 ) -> ApiResult<Json<ProvidersView>> {
     let kind = kind(&text)?;
     let (provider, entry) = state
-        .run(move |db| {
-            let picked = kinds::picked(db, user, kind)?.ok_or(NotFound("model"))?;
-            let provider = kinds::provider_of(db, user, kind)?.ok_or(NotFound("model"))?;
-            Ok((provider, picked.entry))
-        })
+        .run(move |db| Ok(kinds::provider_at(db, user, kind)?.ok_or(NotFound("model"))?))
         .await?;
     let thinking = kinds::thinking(&state.http, &provider, asked).await?;
     let work = move |db: &Db| kinds::keep_thinking(db, user, entry, &provider.model, thinking);

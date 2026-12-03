@@ -1,6 +1,7 @@
 // What backup.ts does without a browser: a backup always has a password, asked for where none is on; a backup made
 // with a password is asked for it at the restore, and sent again with it.
 import { beforeEach, expect, test, vi } from "vitest";
+import { isOff } from "../off";
 import { ApiError, restoreBackup, saveBackup } from "../api/client";
 import { backupLine, restoreDialog, restoredHeard, tellRestored } from "./backup";
 
@@ -74,9 +75,9 @@ test("where a password is on, Back up saves at once, sealed by it", () => {
 test("Back up waits until it is known whether a password is on", () => {
   const line = backupLine(() => document.body);
   const button = line.nodes[0].querySelector("button")!;
-  expect(button.disabled).toBe(true);
+  expect(isOff(button)).toBe(true);
   line.show(false);
-  expect(button.disabled).toBe(false);
+  expect(isOff(button)).toBe(false);
 });
 
 test("a restore heard is told after the reload, once: what it changed, and that other devices sign in again", () => {

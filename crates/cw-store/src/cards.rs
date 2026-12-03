@@ -19,7 +19,6 @@ use rusqlite::types::Value;
 use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
 
 use crate::{Db, copies, shown};
-use cw_search as search;
 
 const SUMMARY: &str = "select c.id, c.title, c.favorite, c.archived, c.trashed_at is not null, v.id, v.number,
         c.created_at, i.names, i.tags, i.excerpt,
@@ -330,7 +329,7 @@ impl Storage for Db {
                         .query_map([user], summary)?
                         .collect::<rusqlite::Result<_>>()?;
                     let stamp = crate::search::stamp_on(conn, user)?;
-                    Some((all, stamp, crate::search::card_vectors(self, conn)?))
+                    Some((all, stamp, self.vectors.cards(conn)?))
                 }
                 _ => None,
             };
@@ -339,7 +338,7 @@ impl Storage for Db {
         let meaning = match (all, near) {
             (Some((all, stamp, vectors)), Some(near)) => {
                 let ids: Vec<i64> = all.iter().map(|card| card.id).collect();
-                let near = search::rank(&vectors, &ids, &stamp, near);
+                let near = crate::search::rank(&vectors, &ids, &stamp, near);
                 Some(ByMeaning { all, near })
             }
             _ => None,
@@ -483,7 +482,6 @@ impl Storage for Db {
             tx.commit()?;
             Ok(Some((card_id, version_id)))
         })?;
-        *self.text_vectors() = None;
         stored.ok_or_else(|| cw_library::cards::in_library().into())
     }
 
@@ -534,7 +532,6 @@ impl Storage for Db {
 
     fn put_index(&self, card_id: i64, version_id: i64, index: &CardIndex) -> anyhow::Result<()> {
         self.with(|conn| put_index(conn, card_id, version_id, index))?;
-        *self.text_vectors() = None;
         Ok(())
     }
 
@@ -576,7 +573,6 @@ impl Storage for Db {
             tx.commit()?;
             Ok(Ok(new))
         })?;
-        *self.text_vectors() = None;
         Ok(saved)
     }
 

@@ -1,3 +1,23 @@
+# 0.4.0
+
+Replies are read aloud in two voices, your computer tells you when a reply is ready, and search finds the words in your chats.
+
+- Read aloud now uses two voices: a character's spoken lines in the character's own voice, the rest in the default voice. A character without a voice gets a fitting one by itself; choose another on the page Voices under "Characters' voices".
+- While you are in another program, your computer tells you when a reply is ready or failed, or a tool waits for your permission. "Notifications" in Settings turns this off.
+- The chat list shows three grey dots on a chat whose reply is being written, and a blue dot until you have opened the new reply.
+- Search (Ctrl+K) now also finds words in your chats' messages, under "Messages".
+- On the page Chats, "Select" archives several chats at once or moves them to the Trash.
+- New in a message's menu: "Quote" takes it into your next message.
+- A character's page shows the pictures of all its chats, with a filter by chat. A picture opens large, with arrows and a link to its chat.
+- New in a character's menu: "Play as this character" makes it one of your personas.
+- Under "Used in this reply", the chat's side panel now also lists the memories a reply used, and below it what was memorized from it.
+- A chat model that cannot see pictures now gets a description of each, and in a longer chat older pictures are sent as short descriptions, which saves tokens. Setup picks a helper model that sees pictures where your provider has a cheap one.
+- Claude with your own Anthropic key now has thinking levels, prompt caching and tools, and its words appear as they are written.
+- The tokens shown for a reply are now your provider's own count, and the chat fits its older messages to it. In a long chat with the side panel open, the line "Earlier messages are no longer sent to the AI" shows where the AI starts reading.
+- Account › Sharing shows a QR code to scan with your phone, and says when Windows Firewall blocks other devices: "Allow on this network" lets them in.
+- "Names for new characters" has a larger list, never gives a name the chat already uses, and leaves out the names you enter under "Excluded names" in Settings › Advanced.
+- Every greyed-out button and menu line says why it is greyed out, and "Copy" in About Cardwave copies the version.
+
 # 0.3.3
 
 Cardwave now knows how much each AI reads at once, and you can choose how much it thinks and colour your chats.

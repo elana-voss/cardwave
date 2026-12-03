@@ -11,11 +11,10 @@
 mod common;
 
 use common::Scratch;
-use common::server::start;
+use common::server::{Connection, SqlResult, params, start};
 use cw_ccv4::new::NewCard;
 use cw_ccv4::png;
 use cw_chat::chats::{self, NewChat};
-use cw_key::FILE_NAME;
 use cw_library::cards::{self, ExportFormat};
 use cw_store::Db;
 use toml::{Table, Value};
@@ -29,7 +28,7 @@ fn drafts(db: &Db, version: i64, reference: &str) -> Vec<(String, String)> {
         .with(|conn| {
             conn.query_row(
                 "select toml from card_files where version_id = ?1 and name = ?2",
-                rusqlite::params![version, HISTORY],
+                params![version, HISTORY],
                 |r| r.get(0),
             )
         })
@@ -75,12 +74,7 @@ fn pair(made: &str, text: &str) -> (String, String) {
 
 /// Adds to the card of `version` a newer version as an older build kept it: a copy of its files, each with
 /// `from` replaced by `to`. Returns its id.
-fn older_build_version(
-    conn: &rusqlite::Connection,
-    version: i64,
-    from: &str,
-    to: &str,
-) -> rusqlite::Result<i64> {
+fn older_build_version(conn: &Connection, version: i64, from: &str, to: &str) -> SqlResult<i64> {
     conn.execute(
         "insert into card_versions (card_id, number, image_id, created_at)
          select card_id, number + 1, image_id, created_at + 1000 from card_versions where id = ?1",
@@ -90,7 +84,7 @@ fn older_build_version(
     conn.execute(
         "insert into card_files (version_id, name, toml, asset_id)
          select ?2, name, replace(toml, ?3, ?4), asset_id from card_files where version_id = ?1",
-        rusqlite::params![version, newer, from, to],
+        params![version, newer, from, to],
     )?;
     Ok(newer)
 }
@@ -253,12 +247,7 @@ fn a_card_versions_id_is_never_given_again() {
 async fn the_versions_are_folded_only_by_a_server_alone_on_its_data() {
     let server = start().await;
     let (_, card) = server.upload("/api/cards", common::card_file()).await;
-    let options = server.options();
-    let db = Db::open(
-        &options.data_dir.join(FILE_NAME),
-        options.key.given().unwrap(),
-    )
-    .unwrap();
+    let db = server.db();
     let version = card["version_id"].as_i64().unwrap();
     let card_id = card["card_id"].as_i64().unwrap();
     db.with(|conn| older_build_version(conn, version, "Dry, patient.", "Warm."))
@@ -269,12 +258,7 @@ async fn the_versions_are_folded_only_by_a_server_alone_on_its_data() {
     assert_eq!(versions(&db, card_id).len(), 2);
     drop(db);
     let server = server.restart().await;
-    let options = server.options();
-    let db = Db::open(
-        &options.data_dir.join(FILE_NAME),
-        options.key.given().unwrap(),
-    )
-    .unwrap();
+    let db = server.db();
     assert_eq!(versions(&db, card_id).len(), 1);
 }
 
@@ -538,13 +522,13 @@ fn the_versions_of_an_older_build_become_the_texts_drafts_and_its_chats_move_to_
                 conn.execute(
                     "insert into card_versions (card_id, number, image_id, created_at)
                      select card_id, ?2, coalesce(?3, image_id), created_at + ?2 * 1000 from card_versions where id = ?1",
-                    rusqlite::params![card.version_id, number, picture],
+                    params![card.version_id, number, picture],
                 )?;
                 newest = conn.last_insert_rowid();
                 conn.execute(
                     "insert into card_files (version_id, name, toml, asset_id)
                      select ?2, name, replace(toml, 'A storm has cut the causeway.', ?3), asset_id from card_files where version_id = ?1",
-                    rusqlite::params![card.version_id, newest, scenario],
+                    params![card.version_id, newest, scenario],
                 )?;
             }
             // As the schema step that brought `card_pictures` lists them.

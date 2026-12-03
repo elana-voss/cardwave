@@ -120,7 +120,7 @@ pub fn named(routes: &'static [Route], name: &str) -> Option<&'static Route> {
 }
 
 /// The two functions the chat model is offered.
-pub fn definitions(routes: &[Route]) -> Vec<Value> {
+pub fn definitions(routes: &[Route]) -> Vec<cw_provider::Tool> {
     // No enum of the names: the description lists them, which twice would double what each reply sends.
     let tool =
         json!({ "type": "string", "description": "The tool's name, as cardwave lists them" });

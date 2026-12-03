@@ -1,4 +1,10 @@
-"""The tickets of docs/tickets/: python tools/tickets.py new "<title>" [--parent ID] [--kind K] [--priority P] [--assignee A] | index | check.
+"""The tickets of docs/tickets/: python tools/tickets.py new "<title>" [--parent ID] [--kind K] [--priority P] [--assignee A] | index | check
+| close <id> --actual <M> --tests <server>,<UI modules>,<browser> --owner "<what>: <the line>" --done "<what was done …>" --next <id>.
+`close` closes a milestone: the ticket Done with its actual and today; in docs/cardwave-rewrite.md the line "- Tests at this
+state (<number>): …" gets the number and the three counts, part 2's last paragraph starting "Done " has its " Next: …"
+replaced by "Done <today>: <number> (`<id>`), <done>. Next: <next number> (`<next id>`, …)" (the old Next's queue kept from
+the next number on, else put after "; then"), part 4 a last line "- <today>, <number> <owner>"; then the index. A place
+not found, or found twice, fails by its name and nothing is written.
 
 A ticket is a file `YYYY-MM-DD-<slug>.md` (its id: the name without `.md`), a front matter of flat `key: value` lines
 (a list is `[a, b]`; a line starting with `#` is a comment) and a body of `##` sections; docs/tickets/TEMPLATE.md holds the
@@ -17,6 +23,7 @@ from datetime import date
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent / "docs" / "tickets"
+PLAN = HERE.parent / "cardwave-rewrite.md"
 FIELDS = ["title", "kind", "status", "priority", "assignee", "number", "parent", "waits_on", "estimate", "actual", "cost", "commits", "design", "updated"]
 KINDS = ["milestone", "backlog", "defect", "question", "audit"]
 STATUSES = ["In progress", "Blocked", "Planned", "To do", "Done", "Won't do"]  # the open ones in index order, then the closed
@@ -228,12 +235,91 @@ def new(title, parent, folder=HERE, today=None, kind=None, priority=None, assign
     return id
 
 
+def _one(pattern, text, name, flags=re.M):
+    """The one match of `pattern` in `text`; ValueError naming the place when there is none or more than one."""
+    found = list(re.finditer(pattern, text, flags))
+    if len(found) != 1:
+        raise ValueError(f"{name}: found {len(found)} times, not once")
+    return found[0]
+
+
+def _section(text, heading):
+    """(start, end) of the lines under the `### <heading>` line, up to the next heading of level 2 or 3."""
+    m = _one(rf"^### {re.escape(heading)}\n", text, heading)
+    end = re.compile(r"^##+ ", re.M).search(text, m.end())
+    return m.end(), end.start() if end else len(text)
+
+
+def close(id, actual, tests, owner, done, next_id, folder=HERE, plan=PLAN, today=None):
+    """Closes the milestone `id`: the ticket Done with its actual; the plan's "Tests at this state" (the milestone and the
+    counts of `tests`: server, UI modules, browser), part 2's last "Done …" paragraph (its Next replaced by this Done
+    sentence and the next milestone), part 4's last line; then the index. Every place is found before anything is written."""
+    folder, plan, today = Path(folder), Path(plan), today or date.today().isoformat()
+    tickets = load(folder)
+    for t in (id, next_id):
+        if t not in tickets or not tickets[t]["fields"].get("number"):
+            raise ValueError(f"{t}: no ticket with a number")
+    number, after = tickets[id]["fields"]["number"], tickets[next_id]["fields"]["number"]
+    path = folder / f"{id}.md"
+    ticket = path.read_text(encoding="utf-8")
+    head_end = ticket.index("\n---\n", 4)
+    head = ticket[:head_end]
+    for key, value in (("status", "Done"), ("actual", actual), ("updated", today)):
+        m = _one(rf"^{key}:.*$", head, f"the ticket's {key}")
+        head = head[:m.start()] + f"{key}: {value}" + head[m.end():]
+    text = plan.read_text(encoding="utf-8")
+    line = _one(r"^- Tests at this state \([^)]*\): .*$", text, "Tests at this state")
+    new_line = re.sub(r"^(- Tests at this state \()[^)]*(\): )\d+", rf"\g<1>{number}\g<2>{tests[0]}", line.group())
+    for words, count in (("tests of the UI's modules", tests[1]), ("browser tests", tests[2])):
+        _one(rf"\d+ {re.escape(words)}", new_line, f"Tests at this state's {words}", 0)
+        new_line = re.sub(rf"\d+ {re.escape(words)}", f"{count} {words}", new_line)
+    start, end = _section(text, "2. Next milestone")
+    paragraphs = list(re.finditer(r"^Done .*$", text[start:end], re.M))
+    if not paragraphs:
+        raise ValueError("Next milestone: no paragraph starting with Done")
+    para = paragraphs[-1]
+    p_start, p_end = start + para.start(), start + para.end()
+    nxt = _one(r" Next: ", para.group(), "Next milestone's Next", 0)
+    old = para.group()[nxt.end():]
+    named = re.search(rf"(?<![\w.-]){re.escape(after)}(?![\w-])", old)
+    if named:  # the queue from the next milestone on is kept, its id put in at the front of its brackets
+        rest = re.sub(rf"^ \(`{re.escape(next_id)}`(, |\))", lambda r: " (" if r.group(1) == ", " else "", old[named.end():])
+        tail = f"{after} (`{next_id}`, {rest[2:]}" if rest.startswith(" (") else f"{after} (`{next_id}`){rest}"
+    else:  # one the old Next does not name goes before its queue
+        tail = f"{after} (`{next_id}`); then {old}"
+    sentence = done.rstrip(".") + "."
+    new_para = f"{para.group()[:nxt.start()]} Done {today}: {number} (`{id}`), {sentence} Next: {tail}"
+    o_start, o_end = _section(text, "4. For the owner")
+    items_ = list(re.finditer(r"^- .*$", text[o_start:o_end], re.M))
+    if not items_:
+        raise ValueError("For the owner: no line starting with -")
+    at = o_start + items_[-1].end()
+    parts = [(line.start(), line.end(), new_line), (p_start, p_end, new_para), (at, at, f"\n- {today}, {number} {owner}")]
+    for s, e, new_text in sorted(parts, reverse=True):
+        text = text[:s] + new_text + text[e:]
+    plan.write_text(text, encoding="utf-8", newline="\n")
+    path.write_text(head + ticket[head_end:], encoding="utf-8", newline="\n")
+    (folder / "INDEX.md").write_text(index_text(load(folder)), encoding="utf-8", newline="\n")
+
+
 def main(argv):
     cmd = argv[1] if len(argv) > 1 else ""
     if cmd == "new" and len(argv) > 2 and not argv[2].startswith("-"):
         opts = dict(zip(argv[3::2], argv[4::2]))
         try:
             print(new(argv[2], opts.get("--parent"), folder=HERE, kind=opts.get("--kind"), priority=opts.get("--priority"), assignee=opts.get("--assignee")))
+        except ValueError as e:
+            print(e)
+            return 1
+    elif cmd == "close" and len(argv) > 2 and not argv[2].startswith("-"):
+        opts = dict(zip(argv[3::2], argv[4::2]))
+        need = ("--actual", "--tests", "--owner", "--done", "--next")
+        tests = opts.get("--tests", "").split(",")
+        if any(k not in opts for k in need) or len(tests) != 3:
+            print(__doc__)
+            return 2
+        try:
+            close(argv[2], opts["--actual"], [t.strip() for t in tests], opts["--owner"], opts["--done"], opts["--next"], folder=HERE, plan=PLAN)
         except ValueError as e:
             print(e)
             return 1

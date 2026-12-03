@@ -1,21 +1,19 @@
 //! Search Cardwave as SQLite keeps it (`cw_search::kept::Storage`): the cards by `card_index`, the documents, and
 //! `search_texts`, the rows of lorebooks, their entries, personas and memories (`put_texts_on`, which a card's
 //! index writes in its own transaction). Words are matched by `like`, which knows the case of a to z alone, so
-//! `find` compares them again. The rows' vectors are kept in memory once a search read them (`Db::text_vectors`),
-//! until a row is written; read at each search they cost as the cards' did (`search::card_vectors`).
+//! `find` compares them again. The rows' vectors are held by `vectors.rs`.
 //! Traps: a row written anew gets a new ID, its vectors carried over where it reads the same; a row the search
 //! model could not read has an empty `embedding`, which is never near.
 
 use std::collections::HashMap;
-use std::sync::Arc;
 
-use cw_search::kept::{Among, CardRow, DocumentRow, Owner, Storage, Text, TextRow};
+use cw_search::kept::{Among, CardRow, DocumentRow, Owner, Storage, Text, TextRow, UnreadRows};
 use rusqlite::types::Value;
 use rusqlite::{Connection, params, params_from_iter};
 
 use crate::cards::escape_like;
-use crate::search::{card_vectors, stamp_on, stamp_sql};
-use crate::{Db, TextVectors, json};
+use crate::search::{rank, stamp_on, stamp_sql};
+use crate::{Db, json};
 use cw_search as search;
 
 /// The column of `search_texts` that holds `owner`, and its ID.
@@ -29,7 +27,7 @@ fn column(owner: Owner) -> (&'static str, i64) {
 }
 
 /// `sql` with what `among` asks for appended: every word in `searched`, or the ID `id` among the IDs; with its values after `values`.
-fn narrowed(
+pub(crate) fn narrowed(
     mut sql: String,
     values: &mut Vec<Value>,
     among: &Among<'_>,
@@ -114,13 +112,6 @@ pub(super) fn put_texts_on(
         ])?;
     }
     Ok(())
-}
-
-impl Db {
-    /// The rows' vectors where a search read them, which a write of `search_texts` forgets.
-    pub(crate) fn text_vectors(&self) -> std::sync::MutexGuard<'_, Option<Arc<TextVectors>>> {
-        cw_core::lock(&self.2)
-    }
 }
 
 impl cw_find::Storage for Db {}
@@ -259,35 +250,21 @@ impl Storage for Db {
                 .query_map([user], |r| r.get(0))?
                 .collect::<rusqlite::Result<_>>()?;
             let stamp = stamp_on(conn, user)?;
-            let vectors = card_vectors(self, conn)?;
-            Ok(search::rank(&vectors, &ids, &stamp, query)
-                .into_iter()
-                .collect())
+            let vectors = self.vectors.cards(conn)?;
+            Ok(rank(&vectors, &ids, &stamp, query).into_iter().collect())
         })?)
     }
 
     fn near_texts(&self, user: i64, query: &[f32]) -> anyhow::Result<Vec<(i64, f32)>> {
         Ok(self.with(|conn| {
             let stamp = stamp_on(conn, user)?;
-            let mut kept = self.text_vectors();
-            let vectors = match &*kept {
-                Some(vectors) => vectors.clone(),
-                None => {
-                    let mut read: TextVectors = HashMap::new();
-                    let mut rows = conn.prepare(
-                        "select id, user_id, model, embedding from search_texts where model is not null and length(embedding) > 0",
-                    )?;
-                    let mut found = rows.query([])?;
-                    while let Some(row) = found.next()? {
-                        read.insert(row.get(0)?, (row.get(1)?, row.get(2)?, row.get(3)?));
-                    }
-                    kept.insert(Arc::new(read)).clone()
-                }
-            };
+            let vectors = self.vectors.texts(conn)?;
             Ok(vectors
                 .iter()
-                .filter(|(_, (of, model, _))| *of == user && *model == stamp)
-                .map(|(id, (_, _, embedding))| (*id, search::nearest(query, embedding)))
+                .filter(|((_, model), text)| {
+                    text.user == user && *model == stamp && !text.embedding.is_empty()
+                })
+                .map(|((id, _), text)| (*id, search::nearest(query, &text.embedding)))
                 .collect())
         })?)
     }
@@ -321,19 +298,14 @@ impl Storage for Db {
             put_texts_on(&tx, user, owner, texts)?;
             tx.commit()
         })?;
-        *self.text_vectors() = None;
         Ok(())
     }
 
-    /// The next rows of `search_texts` to read, up to `count`, all of one user and stamp, but those whose stamp is
-    /// in `skip`: with what the model reads of each.
-    fn unread_texts(
-        &self,
-        skip: &[String],
-        count: usize,
-    ) -> anyhow::Result<Vec<(i64, i64, String, String)>> {
+    /// The next rows of `search_texts` to read, up to `count`, all of one user, but those whose model's stamp is
+    /// in `skip`.
+    fn unread_texts(&self, skip: &[String], count: usize) -> anyhow::Result<Option<UnreadRows>> {
         let skip = serde_json::to_string(skip)?;
-        let rows: Vec<(i64, i64, Text, String)> = self.with(|conn| {
+        Ok(self.with(|conn| {
             // Each user's stamp once, not each row's: the rows read are many and stay.
             let users: Vec<(i64, String)> = conn
                 .prepare(&format!(
@@ -349,22 +321,18 @@ impl Storage for Db {
                  order by id limit ?3",
             )?;
             for (user, stamp) in users {
-                let rows: Vec<_> = query
+                let rows: Vec<(i64, String)> = query
                     .query_map(params![user, stamp, count as i64], |r| {
                         let text = Text { title: r.get(1)?, keys: r.get(2)?, text: r.get(3)?, ..Default::default() };
-                        Ok((r.get(0)?, user, text, stamp.clone()))
+                        Ok((r.get(0)?, text.read()))
                     })?
                     .collect::<rusqlite::Result<_>>()?;
                 if !rows.is_empty() {
-                    return Ok(rows);
+                    return Ok(Some(UnreadRows { user, stamp, rows }));
                 }
             }
-            Ok(Vec::new())
-        })?;
-        Ok(rows
-            .into_iter()
-            .map(|(id, user, text, stamp)| (id, user, text.read(), stamp))
-            .collect())
+            Ok(None)
+        })?)
     }
 
     /// Keeps the vectors of the rows `read` by the model of `stamp` (empty where it could not read one).
@@ -379,7 +347,6 @@ impl Storage for Db {
             }
             tx.commit()
         })?;
-        *self.text_vectors() = None;
         Ok(())
     }
 }

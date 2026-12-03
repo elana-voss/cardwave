@@ -301,8 +301,8 @@ def tokens(reply: dict, messages: list, answer: str) -> tuple[int, int]:
 
 
 def classify_prompt() -> str:
-    """`classify` in describe.rs: `classify.txt` with the vocabulary's groups in their places."""
-    source = (LIBRARY / "describe.rs").read_text(encoding="utf-8")
+    """`classify` in describe/vocabulary.rs: `classify.txt` with the vocabulary's groups in their places."""
+    source = (LIBRARY / "describe" / "vocabulary.rs").read_text(encoding="utf-8")
     block = source[source.index("const VOCABULARY") : source.index("/// The classifier's prompt")]
     prompt = (LIBRARY / "describe" / "classify.txt").read_text(encoding="utf-8")
     for name, body in re.findall(r'\(\s*"([a-z_-]+)",\s*&\[(.*?)\],?\s*\)', block, re.S):

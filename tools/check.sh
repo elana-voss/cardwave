@@ -81,7 +81,7 @@ wants() {
 # error in server/src/api made of a bare sentence, not a code (`cw_core::Fail`); a screen in
 # web/src/views importing another; fetch, WebSocket or EventSource used in web/src outside web/src/api/client.ts;
 # a file in docs/ other than CLAUDE.md's four documents, the tickets of docs/tickets/ and the readme's screenshots; a call in crates/ made keyed and sent past cw_provider's `send` in one go (a `let` between hides it), which
-# puts Cardwave's name on it.
+# puts Cardwave's name on it; a control in web/src greyed past off.ts (`.disabled =`, `disabled:`, `ariaDisabled`).
 # stylesheet: stylelint on each CSS file, then on app.css and app/*.css as one, as the duplicate-selector rule sees one
 # file at a time (an exact selector ruled in two files fails; one inside a selector list is not a duplicate to it).
 stylesheet() {
@@ -96,6 +96,8 @@ layers() {
     grep -rlPz '\bkeyed\([^;]*?\.send\(\)' crates --include=*.rs
     grep -nE "from ['\"](\./|\.\./views/)" web/src/views/*.ts | grep -v '\.test\.ts:'
     grep -rnE '\bfetch\(|\bWebSocket\b|\bEventSource\b' web/src --include=*.ts | grep -v '^web/src/api/client\.ts:'
+    # A control is greyed through off.ts alone, which says why (a menu line by dialogs.ts, in its grey sub-line).
+    grep -rnE '\.disabled =|\bdisabled:|[{,] *disabled *[,}]|ariaDisabled|Attribute\("(aria-)?disabled"' web/src --include=*.ts | grep -vE '^web/src/(off|dialogs)\.ts:|\.test\.ts:'
   } )
   [ -z "$found" ] || { echo "$found"; return 1; }
 }

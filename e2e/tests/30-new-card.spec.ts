@@ -35,8 +35,11 @@ test("a new card is the empty card page, made at the first letter of its title w
   await expect(page.locator(".short-rule")).toBeHidden();
   await expect(page.locator(".side .facts")).toHaveCount(0);
   await expect(button(page, "New chat")).toBeDisabled();
-  await expect(button(page, "New chat")).toHaveAttribute("title", "Write a name and a first message to start a chat");
-  await expect(page.getByRole("button", { name: "Make a picture" }).first()).toHaveAttribute("title", "Name the character first");
+  // A greyed button says why in the tip, on hover.
+  await button(page, "New chat").hover();
+  await expect(page.getByRole("tooltip")).toHaveText("Write a name and a first message to start a chat");
+  await page.getByRole("button", { name: "Make a picture" }).first().hover();
+  await expect(page.getByRole("tooltip")).toHaveText("Name the character first");
   expect(await page.locator(".side > div:not(.facts) p").allInnerTexts()).toEqual(["Add tags", "Plays the title character\nby local"]);
   // The empty first message says what its stars do, and offers no second one before it has words.
   await expect(shows(page, "First message")).toHaveText("Empty · the first message; *stars* make the narration italic");

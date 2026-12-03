@@ -2,7 +2,7 @@ import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, test } from "../test";
 import { startFakeSearch, type FakeSearch } from "../fake-search";
 import { picture, stopClock } from "../pictures";
-import { setSettings } from "../stored";
+import { setSettings, chatWith } from "../stored";
 
 // Voice: the settings' line "Voice" leads to Settings › Voices, where the voice model is downloaded (Download,
 // Cancel), a voice tried and chosen, a voice made from a file chosen, renamed and deleted, the speed set, a
@@ -42,9 +42,7 @@ async function card(request: APIRequestContext, greeting = "Hello."): Promise<{ 
 /** A chat whose greeting is long enough to be read for seconds, its number and its card's. */
 async function chat(request: APIRequestContext): Promise<{ chat: number; card: number }> {
   const made = await card(request, `*She looks up from the lamp.* ${"The storm is coming in from the sea tonight. ".repeat(8)}`);
-  const started = await request.post("/api/chats", { data: { characters: [{ version_id: made.version_id, character: made.character }] } });
-  expect(started.status(), await started.text()).toBe(201);
-  return { chat: (await started.json()).chat.id, card: made.card_id };
+  return { chat: await chatWith(request, made.card_id), card: made.card_id };
 }
 
 /** The voice model downloaded, as the page's Download does. */
@@ -115,14 +113,18 @@ test("the voice is downloaded and chosen on the page Voices, and a message is re
   await page.getByRole("navigation", { name: "Where you are" }).getByRole("link", { name: "Settings" }).click();
   await expect(line(page).locator(".meta")).toHaveText("Marius · English");
 
-  // A message is read without its narration's asterisks, a sentence at a time, in its character's voice, until it is stopped.
+  // A message is read without its narration's asterisks, a sentence at a time, the narration in the
+  // account's voice and the speech in its character's, until it is stopped.
   const { chat: id, card: mira } = await chat(request);
   await page.goto(`/#/chats/${id}`);
   const message = page.locator("article.message").first();
   await message.getByRole("button", { name: "Message options" }).click();
-  const read = page.waitForRequest("**/api/voice/speak");
+  const asked = (text: string) => page.waitForRequest((one) => one.url().endsWith("/api/voice/speak") && one.postDataJSON().text === text);
+  const narration = asked("She looks up from the lamp.");
+  const speech = asked("The storm is coming in from the sea tonight.");
   await page.getByRole("menuitem", { name: "Read aloud" }).click();
-  expect((await read).postDataJSON()).toEqual({ text: "She looks up from the lamp.", card: mira });
+  expect((await narration).postDataJSON()).toEqual({ text: "She looks up from the lamp." });
+  expect((await speech).postDataJSON()).toEqual({ text: "The storm is coming in from the sea tonight.", card: mira });
   await message.getByRole("button", { name: "Message options" }).click();
   await page.getByRole("menuitem", { name: "Stop reading" }).click();
   await message.getByRole("button", { name: "Message options" }).click();
@@ -183,7 +185,7 @@ test.describe("the page Voices", () => {
     await page.getByRole("button", { name: "Delete German" }).click();
     await expect(named(page, "German").locator(".meta")).toHaveText(/ download$/);
     await named(page, "Mira").hover();
-    await page.getByRole("button", { name: "Back to the default voice" }).click();
+    await page.getByRole("button", { name: "Back to the automatic voice" }).click();
     await expect(named(page, "Mira")).toHaveCount(0);
 
     // Renamed, then deleted.

@@ -4,6 +4,7 @@
 // or provider is another after one, what its test came to goes, and the providers' lists of models where a
 // provider's address or key is.
 import { getProviderList } from "../api/client";
+import { setOff } from "../off";
 import type { Kind } from "../api/generated/Kind";
 import type { ProvidersView } from "../api/generated/ProvidersView";
 import { el, group, latest, noticeBox } from "../dom";
@@ -75,7 +76,7 @@ export function modelsGroup(options: { title: string; kinds: [Kind, string][]; l
       line.at(view ? says(view, line.kind) : null, view?.providers.length ? () => view && pickKind(node, line.kind, view, lists, taken) : null);
     }
     for (const { kind, shown, check } of lines) {
-      shown.change.disabled = view === undefined;
+      setOff(shown.change, view === undefined ? wording("off-wait") : null);
       if (!view) {
         shown.show("", "", wording("password-change"));
         continue;

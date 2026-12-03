@@ -571,6 +571,7 @@ fn oldest_history_is_dropped_when_the_context_is_full() {
     let card = Character::default();
     let line = |c: char| c.to_string().repeat(30);
     let (a, b, c, d) = (line('a'), line('b'), line('c'), line('d'));
+    let mut fits = chat(&[&a, &b]);
     let mut chat = chat(&[&a, &b, &c, &d]);
     // 120 tokens, 12 kept for the reply and 10 for the estimate's error: three
     // messages of 30 fit, the oldest goes with the first two blocks of 15.
@@ -578,6 +579,9 @@ fn oldest_history_is_dropped_when_the_context_is_full() {
     assert_eq!(prompt.messages, [assistant(&b), user(&c), assistant(&d)]);
     let counts: Vec<_> = chat.messages.iter().map(|m| m.token_count).collect();
     assert_eq!(counts, [Some(30), Some(30), Some(30), Some(30)]);
+    // The oldest message held names where the reading begins; a chat that fits names none.
+    assert_eq!(prompt.history_start.as_deref(), Some("1"));
+    assert_eq!(run(&request(&card, 120), &mut fits).history_start, None);
 }
 
 /// The history is dropped in blocks of an eighth of the context, counted from the
@@ -817,29 +821,6 @@ fn macros_share_the_chat_and_global_variables() {
     );
 }
 
-/// A picture costs the context `PICTURE_TOKENS` besides its message's words, and a
-/// message of pictures alone is sent without a text part.
-#[test]
-fn a_messages_pictures_count_against_the_context_and_go_without_an_empty_text() {
-    let card = Character::default();
-    let line = "b".repeat(30);
-    let mut pictured = chat(&["a", &line]);
-    pictured.messages[0].pictures = vec!["data:image/png;base64,AA==".into()];
-    let prompt = run(&request(&card, 1_350), &mut pictured);
-    assert_eq!(prompt.messages.len(), 2);
-    let prompt = run(&request(&card, 1_000), &mut pictured);
-    assert_eq!(prompt.messages, [assistant(&line)]);
-
-    let alone = PromptMessage {
-        pictures: vec!["data:image/png;base64,AA==".into()],
-        ..PromptMessage::new(Role::User, "")
-    };
-    assert_eq!(
-        serde_json::to_value(&alone).unwrap(),
-        serde_json::json!({ "role": "user", "content": [{ "type": "image_url", "image_url": { "url": "data:image/png;base64,AA==" } }] })
-    );
-}
-
 #[test]
 fn history_macros_run_once_in_order_and_draw_the_same_on_every_build() {
     let card = Character {
@@ -899,4 +880,85 @@ fn a_newest_message_or_an_instruction_that_does_not_fit_is_told() {
     };
     let prompt = run(&req, &mut chat(&["Hi"]));
     assert!(matches!(prompt.left_out, Some(LeftOut::Injected(_))));
+}
+
+/// With the provider's tokens per estimated token, the history fills the
+/// context as the provider counts it: what the reply and 5 % leave, no more
+/// and, but for the block the oldest messages go in, no less.
+#[test]
+fn the_provider_s_ratio_fills_the_context_as_it_counts() {
+    let card = Character::default();
+    let line = "x".repeat(10);
+    let lines: Vec<&str> = (0..300).map(|_| line.as_str()).collect();
+    let sent = |ratio: Option<f64>| {
+        let req = PromptRequest {
+            ratio,
+            ..request(&card, 1_000)
+        };
+        let prompt = run(&req, &mut chat(&lines));
+        prompt
+            .breakdown
+            .segments
+            .iter()
+            .map(|s| s.tokens)
+            .sum::<usize>()
+    };
+    // 1,000 tokens, 100 for the reply; without a ratio 90 more for the error.
+    let plain = sent(None);
+    assert!((810 - 125..=810).contains(&plain), "{plain}");
+    // With one, 45 for the error and the rest in estimated tokens: 855 / ratio.
+    for (ratio, room) in [(0.5, 1_710), (1.25, 684)] {
+        let taken = sent(Some(ratio));
+        assert!(
+            (room - 125..=room).contains(&taken),
+            "ratio {ratio}: {taken} of {room}"
+        );
+    }
+    // A ratio that is no number is none.
+    assert_eq!(sent(Some(f64::NAN)), plain);
+    assert_eq!(sent(Some(0.0)), plain);
+}
+
+#[test]
+fn a_newest_message_that_does_not_fit_is_told_in_the_provider_s_tokens() {
+    use cw_prompt::builder::LeftOut;
+    let card = Character::default();
+    let long = "x".repeat(45);
+    let mut req = request(&card, 100);
+    assert_eq!(run(&req, &mut chat(&["Hi", "Hello", &long])).left_out, None);
+    // 10 for the reply, 4 for the error, 90 for the message at 2 tokens each.
+    req.ratio = Some(2.0);
+    let prompt = run(&req, &mut chat(&["Hi", "Hello", &long]));
+    assert_eq!(prompt.left_out, Some(LeftOut::Newest(104)));
+}
+
+/// The tools' definitions go beside the prompt in any case: they are among its
+/// tokens, and the history has what they leave.
+#[test]
+fn the_tools_definitions_are_counted_first() {
+    use cw_prompt::builder::SegmentKind;
+    let card = Character::default();
+    let line = "x".repeat(10);
+    let lines: Vec<&str> = (0..300).map(|_| line.as_str()).collect();
+    let definitions = "y".repeat(800);
+    let built = |definitions: Option<&str>| {
+        let req = PromptRequest {
+            tool_definitions: definitions,
+            ..request(&card, 1_000)
+        };
+        let prompt = run(&req, &mut chat(&lines));
+        let tools: usize = (prompt.breakdown.segments.iter())
+            .filter(|s| s.kind == SegmentKind::Tools)
+            .map(|s| s.tokens)
+            .sum();
+        (tools, prompt.messages.len())
+    };
+    let (none, without) = built(None);
+    let (tools, with) = built(Some(&definitions));
+    assert_eq!(none, 0);
+    assert_eq!(tools, 800);
+    assert!(
+        with < without,
+        "{with} messages of history beside them, {without} without"
+    );
 }

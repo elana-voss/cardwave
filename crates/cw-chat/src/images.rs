@@ -8,8 +8,10 @@
 //! Flutter app's `scene.txt`, `words.txt`); it is kept with a message whose
 //! text tells the chat model what was sent (`SENT`) in the user's words where
 //! they typed some; "Make again" asks the worker model anew of the words
-//! changed, so the character keeps their looks, for a new version (`keep_again`). ComfyUI gets its default workflow with the chosen
-//! checkpoint, 1024 by 1024, or the user's saved one (`comfy`). A card's
+//! changed, so the character keeps their looks, for a new version (`keep_again`).
+//! A card's are those of all its chats (`of_card`); a list draws each small (`small`).
+//! ComfyUI gets its default workflow with the chosen
+//! checkpoint, 1024 by 1024, or the user's saved one (`comfy`). A card's own
 //! picture (`asked_of_card`, `make_shaped`) is asked upright (`Shape`) where
 //! the model takes that size.
 
@@ -22,6 +24,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use cw_core::NotFound;
 use cw_core::{Code, Fail};
+use cw_library::thumbnails;
 use cw_platform::http::Client;
 use cw_prompt::{PromptMessage, Role};
 use cw_provider::images::{ImageApi, api_of};
@@ -29,7 +32,7 @@ use cw_provider::images::{Picture, Whom};
 use cw_provider::kinds::{self, Kind};
 use cw_provider::models::ListModels;
 use cw_provider::{self as provider, keyed};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use ts_rs::TS;
 
@@ -46,6 +49,8 @@ pub const CARD: &str = include_str!("images/card.txt");
 const PICTURE_LIMIT: usize = 64 << 20;
 /// How many of the newest messages the words for a picture of the scene are written from.
 const HISTORY: usize = 6;
+/// The most pixels of a picture that is made small: one of more is answered whole.
+const MAX_PIXELS: u64 = 32_000_000;
 /// The most characters of the words a picture is made from.
 const WORDS_LIMIT: usize = 1000;
 /// What the message of a picture says, with the words it was made from.
@@ -75,6 +80,30 @@ pub struct ImageModelView {
     pub key_end: Option<String>,
 }
 
+/// A picture a model drew in one of a card's chats.
+#[derive(Debug, Serialize, TS)]
+#[ts(export)]
+pub struct ChatPicture {
+    pub message_id: i64,
+    pub chat_id: i64,
+    pub chat_title: String,
+    pub created_at: i64,
+    /// The message its chat is opened at: the picture's, or the one the chat
+    /// shows in place of the version it is under.
+    pub open_at: i64,
+}
+
+/// The size a chat's picture is made small in, called by the box it fills as
+/// a card's are (`thumbnails::Size`); nothing of it is stored.
+#[derive(Clone, Copy, Debug, Deserialize, TS)]
+#[ts(export, rename = "ChatPictureSize")]
+pub enum SmallSize {
+    /// For a cell of a grid or a row of up to 160 points square, on a screen with two pixels
+    /// to the point.
+    #[serde(rename = "320x320")]
+    Cell,
+}
+
 /// What the pictures need of the database, which `cw_store::images` gives.
 pub trait Storage {
     /// Keeps a picture with the message that shows it.
@@ -87,6 +116,9 @@ pub trait Storage {
         user: i64,
         message_id: i64,
     ) -> anyhow::Result<Option<(i64, Option<i64>)>>;
+    /// The pictures of every chat of the user's with a character of any of the
+    /// card's versions, the newest first; none in the Trash or deleted.
+    fn card_pictures(&self, user: i64, card_id: i64) -> anyhow::Result<Vec<ChatPicture>>;
 }
 
 /// The address and key a form's list of image models is asked with: the key
@@ -139,7 +171,7 @@ pub fn whom(db: &dyn crate::chats::Storage, user: i64) -> anyhow::Result<Whom> {
     )?;
     let entry = kinds::entry(db, user, picked.entry)?;
     Ok(Whom {
-        provider: kinds::whose(&entry.name, &entry.base_url),
+        provider: entry.whose(),
         base_url: entry.base_url,
         api_key: entry.api_key,
         model: picked.model,
@@ -425,10 +457,8 @@ pub fn keep(
 ) -> anyhow::Result<i64> {
     let content = SENT.replace("{}", shown);
     let new = NewMessage {
-        role: Role::Assistant,
         speaker_id,
-        content: &content,
-        complete: true,
+        ..NewMessage::new(Role::Assistant, &content)
     };
     let id = chats::append(db, user, chat_id, &new)?;
     db.keep_picture(id, &picture.data, prompt)?;
@@ -459,6 +489,29 @@ pub fn picture(db: &dyn Storage, user: i64, message_id: i64) -> anyhow::Result<P
     // Only a picture is kept.
     let mime = mime_of(&data).unwrap_or("image/png");
     Ok(Picture { data, mime })
+}
+
+/// The picture made small, as a list draws it; the whole one where it is no
+/// larger than that, or cannot be made small.
+pub fn small(picture: Picture, size: SmallSize) -> Picture {
+    let frame = match size {
+        SmallSize::Cell => (320, 320),
+    };
+    let made = thumbnails::scale_down(&picture.data, MAX_PIXELS, |upright| {
+        thumbnails::fitted(upright, frame)
+    });
+    match made {
+        Some(data) => Picture {
+            mime: mime_of(&data).unwrap_or("image/png"),
+            data,
+        },
+        None => picture,
+    }
+}
+
+/// The pictures of all the card's chats, archived ones too, the newest first.
+pub fn of_card(db: &dyn Storage, user: i64, card_id: i64) -> anyhow::Result<Vec<ChatPicture>> {
+    db.card_pictures(user, card_id)
 }
 
 /// The chat and the speaker of the picture message `message_id`, which "Make

@@ -4,24 +4,20 @@
 //! `Storage` trait (`cards::Storage`, ...), which a module here gives for
 //! `Db`, named after the area (`cards.rs`); the search's is `search::Index`.
 //!
-//! The schema grows by a step appended to `MIGRATIONS` (`schema.rs`).
+//! The schema grows by a step appended to the last file of `schema/steps/`.
 //! `Db::set` writes one column of an item, for the setters of a flagged one.
-//! The cards' vectors, and Search Cardwave's texts' (`Db::text_vectors`), are
-//! kept in memory beside the connection once a search read them
-//! (`search::card_vectors`, `Db::card_vectors`; the connection is locked
-//! first). The HTTP layer tells a database failure by `is_storage_error`.
+//! The vectors of cards, texts and messages are kept in memory while searches
+//! use them (`vectors.rs`). The HTTP layer tells a database failure by `is_storage_error`.
 
-use std::collections::HashMap;
 use std::ffi::{c_char, c_int};
 use std::path::Path;
-use std::sync::{Arc, Mutex, MutexGuard, Once};
+use std::sync::{Mutex, Once};
 use std::time::Duration;
 
 use anyhow::{Context, bail, ensure};
 use cw_core::{NotFound, lock};
 use cw_key::DbKey;
 use cw_library::cards::Show;
-use cw_search::CardVectors;
 use rusqlite::{Connection, ToSql, ffi, params};
 
 mod again;
@@ -30,6 +26,8 @@ mod attachments;
 pub(crate) mod backup_sql;
 mod cards;
 mod chat_characters;
+mod chat_message_ports;
+mod chat_message_sql;
 mod chat_messages;
 mod chat_turns;
 mod chats;
@@ -41,6 +39,7 @@ mod expressions;
 mod faces;
 mod figures;
 mod find;
+mod find_messages;
 mod held;
 mod images;
 mod json;
@@ -61,8 +60,11 @@ mod trash;
 mod unsaved;
 mod used_names;
 mod users;
+mod vectors;
 mod voice;
 mod written_tools;
+
+use vectors::Vectors;
 
 pub use schema::schema_version;
 
@@ -78,15 +80,11 @@ impl cw_library::failures::Failures for Db {
     }
 }
 
-pub struct Db(
-    Mutex<Connection>,
-    Mutex<Option<Arc<CardVectors>>>,
-    Mutex<Option<Arc<TextVectors>>>,
-);
-
-/// The vectors of the rows of `search_texts` (`find.rs`), by row: its user, the stamp of the model that made
-/// them, and the vectors of its pieces one after the other.
-pub(crate) type TextVectors = HashMap<i64, (i64, String, Vec<u8>)>;
+/// The database: its connection, and the vectors searches hold (`vectors.rs`).
+pub struct Db {
+    conn: Mutex<Connection>,
+    vectors: Vectors,
+}
 
 impl Db {
     /// Opens (or creates) the database at `path` and brings its schema up to date.
@@ -117,7 +115,10 @@ impl Db {
         conn.pragma_update(None, "foreign_keys", true)?;
         conn.busy_timeout(Duration::from_secs(5))?;
         crate::schema::migrate(&mut conn)?;
-        Ok(Self(Mutex::new(conn), Mutex::default(), Mutex::default()))
+        Ok(Self {
+            conn: Mutex::new(conn),
+            vectors: Vectors::default(),
+        })
     }
 
     /// Runs `f` on the connection. Calls are serialized; keep them short.
@@ -125,7 +126,7 @@ impl Db {
         &self,
         f: impl FnOnce(&mut Connection) -> rusqlite::Result<T>,
     ) -> rusqlite::Result<T> {
-        let mut conn = lock(&self.0);
+        let mut conn = lock(&self.conn);
         f(&mut conn)
     }
 
@@ -137,12 +138,6 @@ impl Db {
     /// Keeps `value` under `key` of the server's own.
     pub(crate) fn set_meta(&self, key: &str, value: &str) -> anyhow::Result<()> {
         Ok(self.with(|conn| set_meta(conn, key, value))?)
-    }
-
-    /// The cards' vectors where a search read them, which `search::keep` and a
-    /// restore forget.
-    pub(crate) fn card_vectors(&self) -> MutexGuard<'_, Option<Arc<CardVectors>>> {
-        lock(&self.1)
     }
 
     /// Sets one column of the row `id` of `table`, if it is `user`'s. If not,

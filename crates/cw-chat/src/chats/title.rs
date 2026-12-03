@@ -12,8 +12,9 @@ use cw_prompt::{PromptMessage, Role};
 use cw_provider::Http;
 use cw_provider::Provider;
 use cw_provider::{answer, object};
-use std::collections::HashSet;
-use std::sync::{Arc, Mutex, MutexGuard};
+
+use crate::chats::transcript;
+use crate::holding::{Held, Holding};
 
 /// The worker model's prompt.
 pub const NAME: &str = include_str!("title.txt");
@@ -43,26 +44,25 @@ pub fn unnamed(
     let Some((Some(head), with_character)) = db.unnamed_head(user, chat_id)? else {
         return Ok(None);
     };
-    let said: Vec<_> = crate::chats::path_to(db, chat_id, Some(head))?
-        .into_iter()
-        .filter(|m| m.complete && m.role != Role::System && !m.content.trim().is_empty())
-        .collect();
     let turns = if with_character { 2 } else { 1 };
-    let roles: Vec<Role> = said.iter().map(|m| m.role).collect();
+    let speaker = if with_character { "Character" } else { "AI" };
+    let mut path = crate::chats::path_to(db, chat_id, Some(head))?;
+    path.retain(|m| m.role != Role::System);
+    let said = transcript::lines(&path, MESSAGE_LIMIT, |m| {
+        Ok(match m.role {
+            Role::User => "User",
+            _ => speaker,
+        }
+        .to_string())
+    })?;
+    let roles: Vec<Role> = said.iter().map(|line| line.role).collect();
     let Some(end) = exchanged(&roles, turns) else {
         return Ok(None);
     };
-    let speaker = if with_character { "Character" } else { "AI" };
     Ok(Some(
         said[end.saturating_sub(FIRST)..end]
             .iter()
-            .map(|m| {
-                let text: String = m.content.chars().take(MESSAGE_LIMIT).collect();
-                match m.role {
-                    Role::User => format!("User: {text}"),
-                    _ => format!("{speaker}: {text}"),
-                }
-            })
+            .map(ToString::to_string)
             .collect(),
     ))
 }
@@ -122,36 +122,18 @@ fn cleaned(title: &str) -> Option<String> {
 /// `Titles::start` for it answers none, so replies ending together (a chat of
 /// several) ask once.
 #[derive(Default)]
-pub struct Titles(Arc<Mutex<HashSet<(i64, i64)>>>);
-
-/// A chat held while it is titled; dropping it frees the chat.
-pub struct Titling(Arc<Mutex<HashSet<(i64, i64)>>>, (i64, i64));
-
-/// The set; a panic while it was held leaves only ids, still sound to use.
-fn held(set: &Mutex<HashSet<(i64, i64)>>) -> MutexGuard<'_, HashSet<(i64, i64)>> {
-    set.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
-}
+pub struct Titles(Holding<(i64, i64)>);
 
 impl Titles {
     /// Holds the chat while it is titled; none where it is already.
-    pub fn start(&self, user: i64, chat_id: i64) -> Option<Titling> {
-        // Not `then_some`: its Titling, built at once, would be dropped while
-        // the lock is held, and its drop locks again.
-        let free = held(&self.0).insert((user, chat_id));
-        free.then(|| Titling(self.0.clone(), (user, chat_id)))
+    pub fn start(&self, user: i64, chat_id: i64) -> Option<Held<(i64, i64)>> {
+        self.0.start((user, chat_id))
     }
 
     /// Whether a chat of `user` is being titled, with `None` anyone's.
     pub fn any(&self, user: Option<i64>) -> bool {
-        held(&self.0)
-            .iter()
+        self.0
             .any(|(held_user, _)| user.is_none_or(|id| id == *held_user))
-    }
-}
-
-impl Drop for Titling {
-    fn drop(&mut self) {
-        held(&self.0).remove(&self.1);
     }
 }
 

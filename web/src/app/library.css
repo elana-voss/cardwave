@@ -70,6 +70,40 @@
 .cover-blank {
   background: var(--fill);
 }
+/* A chat's activity mark (shell.css) stands 8 px left of its date, the row's 4 px gap and this. */
+.activity:has(+ .when) {
+  margin-right: var(--s4);
+}
+/* Picking several chats (board ChatsPicking, library/picking.ts): the row's box, a picked row's grey; the row is the
+   box's label, so its words are not marked by Shift with a click, and a favourite's star is a mark only. */
+.pick {
+  flex: none;
+  align-self: center;
+  width: 18px;
+  height: 18px;
+  margin: 0 var(--s4) 0 0;
+  cursor: pointer;
+}
+.picking .item.row {
+  cursor: pointer;
+  border-radius: var(--r-lg);
+  user-select: none;
+}
+.picking .item.row.picked {
+  background: var(--marked);
+}
+.picking .star[aria-pressed="false"] {
+  visibility: hidden;
+}
+.picking .star {
+  pointer-events: none;
+}
+.picking-bar .btn svg {
+  margin-right: var(--s6);
+}
+.picking-bar .c-danger:not([aria-disabled="true"]) {
+  color: var(--danger);
+}
 /* Between a phone and a wide window: a library row's hover actions lie over the end of its words instead of keeping
    their 136 px, and a line of two buttons puts them under its words (from 600 px down app/narrow.css does too). */
 @media (max-width: 1100px) {

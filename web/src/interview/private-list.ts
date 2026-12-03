@@ -6,6 +6,7 @@
 // Trap: a press changes the row in place and redraws nothing, so the focus stays on what was pressed; only opening
 // and Skip all ask the page to repaint, through `changed`.
 import type { InterviewPrivate } from "../api/generated/InterviewPrivate";
+import { setFieldOff } from "../off";
 import type { InterviewText } from "../api/generated/InterviewText";
 import { el, segmented } from "../dom";
 import { icon } from "../icons";
@@ -75,7 +76,7 @@ export function privateBox(args: { state: PrivateState; changed: (repaint: boole
     const line = el("div", { className: "flex ai-c g-12 wrap" }, seg);
     refresh.push(() => {
       tick.checked = row.never;
-      tick.disabled = !row.never && state.rows.filter((one) => one.never).length >= MOST_NEVER;
+      setFieldOff(tick, !row.never && state.rows.filter((one) => one.never).length >= MOST_NEVER);
       if (row.answer === "no") line.append(never);
       else never.remove();
     });

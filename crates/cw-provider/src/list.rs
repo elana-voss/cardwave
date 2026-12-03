@@ -12,6 +12,7 @@
 //! provider by its host (its own API, where it tells whether it takes a key) is
 //! a field of its `own.toml` entry, read by `own_api`, `key_check` and `steps`.
 
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use cw_platform::http::Url;
@@ -52,7 +53,7 @@ pub struct KnownProvider {
     /// models.dev's key for it, where its entry there names no address.
     #[serde(skip)]
     #[ts(skip)]
-    pub models_dev: Option<String>,
+    models_dev: Option<String>,
 }
 
 /// A provider's API where it is more than OpenAI's (`own.toml`'s `own_api`).
@@ -63,6 +64,9 @@ pub enum OwnApi {
     OpenRouter,
     /// NanoGPT's: a list with details, picture models listed apart, a subscription.
     NanoGpt,
+    /// Anthropic's: asked in its Messages form (`anthropic`), its list paged and telling each model's
+    /// thinking and output limit.
+    Anthropic,
 }
 
 /// Where a provider whose list of models comes to anyone tells whether it takes a key (`own.toml`'s
@@ -80,6 +84,9 @@ pub struct KeyCheck {
 #[serde(deny_unknown_fields)]
 struct File {
     provider: Vec<Entry>,
+    /// The tables of steps its entries name, by name, so that providers of one API share one.
+    #[serde(default)]
+    steps: BTreeMap<String, Table>,
 }
 
 #[derive(Deserialize)]
@@ -92,7 +99,8 @@ struct Entry {
     own_api: Option<OwnApi>,
     key_check: Option<KeyCheck>,
     models_dev: Option<String>,
-    steps: Option<Table>,
+    /// The name of its table of steps in its file's `steps`.
+    steps: Option<String>,
 }
 
 static LIST: LazyLock<Vec<KnownProvider>> = LazyLock::new(|| {
@@ -105,9 +113,14 @@ static LIST: LazyLock<Vec<KnownProvider>> = LazyLock::new(|| {
         .flat_map(|file| {
             // Our own files, built in: every test that asks the list reads them whole.
             let file: File = toml::from_str(file).expect("a list of providers");
-            file.provider
+            let tables = file.steps;
+            file.provider.into_iter().map(move |entry| {
+                // Every name of a table in our files is one of its tables, as read by every test that asks the list.
+                let steps = entry.steps.as_ref().map(|name| tables[name].clone());
+                (entry, steps)
+            })
         })
-        .map(|entry| {
+        .map(|(entry, steps)| {
             // Every address in our files parses, as read by every test that asks the list.
             let address = Url::parse(&entry.base_url).expect("a provider's address");
             // An address of `http` or `https` always has a host.
@@ -121,7 +134,7 @@ static LIST: LazyLock<Vec<KnownProvider>> = LazyLock::new(|| {
                 host,
                 own_api: entry.own_api,
                 key_check: entry.key_check,
-                steps: entry.steps,
+                steps,
                 models_dev: entry.models_dev,
             }
         })
@@ -148,6 +161,11 @@ pub fn at(base_url: &str) -> Option<&'static KnownProvider> {
     all().iter().find(|provider| provider.base_url == listed)
 }
 
+/// models.dev's key for the provider at `base_url`, where its entry there names no address.
+pub(crate) fn models_dev_key(base_url: &str) -> Option<&'static str> {
+    at(base_url)?.models_dev.as_deref()
+}
+
 /// Whether `host` is `domain` or a host under it.
 fn under(host: &str, domain: &str) -> bool {
     host.strip_suffix(domain)
@@ -172,7 +190,7 @@ pub(crate) fn of_website(host: &str) -> Option<&'static KnownProvider> {
 /// The providers of the list whose API's host is that of `base_url`, or a host above it (the three servers on
 /// this machine share theirs).
 fn of_host(base_url: &str) -> impl Iterator<Item = &'static KnownProvider> {
-    let host = crate::host(base_url).map(|(host, _)| host);
+    let host = crate::typed::host(base_url).map(|(host, _)| host);
     all().iter().filter(move |provider| {
         host.as_deref()
             .is_some_and(|host| under(host, &provider.host))

@@ -1,5 +1,6 @@
 // What a chat says and shows of a call that waits.
 import { expect, test, vi } from "vitest";
+import { isOff } from "../off";
 import { askNode, askText } from "./tool-ask";
 
 const answerTool = vi.fn();
@@ -27,7 +28,7 @@ test("a call is answered once: Allow and Deny cannot be pressed again while the 
   allow.click();
   deny.click();
   expect(answerTool.mock.calls).toEqual([[7, true, false]]);
-  expect([allow.disabled, deny.disabled]).toEqual([true, true]);
+  expect([isOff(allow), isOff(deny)]).toEqual([true, true]);
 });
 
 test("the switch allows such calls for the chat with Allow, and Escape is Deny", () => {

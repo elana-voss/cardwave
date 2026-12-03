@@ -2,12 +2,11 @@
 // title bar and in the narrow window's top bar) and Ctrl+K open one panel under the magnifier that shows, its field
 // focused, searching as typed: the words' hits at once, then those by meaning too (`findAll`), and the app's pages
 // and settings (find.ts), with the voices and languages of Settings › Voices as the server lists them when the
-// panel opens (`voiceLabels`). Nothing typed, a grey line says what it searches; nothing found, that messages' words
-// are not. Three hits a group, then "Show all [n]". A hit is a link, so a click opens it in the tab
+// panel opens (`voiceLabels`). Nothing typed, a grey line says what it searches. Three hits a group, then "Show all [n]". A hit is a link, so a click opens it in the tab
 // in view, and Ctrl+click and a middle-click in a new tab, as tabs.ts catches them; "Open in a new tab" and
 // Ctrl+Enter are a Ctrl+click on it. The arrows move through the hits, Enter opens; Escape and a click outside
-// close, and it opens again with its words. A hit that names a row or a setting has it scrolled to and marked a
-// moment once its page is there (`reveal`), the page's own search emptied where that hides it.
+// close, and it opens again with its words. A hit that names a row, a setting or a message has it scrolled to and
+// marked a moment once its page is there (reveal.ts), the page's own search emptied where that hides a row.
 // Traps: tabs.ts stops a Ctrl+click on the document before it comes down to the panel, so the panel hears a hit
 // chosen on the window, first; a search answered after a newer one began is dropped. The magnifier's words are
 // language.ts's.
@@ -19,13 +18,12 @@ import { initialOf } from "../format";
 import { account, elsewhere } from "../account";
 import { grouped, pageHits, shown, wordsOf, type Shown } from "./find";
 import { icon } from "../icons";
+import { reveal, showMessage } from "../reveal";
 
 /** How many hits a group shows before "Show all". */
 const AT_ONCE = 3;
-/** How long after the last key the search is asked, how long a hit's row is looked for on its page, how long it is marked, in milliseconds. */
+/** How long after the last key the search is asked, in milliseconds. */
 const TYPING_MS = 150;
-const LOOK_MS = 3000;
-const MARKED_MS = 2000;
 
 /** The words asked, kept while the app runs, and the groups shown whole. */
 let words = "";
@@ -120,10 +118,7 @@ function draw(now: typeof found): void {
   found = now;
   const groups = grouped(now.hits);
   if (!groups.length)
-    return void list.replaceChildren(
-      el("p", { className: "meta m0" }, wording("search-panel-nothing-found-for", { asked: now.asked })),
-      el("p", { className: "meta m0" }, wording("search-panel-not-messages")),
-    );
+    return void list.replaceChildren(el("p", { className: "meta m0" }, wording("search-panel-nothing-found-for", { asked: now.asked })));
   list.replaceChildren(
     ...groups.map(([heading, hits]) => {
       const shownAll = whole.has(heading) || hits.length <= AT_ONCE;
@@ -135,8 +130,11 @@ function draw(now: typeof found): void {
   choose(nodes.find((node) => keyOf(node) === chosen) ?? nodes[0]);
 }
 
-/** What tells a hit from the others: its page and its name, as many hits open one list (the personas, the memories). */
-const keyOf = (node: HTMLElement | null) => node && `${node.querySelector("a")!.getAttribute("href")} ${node.querySelector("b")!.textContent}`;
+/** What tells a hit from the others: its page, its message and its name, as many hits open one list (the personas, the memories) or one chat. */
+const keyOf = (node: HTMLElement | null) => {
+  const link = node?.querySelector("a");
+  return link && `${link.getAttribute("href")} ${link.dataset.message ?? ""} ${link.querySelector("b")!.textContent}`;
+};
 
 /** The kinds whose hit without art has its name's initial in its round; the others their kind's icon. */
 const LETTERED = new Set<Shown["kind"]>(["character", "chat", "persona"]);
@@ -151,6 +149,7 @@ function hitNode(hit: Shown): HTMLElement {
         : el("span", { className: "hico" }, icon(hit.shape, 14));
   const link = el("a", { className: "ink-link flex ai-c g-10 f-grow minw0", href: hit.address, tabIndex: -1 }, round, el("span", { className: "ht" }, el("b", null, hit.name), el("span", null, hit.line)));
   if (hit.reveal) link.dataset.reveal = hit.reveal;
+  if (hit.message) link.dataset.message = hit.message;
   const out = el("button", { type: "button", className: "btn btn-quiet btn-icon btn-sm nt", ariaLabel: wording("search-panel-open-in-a-new"), title: wording("search-panel-open-in-a-new"), tabIndex: -1, onclick: () => inNewTab(link) }, icon("newtab", 16));
   const node = el("div", { className: "hit", role: "option" }, link, out);
   node.onpointerenter = () => choose(node);
@@ -207,38 +206,16 @@ function listen(): void {
     const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>(".hit > a") : null;
     if (!link || !panel.contains(link) || (event.type === "auxclick" && event.button !== 1)) return;
     show(null);
-    reveal(link.getAttribute("href")!, link.dataset.reveal);
+    const { reveal: text, message } = link.dataset;
+    if (message) showMessage(link.getAttribute("href")!, message);
+    else if (text) reveal(link.getAttribute("href")!, (view) => rowOf(view, text), { searched: true });
   };
   window.addEventListener("click", chosen, true);
   window.addEventListener("auxclick", chosen, true);
 }
 
-/**
- * Once the page at `address` shows, scrolls to its row or setting called `text` and marks it a moment; where the
- * page's own search hides it, that search is emptied. Looked for `LOOK_MS` at most, as a page draws as its answers come.
- */
-function reveal(address: string, text: string | undefined): void {
-  if (!text) return;
-  const end = Date.now() + LOOK_MS;
-  let emptied = false;
-  const look = () => {
-    const view = document.querySelector<HTMLElement>("#view");
-    if (location.hash === address && view) {
-      const target = [...view.querySelectorAll<HTMLElement>(".row-title, .item-label")].find((node) => node.textContent?.trim() === text);
-      const row = target?.closest<HTMLElement>(".row, .item") ?? target;
-      if (row) {
-        row.scrollIntoView({ block: "center" });
-        row.classList.add("found");
-        return void setTimeout(() => row.classList.remove("found"), MARKED_MS);
-      }
-      const own = view.querySelector<HTMLInputElement>("input[type=search]");
-      if (own?.value && !emptied) {
-        emptied = true;
-        own.value = "";
-        own.dispatchEvent(new Event("input"));
-      }
-    }
-    if (Date.now() < end) setTimeout(look, 100);
-  };
-  setTimeout(look);
+/** The row or the setting of `view` called `text`. */
+function rowOf(view: HTMLElement, text: string): HTMLElement | null {
+  const target = [...view.querySelectorAll<HTMLElement>(".row-title, .item-label")].find((node) => node.textContent?.trim() === text);
+  return target?.closest<HTMLElement>(".row, .item") ?? target ?? null;
 }

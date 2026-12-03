@@ -1,4 +1,4 @@
-// The app's start: which screen an address shows (`screen`, made by the tabs, tabs.ts, each tab's its own; first
+// The app's start: which screen an address shows (`screen`, by address.ts's reading, made by the tabs, tabs.ts, each tab's its own; first
 // run hides the rail and the tabs, `drawn`), one file per screen in views/; every tab's screen hears the server's
 // events. `go` shows a new address in the tab in view, `open` a screen anew for a line of "Create". `start` restores
 // the tabs per account (`tabs.restore`) once the server's first word is heard (`listen`; a screen made before it
@@ -10,8 +10,9 @@
 // so the sign-in screen (accounts.ts, `GET /api/sign-in`); the app starts anew once unlocked, and when a backup was
 // restored (`restored`). In the desktop app the companion's window (companion-app.ts) is told, by the app's window
 // alone (`appWindow`), the tab in view; `#/companion` is the list of chats under the window that picks the
-// companion; the app looks for a newer version (settings/update.ts). The user's own CSS (own-css.ts) shows before
-// the first screen. The UI's words are in the settings' language, else the computer's (app-language.ts,
+// companion; the app looks for a newer version (settings/update.ts) and has the system tell a reply's end (chat/notify.ts);
+// the tab in view tells chat/activity.ts the chat in view (`chatShown`), which marks the others' activity. The user's
+// own CSS (own-css.ts) shows before the first screen. The UI's words are in the settings' language, else the computer's (app-language.ts,
 // language.ts); a change remakes the tabs' screens (`relanguage`). A phone's keyboard is followed (shell/keyboard.ts).
 import { reread, setElsewhere, take } from "./account";
 import { signInScreen } from "./settings/accounts";
@@ -28,6 +29,7 @@ import { watchUpdates } from "./settings/update";
 import { cardsReached } from "./setup/cards-step";
 import { downloadsHeard, firstRunLeft, followDownloads, followsAtStart } from "./setup/downloads-step";
 import { followKeyboard } from "./shell/keyboard";
+import { notifyHeard } from "./chat/notify";
 import { makeRail } from "./shell/rail";
 import { Tabs, type Tab } from "./shell/tabs";
 import { makeTitleBar } from "./shell/titlebar";
@@ -59,6 +61,8 @@ import { writtenToolsView } from "./views/written-tools";
 import { codingTeamView } from "./views/coding-team";
 import { codingTaskView } from "./views/coding-task";
 import { webPictures } from "./narration";
+import { activityHeard, chatShown } from "./chat/activity";
+import { addressOf, chatOf, numberOf as number, taskOf } from "./address";
 
 const main = document.querySelector<HTMLElement>("#view")!;
 
@@ -87,18 +91,9 @@ function open(address: string): View | null {
 
 const rail = makeRail(open, () => tabs.now().view);
 
-/** What an address is under, as the rail calls it, and the part after it (of the chats a chat's number). */
-function placeOf(address: string): { current: string; id: string | undefined } {
-  const [, section, id] = address.split("/");
-  const current = section === "library" || section === "settings" || section === "account" || section === "setup" || section === "knowledge" || section === "generator" || section === "interview" ? section : "chats";
-  return { current, id };
-}
-
 /** Makes the screen the address names: `#/chats`, `#/chats/12`, `#/library`, `#/library/3`, `#/library/3/character/1`, `#/library/3/edit`, `#/library/3/edit/1`, `#/library/new`, `#/library/lorebooks`, `#/library/lorebooks/3`, `#/library/lorebooks/3/lore.x` (an entry by its reference, or `new`), `#/library/3/lorebook` (the card's own, its first; `#/library/3/lorebook.x` another), each with an entry after it as a library lorebook's, `#/library/personas`, `#/knowledge/memories`, `#/knowledge/documents`, `#/generator`, `#/interview`, `#/account/profile`, `#/account/server`, `#/settings`, `#/settings/trash`, `#/settings/advanced`, `#/settings/providers`, `#/settings/advanced/prompts/3` (a prompt preset, or `new`), `#/settings/advanced/css`, `#/settings/tools/written`, `#/settings/tools/coding`, `#/settings/about`, `#/settings/voices`, `#/chats/12/tasks/3` (a coding task), `#/setup`. */
 function screen(address: string): View {
-  const [, , id, part, of] = address.split("/");
-  const { current } = placeOf(address);
-  const number = (text: string | undefined) => (text && /^\d+$/.test(text) ? Number(text) : null);
+  const { current, id, part, of } = addressOf(address);
   const numbered = number(id);
   if (current === "setup") return setupView(before);
   if (current === "settings") {
@@ -129,8 +124,11 @@ function screen(address: string): View {
     // An old address of one of the card's characters, or of its editor, opens the card's page.
     return characterView(numbered);
   }
-  if (numbered !== null && part === "tasks" && number(of) !== null) return codingTaskView(numbered, number(of)!);
-  return numbered === null ? chatsView(open) : chatView(numbered);
+  // A chat and its coding task are told by address.ts, as chat/activity.ts tells the chat in view.
+  const chat = chatOf(address);
+  if (chat !== null) return chatView(chat);
+  const task = taskOf(address);
+  return task !== null ? codingTaskView(task.chat, task.task) : chatsView(open);
 }
 
 /** The rail and the tabs, which first run and the start screen have not. */
@@ -141,10 +139,11 @@ function chrome(now: boolean): void {
 
 /** Puts the tab in view's screen into the page, and marks where it is. */
 function drawn(tab: Tab): void {
-  const { current, id } = placeOf(tab.address);
+  const { current, id } = addressOf(tab.address);
   chrome(current !== "setup");
   clearNotice();
   main.replaceChildren(tab.view!.node);
+  chatShown(tab.address);
   rail.mark(current === "settings" ? "account" : current, id);
   if (current !== "setup") before = tab.address;
 }
@@ -288,9 +287,13 @@ function listen(): Promise<void> {
     }
     // The account was changed, here or in another window: all that shows it is told.
     if (event.type === "account") take({ name: event.name, local: event.local, picture: event.picture });
+    // The marks first: the rail's sum counts what they heard.
+    activityHeard(event);
     rail.heard(event);
     // The downloads first run left going after "Open Cardwave".
     downloadsHeard(event);
+    // A reply ready or failed, or a tool waiting, told by the system while the user is elsewhere.
+    void notifyHeard(event);
     // Every tab's screen hears it, the ones out of view too.
     for (const view of views) view?.onEvent?.(event);
   });

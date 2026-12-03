@@ -28,6 +28,7 @@ error-owner-only = { $action ->
     [lock_Cardwave] Cardwaveをロックする
    *[other] それを行う
 }ことができるのは、このコンピューターのアカウントだけです。
+error-firewall-declined = Windows の許可が得られませんでした。
 error-no-password-to-lock = Cardwaveをロックできるのは、パスワードがオンのときだけです。
 error-remote-sign-in-off = このアカウントはほかのデバイスからサインインできません。アカウント › 共有でオンにしてください。
 error-no-password-on = パスワードはオンになっていません。
@@ -91,7 +92,7 @@ error-provider-refused = { $refusal ->
    *[other] プロバイダーに断られました：{ $reason }
 }
 error-model-declined = { $model }はこれを書くことを断りました。メッセージを変えるか、別のモデルを選んでください。
-error-model-sees-no-pictures = { $model }は画像を見られないため、画像を受け取りません。画像を送るには、画像を見られるモデルを選んでください。
+error-model-sees-no-pictures = { $model }は画像を見られず、ヘルパーモデルもこの画像を説明できませんでした。画像を見られるチャットモデルかヘルパーモデルを選んでください。
 error-card-trashed = キャラクターはゴミ箱にあります。先に復元してください。
 error-lorebook-trashed = ロアブック「{ $name }」はゴミ箱にあります。使うには復元してください。
 error-own-lorebook-flags = キャラクター自身のロアブックはキャラクターと一体です。単独でスターを付けたり、アーカイブしたり、ゴミ箱に移したり、すべてのチャットで使ったりすることはできません。
@@ -149,6 +150,7 @@ error-needed = { $what ->
     [message_to_improve] 改善するメッセージがありません。
     [model_name] モデルの名前を指定してください。
     [models_folder] 先にモデルのフォルダーを選んでください。
+    [output_limit] { $model } が一度に書ける量を Cardwave は知りません。少ししてからもう一度お試しください。
     [password] パスワードは空にできません。
     [preset_name] プリセットには名前が必要です。
     [rewrite_given] 必要なものが足りません。もう一度お試しください。

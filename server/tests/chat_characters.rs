@@ -98,10 +98,9 @@ fn refused<T>(change: anyhow::Result<T>) -> String {
 /// A message of the chat character `speaker`, complete or still being written.
 fn says(speaker: i64, complete: bool) -> NewMessage<'static> {
     NewMessage {
-        role: Role::Assistant,
         speaker_id: Some(speaker),
-        content: "Hm.",
         complete,
+        ..NewMessage::new(Role::Assistant, "Hm.")
     }
 }
 
@@ -462,7 +461,7 @@ fn a_character_that_has_written_stays_and_a_chat_keeps_one_character() {
     assert!(wrote(joined));
     assert_eq!(refused(chats::remove_character(db, me, joined)), stays);
     assert!(
-        chats::finish_reply(db, me, half, "", None, Some(greeting))
+        chats::finish_reply(db, me, half, "", None, Some(greeting), true)
             .unwrap()
             .is_none()
     );

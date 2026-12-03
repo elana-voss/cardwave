@@ -90,6 +90,8 @@ import type { ChangePreset } from "./generated/ChangePreset";
 import type { ChatCharacter } from "./generated/ChatCharacter";
 import type { ChatLorebook } from "./generated/ChatLorebook";
 import type { ChatQuery } from "./generated/ChatQuery";
+import type { ChatPicture } from "./generated/ChatPicture";
+import type { ChatPictureSize } from "./generated/ChatPictureSize";
 import type { ChatSummary } from "./generated/ChatSummary";
 import type { ChangeSettings } from "./generated/ChangeSettings";
 import type { Companion } from "./generated/Companion";
@@ -489,6 +491,7 @@ export const companionFigure = () => request<Figure | null>("GET", "/api/compani
 /** The picture of a reply's mood, which the chat's portrait shows. */
 export const messageExpression = (message: number) => request<Expression>("GET", `/api/messages/${message}/expression`);
 /** Every picture a card had, the one it shows first, then the newest first ("Earlier pictures"). */
+export const cardChatPictures = (id: number) => request<ChatPicture[]>("GET", `/api/cards/${id}/chat-pictures`);
 export const cardPictures = (id: number) => request<CardPicture[]>("GET", `/api/cards/${id}/pictures`);
 /** Address of one of a card's pictures, whole. */
 export const cardPictureUrl = (id: number, picture: number) => `/api/cards/${id}/pictures/${picture}`;
@@ -556,6 +559,8 @@ export const setPicture = (file: Blob | null) => (file ? request<Account>("PUT",
 /** Whether other devices of the home network reach Cardwave, and where; switched on and off. */
 export const getNetwork = () => request<NetworkState>("GET", "/api/network");
 export const setNetwork = (on: boolean) => request<NetworkState>("PUT", "/api/network", { on });
+/** Has Windows let other devices of the network through its firewall, which asks the user; answers once they did. */
+export const allowInFirewall = () => request<NetworkState>("POST", "/api/network/firewall");
 export const getMcp = () => request<McpSettings>("GET", "/api/mcp/settings");
 export const changeMcp = (change: ChangeMcp) => request<McpSettings>("PUT", "/api/mcp/settings", change);
 /** Gives the server the password it waits for; a wrong one is refused (401). */
@@ -704,6 +709,8 @@ export const unsetCharacterVoice = (card: number) => request<CharacterVoice[]>("
 export const listChats = (query: ChatQuery = {}) => request<ChatSummary[]>("GET", withQuery("/api/chats", query));
 export const startChat = (chat: StartChat) => request<ChatView>("POST", "/api/chats", chat);
 export const getChat = (id: number) => request<ChatView>("GET", `/api/chats/${id}`);
+/** The user has the chat in view: its unread reply is read (activity.ts). */
+export const seeChat = (id: number) => request<void>("POST", `/api/chats/${id}/seen`);
 export const changeChat = (id: number, flags: Flags) => request<Chat>("PATCH", `/api/chats/${id}`, flags);
 /** Gives a chat the user's title ("Rename"). */
 export const renameChat = (id: number, to: ChatTitle) => request<Chat>("PUT", `/api/chats/${id}/title`, to);
@@ -875,6 +882,8 @@ export const makePicture = (chatId: number, how: MakePicture, signal?: AbortSign
   request<MessageView>("POST", `/api/chats/${chatId}/picture`, how, signal);
 /** Where a message's picture is. */
 export const pictureUrl = (messageId: number) => `/api/messages/${messageId}/picture`;
+/** The picture made small, which the browser keeps; `at` is when it was made. */
+export const smallPictureUrl = (messageId: number, at: number) => `${pictureUrl(messageId)}?size=${"320x320" satisfies ChatPictureSize}&at=${at}`;
 /** Makes a message's picture anew of `words`, as another version of it ("Make again"). `signal` stops it. */
 export const makeAgain = (messageId: number, again: MakeAgain, signal?: AbortSignal) =>
   request<MessageView>("POST", pictureUrl(messageId), again, signal);

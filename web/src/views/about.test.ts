@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { getWhatsNew } from "../api/client";
 import { useLanguage } from "../language/language";
-import { community, found, spoken, versions, voiceText } from "./about";
+import { community, found, reported, spoken, versions, voiceText } from "./about";
 
 describe("the page About Cardwave", () => {
   it("shows what each version brought, in the file's order, its points as a list and its links as links", () => {
@@ -20,6 +20,11 @@ describe("the page About Cardwave", () => {
     expect(spoken("Apache-2.0 / MIT")).toBe("Apache-2.0 or MIT");
     expect(spoken("(MIT OR Apache-2.0) AND Unicode-3.0")).toBe("(MIT or Apache-2.0) and Unicode-3.0");
     expect(spoken("Apache-2.0 WITH LLVM-exception")).toBe("Apache-2.0 with LLVM-exception");
+  });
+
+  it("copies the version and the day it was built, the day in UTC, for a bug report", () => {
+    expect(reported("0.4.1", Date.UTC(2026, 10, 25, 23, 30))).toBe("Cardwave 0.4.1 (built 2026-11-25)");
+    expect(reported("1.0.0-beta.2", Date.UTC(2027, 0, 1, 0, 0))).toBe("Cardwave 1.0.0-beta.2 (built 2027-01-01)");
   });
 
   it("finds the libraries by a part of their name, whatever its case", () => {

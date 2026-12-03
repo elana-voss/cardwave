@@ -18,6 +18,7 @@ import type { MessageView } from "../api/generated/MessageView";
 import type { Persona } from "../api/generated/Persona";
 import type { Personality } from "../api/generated/Personality";
 import type { PromptPreset } from "../api/generated/PromptPreset";
+import type { Quote } from "../api/generated/Quote";
 import type { ServerEvent } from "../api/generated/ServerEvent";
 import type { ToolAsk } from "../api/generated/ToolAsk";
 import type { VoiceModel } from "../api/generated/VoiceModel";
@@ -57,6 +58,8 @@ export interface Screen {
   branchAt: number | null;
   /** The reply chosen with a click, whose "Used in this reply" the side panel shows; else the newest's. */
   chosen: number | null;
+  /** The side panel shows, by which the line where the AI's reading begins shows (reading-start.ts). */
+  panelShown: boolean;
   /**
    * A reply is asked for: the newest message's id when it was (-1 for none). Until a newer message comes, a bubble
    * with the typing sign stands in the reply's place.
@@ -69,6 +72,8 @@ export interface Screen {
   repicturing: { id: number; words: string } | null;
   /** What waits attached for the next message, shown over the message field. */
   attached: Attachment[];
+  /** The words of a message quoted for the next message, shown above the message field (quote.ts). */
+  quote: Quote | null;
   notice: string;
   /** What the notice says failed needs a model, and the user has no provider yet: the notice leads to its setup. */
   unset: boolean;
@@ -108,11 +113,13 @@ export function newScreen(chatId: number): Screen {
     filesOn: false,
     branchAt: null,
     chosen: null,
+    panelShown: false,
     asked: null,
     thinking: null,
     editing: null,
     repicturing: null,
     attached: [],
+    quote: null,
     notice: "",
     unset: false,
     working: false,

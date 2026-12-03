@@ -99,19 +99,9 @@ fn its_prompt_is_the_chat_alone_and_it_is_named_once() {
     let chat_id = chats::create(db, me, &new).unwrap();
     // Not before a reply to the user.
     assert_eq!(chats::title::unnamed(db, me, chat_id).unwrap(), None);
-    let user = NewMessage {
-        role: Role::User,
-        speaker_id: None,
-        content: "Hello.",
-        complete: true,
-    };
+    let user = NewMessage::new(Role::User, "Hello.");
     chats::append(db, me, chat_id, &user).unwrap();
-    let reply = NewMessage {
-        role: Role::Assistant,
-        speaker_id: None,
-        content: "Hi.",
-        complete: true,
-    };
+    let reply = NewMessage::new(Role::Assistant, "Hi.");
     chats::append(db, me, chat_id, &reply).unwrap();
 
     let inputs = chats::prompt_inputs(db, me, chat_id, None).unwrap();
@@ -182,12 +172,7 @@ fn a_chat_with_a_character_is_named_after_its_second_exchange_once() {
     let scratch = Scratch::new();
     let (db, me) = (&scratch.db, scratch.user);
     let chat_id = common::lore::chat(&scratch, "mira");
-    let said = |content: &'static str, role: Role| NewMessage {
-        role,
-        speaker_id: None,
-        content,
-        complete: true,
-    };
+    let said = |content: &'static str, role: Role| NewMessage::new(role, content);
     // Called by its character meanwhile.
     let called = chats::get(db, me, chat_id).unwrap().unwrap().title;
     assert!(!called.is_empty());

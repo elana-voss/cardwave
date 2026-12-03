@@ -6,6 +6,7 @@
 // becomes a WAV at the voice's rate (wav.ts) before it is sent; the server prepares it as the shipped
 // recordings are and refuses one too short, saying so in the dialog. Closing it stops the microphone.
 import { makeVoice } from "../api/client";
+import { setOff } from "../off";
 import { el, noticeBox, oneAtATime } from "../dom";
 import { dialog } from "../dialogs";
 import { icon } from "../icons";
@@ -21,7 +22,7 @@ export function makeVoiceDialog(home: HTMLElement, rate: number, made: () => voi
   const name = el("input", { id: "made-voice-name", className: "field", type: "text", maxLength: 60, autocomplete: "off", placeholder: wording("make-voice-my-voice") });
   const box = el("div", { className: "recording flex ai-c g-12 bg-fill" });
   const why = noticeBox();
-  const make = el("button", { type: "button", className: "primary btn btn-primary", disabled: true }, wording("make-voice-make-voice"));
+  const make = setOff(el("button", { type: "button", className: "primary btn btn-primary" }, wording("make-voice-make-voice")), wording("off-record-first"));
   const file = el("input", { type: "file", accept: "audio/wav,audio/x-wav,audio/mpeg,.wav,.mp3", hidden: true });
   const choose = el("button", { type: "button", className: "btn btn-secondary", onclick: () => file.click() }, wording("make-voice-choose-a-file"));
   const cancel = el("button", { type: "button", className: "btn btn-secondary" }, wording("common-cancel"));
@@ -39,7 +40,7 @@ export function makeVoiceDialog(home: HTMLElement, rate: number, made: () => voi
   };
   const recorded = (sound: { file: Blob; seconds: number }) => {
     taken = sound;
-    make.disabled = false;
+    setOff(make, null);
     const back = el("button", { type: "button", className: "btn btn-quiet btn-icon", ariaLabel: wording("make-voice-play-back") }, icon("play", 16));
     back.onclick = () => {
       if (playing) {
@@ -71,7 +72,7 @@ export function makeVoiceDialog(home: HTMLElement, rate: number, made: () => voi
       return;
     }
     // While it records, what was made before is not what "Make voice" would send.
-    make.disabled = true;
+    setOff(make, wording("off-recording"));
     const recorder = new MediaRecorder(stream);
     const pieces: Blob[] = [];
     const began = Date.now();
@@ -100,7 +101,7 @@ export function makeVoiceDialog(home: HTMLElement, rate: number, made: () => voi
     recorder.onstop = () =>
       void attempt(async () => {
         if (dropped || !box.isConnected) return;
-        make.disabled = !taken;
+        setOff(make, taken ? null : wording("off-record-first"));
         take(await toWav(new Blob(pieces, { type: recorder.mimeType }), rate));
       });
     recorder.start();
@@ -122,7 +123,7 @@ export function makeVoiceDialog(home: HTMLElement, rate: number, made: () => voi
     // A recording that runs is ended and left: the file takes its place.
     if (stopRecording) {
       stopRecording(true);
-      make.disabled = !taken;
+      setOff(make, taken ? null : wording("off-record-first"));
       if (taken) recorded(taken);
       else idle();
     }

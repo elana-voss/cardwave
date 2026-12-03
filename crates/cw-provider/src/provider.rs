@@ -105,6 +105,9 @@ pub struct Provider {
     pub seen_thinking: bool,
     /// Its model's context window, where known: none until [`window::settled`].
     pub window: Option<usize>,
+    /// The most tokens its model writes in one reply, where known: filled by
+    /// `ask_request` (`output_limited`) for the request alone.
+    pub output_limit: Option<u32>,
 }
 
 impl Provider {
@@ -126,6 +129,7 @@ impl Provider {
             reply_limit: None,
             seen_thinking: false,
             window: None,
+            output_limit: None,
         }
     }
 
@@ -144,6 +148,17 @@ impl Provider {
             name,
             ..Provider::new(base_url, api_key, model)
         }
+    }
+
+    /// Which model it is, whatever its key and settings: its address and its
+    /// model's name, as a key.
+    pub fn model_key(&self) -> (String, String) {
+        (self.base_url.clone(), self.model.clone())
+    }
+
+    /// Whether `other` is the same model at the same address.
+    pub fn same_model(&self, other: &Provider) -> bool {
+        (&self.base_url, &self.model) == (&other.base_url, &other.model)
     }
 
     /// The most tokens its prompt and reply may take: its model's window,
@@ -172,6 +187,11 @@ impl Provider {
             reply_limit: (!self.thinks()).then_some(length),
             ..self
         }
+    }
+
+    /// Whose API it is, in words (`kinds::whose`).
+    pub fn whose(&self) -> String {
+        crate::kinds::whose(&self.name, &self.base_url)
     }
 
     /// Whether its model thinks: its thinking not turned off, and seen

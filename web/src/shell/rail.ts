@@ -11,6 +11,9 @@
 // view folds the rail while it shows, not as the choice kept (`foldFor`). Traps: the logo
 // is `logo.png`, scaled down to 112 by 102 pixels; a line hidden by styles.css is not the one marked (`shown`).
 // Its words are language.ts's, set anew when the language changes (`onLanguage`); its menus are made anew then.
+// Activity marks (chat/activity.ts, which sets a line's mark at each change heard): a latest chat's line has its own;
+// the folded rail's Chats and the narrow bar's rail button carry the sum of all (`summed`), which Chats says aloud
+// only while folded, summed anew at an activity heard without reading the chats.
 import { elsewhere, showRound, watchAccount, watchElsewhere } from "../account";
 import { signOutItem, switchItems, watchAccounts } from "../settings/accounts";
 import { listChats, lockApp } from "../api/client";
@@ -23,6 +26,7 @@ import { searchButton } from "./search-panel";
 import { viewButton } from "./view-menu";
 import { announce, el, escapeFree, reason, SMALL, type View } from "../dom";
 import { chatNames } from "../chat-title";
+import { lineMark, sumMark, sumOf, type Activity } from "../chat/activity";
 import { menuOn, type MenuItem } from "../dialogs";
 import { remember, remembered } from "../storage";
 import { desktop, inDesktop } from "../desktop";
@@ -121,7 +125,17 @@ export function makeRail(open: (address: string) => View | null, shown: () => Vi
   const sections = new Map(LINES.map(([screen, lines]) => [screen, new Map(lines.map(([section, href, tip]) => [section, line(page(href).name, href, page(href).shape, tip?.())]))]));
   /** The rule between two groups of lines: a line in the wide rail, a short one in the folded. */
   const rule = () => el("div", { className: "rail-rule", role: "separator" });
-  const latest = latestChats(mark);
+  // The folded rail's Chats and the narrow bar's rail button carry the latest chats' marks (`sumMark`); Chats says
+  // it only while folded, where its mark shows, so it is set anew at each fold and change of the window's width.
+  let sum: Activity = null;
+  const summed = () => {
+    sumMark(chats, wording("page-chats"), sum, document.body.dataset.rail === "narrow" && !SMALL.matches);
+    sumMark(menu, wording("rail-open-menu"), sum);
+  };
+  const latest = latestChats(mark, (kind) => {
+    sum = kind;
+    summed();
+  });
   const who = accountButtons();
   const { account, barAccount } = who;
   icons.set(ACCOUNT, barAccount);
@@ -173,7 +187,10 @@ export function makeRail(open: (address: string) => View | null, shown: () => Vi
     for (const [name, link] of icons) set(link, name === here.screen);
   }
 
-  const drawer = folding({ rail, bar, toggle, menu }, mark);
+  const drawer = folding({ rail, bar, toggle, menu }, () => {
+    mark();
+    summed();
+  });
 
   // Every word of the rail and the bar anew, in the language in use; Create's menus made anew.
   onLanguage(() => {
@@ -196,6 +213,9 @@ export function makeRail(open: (address: string) => View | null, shown: () => Vi
     barCreatedMenu.replaceWith(barMade);
     [createdMenu, barCreatedMenu] = [made, barMade];
     mark();
+    // The marks' words: the sum's at once, the latest chats' lines drawn anew.
+    summed();
+    latest.read();
   });
 
   return {
@@ -210,6 +230,8 @@ export function makeRail(open: (address: string) => View | null, shown: () => Vi
     },
     heard(event) {
       if (["reply_ended", "chat_title", "trash", "chat", "messages"].includes(event.type)) latest.read();
+      // main.ts tells chat/activity.ts first, which has set the lines' marks.
+      else if (event.type === "activity") latest.sum();
     },
   };
 }
@@ -220,9 +242,9 @@ const named = (name: string) => el("span", { className: "rail-text" }, name);
 /**
  * The latest chats under Chats, the newest first (`list`), and the button that shows ten more each time
  * (`more`); `lines` are the lines drawn, by the chat's number, and `read` reads the chats anew. `mark` is asked
- * after each drawing.
+ * after each drawing, `summed` with the activity of all the chats read (chat/activity.ts), and again by `sum`.
  */
-function latestChats(mark: () => void) {
+function latestChats(mark: () => void, summed: (kind: Activity) => void) {
   const list = el("div", { className: "rail-chats flex f-col g-2" });
   const more = el("button", { type: "button", className: "more-link", hidden: true }, wording("rail-show-more", { count: MORE }));
   onLanguage(() => (more.textContent = wording("rail-show-more", { count: MORE })));
@@ -235,10 +257,14 @@ function latestChats(mark: () => void) {
     const names = chatNames(chats);
     chats.forEach((chat, at) => {
       const name = names[at];
-      lines.set(chat.id, el("a", { className: "nav-chat", href: `#/chats/${chat.id}`, title: name }, name));
+      const link = el("a", { className: "nav-chat", href: `#/chats/${chat.id}`, title: name }, el("span", { className: "nav-chat-name" }, name));
+      const marked = lineMark(link, chat, name);
+      if (marked) link.append(marked);
+      lines.set(chat.id, link);
     });
     list.replaceChildren(...lines.values());
     more.hidden = known.length <= showing;
+    summed(sumOf(known));
     mark();
   }
   more.onclick = () => {
@@ -258,7 +284,7 @@ function latestChats(mark: () => void) {
       () => {},
     );
   }
-  return { list, more, lines, read };
+  return { list, more, lines, read, sum: () => summed(sumOf(known)) };
 }
 
 /**

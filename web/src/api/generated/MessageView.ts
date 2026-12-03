@@ -3,6 +3,7 @@ import type { Attachment } from "./Attachment";
 import type { ContextUse } from "./ContextUse";
 import type { Ending } from "./Ending";
 import type { Lore } from "./Lore";
+import type { Quote } from "./Quote";
 import type { Role } from "./Role";
 import type { Sent } from "./Sent";
 import type { Times } from "./Times";
@@ -22,9 +23,14 @@ swipes: Array<number>,
  */
 lore: Array<Lore>, 
 /**
- * What was saved to memory from it, the oldest first ("Saved to memory").
+ * What was saved to memory from it, the oldest first ("Memorized from this reply").
  */
 memories: Array<string>, 
+/**
+ * The memories its prompt was given, as sent (`save_read`); a continued
+ * reply's of both its builds. None on a message that no model wrote.
+ */
+read: Array<string>, 
 /**
  * Whether it is a picture a model made (`images`), which the chat shows
  * in its text's place.
@@ -40,7 +46,8 @@ tokens: number,
  */
 task_id: number | null, 
 /**
- * On a reply, how much of the context the prompt it answers took.
+ * On a reply, how much of the context the prompt it answers took: as its
+ * provider counted it where kept (`reported`), else as estimated.
  */
 context: ContextUse | null, 
 /**
@@ -60,6 +67,12 @@ times: Times | null,
  */
 sent: Sent | null, 
 /**
+ * On a reply, the oldest message its prompt held where older ones were
+ * left out (`save_start`): where the chat's line "Earlier messages are no
+ * longer sent to the AI" stands. None where the whole chat was sent.
+ */
+history_start: number | null, 
+/**
  * The tools it called, in the order they ran.
  */
 calls: Array<UsedCall>, 
@@ -78,4 +91,8 @@ speaker_id: number | null, content: string,
 /**
  * False while the reply is still being generated.
  */
-complete: boolean, token_count: number | null, created_at: number, };
+complete: boolean, token_count: number | null, created_at: number, 
+/**
+ * On the user's message, the words it answers (`quote`).
+ */
+quote: Quote | null, };
