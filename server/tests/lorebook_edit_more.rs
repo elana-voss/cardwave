@@ -190,6 +190,7 @@ async fn a_lorebook_is_edited_over_http() {
         "keywords": ["heron", "bird"], "content": "A heron stands in the reeds.", "enabled": true,
         "at_depth": false, "depth": 4, "order": 100, "secondary": [], "logic": "and_any", "probability": 100,
         "scan_depth": 0, "case_sensitive": false, "whole_words": false,
+        "known_by": { "names": [], "tags": [], "exclude": false },
     });
     assert_eq!(
         (&shown["id"], &shown["name"], &shown["description"]),

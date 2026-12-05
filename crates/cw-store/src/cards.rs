@@ -338,7 +338,14 @@ impl Storage for Db {
         let meaning = match (all, near) {
             (Some((all, stamp, vectors)), Some(near)) => {
                 let ids: Vec<i64> = all.iter().map(|card| card.id).collect();
-                let near = crate::search::rank(&vectors, &ids, &stamp, near);
+                let near = cw_search::rank(
+                    vectors
+                        .values()
+                        .map(|p| (p.card, p.model.as_str(), p.embedding.as_slice())),
+                    &ids,
+                    &stamp,
+                    near,
+                );
                 Some(ByMeaning { all, near })
             }
             _ => None,

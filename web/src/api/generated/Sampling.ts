@@ -2,8 +2,7 @@
 
 /**
  * What goes along with a prompt. A value left unset is not sent, so the
- * provider's own default applies. These are the parameters the Flutter app
- * sends to an OpenAI-compatible server, with its ranges.
+ * provider's own default applies.
  */
 export type Sampling = { 
 /**
@@ -11,4 +10,9 @@ export type Sampling = {
  * smaller of it and the model's window, into it alone where the window is
  * unknown (`Provider::context`).
  */
-context_size?: number | null, temperature?: number | null, top_p?: number | null, frequency_penalty?: number | null, presence_penalty?: number | null, seed?: number | null, };
+context_size?: number | null, temperature?: number | null, top_p?: number | null, 
+/**
+ * The most words to choose from, 0 for no limit; sent, as `min_p` is,
+ * to This computer alone ([`Sampling::sent_here`]).
+ */
+top_k?: number | null, min_p?: number | null, frequency_penalty?: number | null, presence_penalty?: number | null, seed?: number | null, };

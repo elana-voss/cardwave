@@ -29,6 +29,7 @@ import { failureWords } from "../language/errors";
 export const modelKinds = (): { kind: Kind; label: string; title: string; hint: string }[] => ([
   { kind: "chat", label: LABELS.settings.chat, title: wording("kinds-chat-model"), hint: wording("kinds-models-from-all-your") },
   { kind: "background", label: LABELS.advanced.background, title: wording("setup-helper-model"), hint: wording("kinds-models-from-all-your-2") },
+  { kind: "edits", label: LABELS.advanced.edits, title: LABELS.advanced.edits, hint: wording("kinds-models-from-all-your-edits") },
   { kind: "images", label: LABELS.settings.images, title: wording("kinds-images-model"), hint: wording("kinds-models-from-all-your-3") },
   { kind: "search", label: LABELS.settings.search, title: wording("kinds-search-model"), hint: wording("kinds-models-on-this-computer") },
   { kind: "voice", label: LABELS.settings.voice, title: wording("label-voices-model"), hint: wording("kinds-models-on-this-computer-2") },
@@ -163,8 +164,8 @@ export function pickKind(home: HTMLElement, kind: Kind, view: ProvidersView, lis
 
   /** One provider's heading and its models of the kind that have what is typed. */
   function group(provider: EntryView): HTMLElement[] {
-    // This computer's folder holds chat models alone: no group, and no failed list, under another kind.
-    if (provider.folder !== null && kind !== "chat" && kind !== "background") return [];
+    // This computer's folder holds chat models alone: no group, and no failed list, under a kind of no text.
+    if (provider.folder !== null && kind !== "chat" && kind !== "background" && kind !== "edits") return [];
     const listed = lists.of(provider.id);
     // The provider's name alone; a server on this computer the user did not name tells its address on hover.
     const head = el("div", { className: "kind-group ogh", title: addressOf(provider) ?? "" }, providerName(provider.name));

@@ -439,6 +439,18 @@ impl Storage for Db {
         Ok(())
     }
 
+    fn rewrite_reply(&self, user: i64, message_id: i64, content: &str) -> anyhow::Result<()> {
+        let changed = self.with(|conn| {
+            conn.execute(
+                "update messages set content = ?2
+                 where id = ?1 and complete = 0 and chat_id in (select id from chats where user_id = ?3)",
+                params![message_id, content, user],
+            )
+        })?;
+        ensure!(changed == 1, NotFound("message"));
+        Ok(())
+    }
+
     fn end_reply(
         &self,
         user: i64,

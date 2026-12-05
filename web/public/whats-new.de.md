@@ -1,3 +1,16 @@
+# 0.4.2
+
+Einträge im Lorebook lassen sich vor manchen Figuren geheim halten, und ein Bearbeitungsmodell kann die Antwort einer Figur straffen, bevor sie erscheint.
+
+- Unter „Weitere Einstellungen“ eines Lorebook-Eintrags steht „Bekannt bei“: Nur die Figuren, die du dort nennst, kennen den Eintrag. Bleibt das Feld leer, kennen ihn alle.
+- „Straffere Sprache“ unter Einstellungen › Erweitert lässt das Bearbeitungsmodell in einem Rollenspiel kürzen, was in der Antwort einer Figur lose ist, bevor sie erscheint.
+- „Top K“ und „Min P“ unter Einstellungen › Erweitert, für Modelle auf Dieser Computer.
+- Das Fenster des Begleiters zeigt Stoppen statt Senden, während eine Antwort geschrieben wird.
+- „In dieser Antwort verwendet“ zeigt die Lorebook-Einträge, Erinnerungen und Werkzeuge in Gruppen; eine lange Gruppe zeigt ihre ersten drei, und „Alle zeigen“ öffnet den Rest.
+- Blockiert Windows weiterhin andere Geräte, sagt Konto › Freigabe, wo du Cardwave in der Windows-Firewall erlauben kannst.
+- Unter Linux bleibt ein Ordner, in den die Befehle einer Programmieraufgabe geschrieben haben, für die Befehle anderer Projekte geschlossen, auch nachdem der Cache geleert wurde.
+- Viele kleinere Fehler sind behoben.
+
 # 0.4.1
 
 Antworten beginnen früher und enden, wie sie sollen, und Befehle in Programmieraufgaben sind strenger abgeschottet.

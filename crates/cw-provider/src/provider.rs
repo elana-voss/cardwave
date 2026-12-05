@@ -20,8 +20,7 @@ const KEY_END: usize = 4;
 const KEY_END_FROM: usize = 16;
 
 /// What goes along with a prompt. A value left unset is not sent, so the
-/// provider's own default applies. These are the parameters the Flutter app
-/// sends to an OpenAI-compatible server, with its ranges.
+/// provider's own default applies.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, optional_fields = nullable)]
 pub struct Sampling {
@@ -31,13 +30,18 @@ pub struct Sampling {
     pub context_size: Option<usize>,
     pub temperature: Option<f64>,
     pub top_p: Option<f64>,
+    /// The most words to choose from, 0 for no limit; sent, as `min_p` is,
+    /// to This computer alone ([`Sampling::sent_here`]).
+    pub top_k: Option<i64>,
+    pub min_p: Option<f64>,
     pub frequency_penalty: Option<f64>,
     pub presence_penalty: Option<f64>,
     pub seed: Option<i64>,
 }
 
 impl Sampling {
-    /// What is sent along with a prompt, under the names of OpenAI's API.
+    /// What is sent along with a prompt to every provider, under the names of
+    /// OpenAI's API.
     pub(crate) fn sent(&self) -> impl Iterator<Item = (&'static str, Value)> {
         let chosen = [
             ("temperature", self.temperature.map(Value::from)),
@@ -45,6 +49,18 @@ impl Sampling {
             ("frequency_penalty", self.frequency_penalty.map(Value::from)),
             ("presence_penalty", self.presence_penalty.map(Value::from)),
             ("seed", self.seed.map(Value::from)),
+        ];
+        chosen
+            .into_iter()
+            .filter_map(|(name, value)| Some((name, value?)))
+    }
+
+    /// What is sent besides to This computer alone, under llama.cpp's names:
+    /// another server may refuse it.
+    pub(crate) fn sent_here(&self) -> impl Iterator<Item = (&'static str, Value)> {
+        let chosen = [
+            ("top_k", self.top_k.map(Value::from)),
+            ("min_p", self.min_p.map(Value::from)),
         ];
         chosen
             .into_iter()
@@ -68,6 +84,8 @@ impl Sampling {
         };
         within("temperature", self.temperature, 0.0, 2.0)?;
         within("top_p", self.top_p, 0.0, 1.0)?;
+        within("top_k", self.top_k.map(|top_k| top_k as f64), 0.0, 1000.0)?;
+        within("min_p", self.min_p, 0.0, 1.0)?;
         within("frequency_penalty", self.frequency_penalty, -2.0, 2.0)?;
         within("presence_penalty", self.presence_penalty, -2.0, 2.0)?;
         ensure!(
@@ -290,5 +308,20 @@ mod tests {
             (&elsewhere.sampling, elsewhere.reply_limit),
             (&chat.sampling, Some(350))
         );
+    }
+
+    #[test]
+    fn top_k_and_min_p_are_kept_only_in_their_ranges() {
+        let kept = |top_k, min_p| {
+            let sampling = Sampling {
+                top_k,
+                min_p,
+                ..Sampling::default()
+            };
+            sampling.check().is_ok()
+        };
+        assert!(kept(None, None) && kept(Some(0), Some(0.0)) && kept(Some(1000), Some(1.0)));
+        assert!(!kept(Some(-1), None) && !kept(Some(1001), None));
+        assert!(!kept(None, Some(-0.1)) && !kept(None, Some(1.1)));
     }
 }

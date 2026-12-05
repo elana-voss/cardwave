@@ -255,10 +255,11 @@ fn apply(file: &OwnedFd, change: Change) -> Result<i64, i32> {
     }
 }
 
-/// The real paths of the folders a command writes, for [`change`].
-pub(super) fn writable(folders: &[&Path]) -> Vec<PathBuf> {
-    folders
-        .iter()
-        .filter_map(|folder| folder.canonicalize().ok())
+/// The real paths of the folders a command writes, for [`change`]: its
+/// folder's as read from its handle (`folder`, not resolved again) and its
+/// own folder's (`own`, in the cache, which no command can repoint).
+pub(super) fn writable(folder: &Path, own: &Path) -> Vec<PathBuf> {
+    std::iter::once(folder.to_path_buf())
+        .chain(own.canonicalize().ok())
         .collect()
 }

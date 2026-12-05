@@ -15,7 +15,8 @@ use windows_sys::Win32::Storage::FileSystem::{
     QueryDosDeviceW,
 };
 
-use super::{CONTAINER, Sid, any_entry, has_container, sid_of, wide};
+use super::acl::any_entry;
+use super::{CONTAINER, Sid, has_container, sid_of, wide};
 
 /// The rights to change a file or folder, or who may: write and append data,
 /// delete what a folder holds, delete, change the access list or the owner,
@@ -218,7 +219,8 @@ fn is_own(whose: PSID, sid: &Sid) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{CONTAINER, Capability, EVERY_APP, INTERNET, container_of, let_in};
+    use super::super::acl::{EVERY_APP, let_in};
+    use super::super::{CONTAINER, Capability, INTERNET, container_of};
     use super::super::{sid_of, wide};
     use super::{drive_folder, stores_folder, written};
     use std::path::Path;

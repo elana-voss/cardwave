@@ -109,21 +109,8 @@ impl Ctx {
             }
             prompt.push(Message::Assistant(turn));
             for (at, call) in calls.iter().enumerate() {
-                // Cut before its first argument, a call has none, which is no
-                // answer: "", or on Anthropic's form the "{}" its start gave.
-                // Only the last call or the finishing one can be cut so; an
-                // earlier one of a tool without arguments is whole.
                 let last = at + 1 == calls.len() || call.name == role.finish;
-                let none = match call.arguments.trim() {
-                    "" => true,
-                    "{}" => last,
-                    _ => false,
-                };
-                let unread = match cut && none {
-                    true => not_an_object(""),
-                    false => unreadable(call),
-                };
-                let result = match unread {
+                let result = match unread(cut, last, call) {
                     Some(why) => self.not_run(role, call, why).await?,
                     None if call.name == role.finish => {
                         // Read above: what fails here is "", a call without arguments.
@@ -290,4 +277,44 @@ fn asked(name: &str, arguments: &Value) -> Option<(AskKind, String, String, (Ste
         _ => String::new(),
     };
     Some((kind, target.clone(), detail, (tool, target)))
+}
+
+/// Why `call` is not run, where its arguments cannot be read. Cut before its
+/// first argument, a call has none, which is no answer: "", or on Anthropic's
+/// form the "{}" its start gave. Only the `last` call (or the finishing one)
+/// of a `cut` reply can be cut so; an earlier one of a tool without arguments
+/// is whole.
+fn unread(cut: bool, last: bool, call: &Call) -> Option<Fail> {
+    let none = match call.arguments.trim() {
+        "" => true,
+        "{}" => last,
+        _ => false,
+    };
+    match cut && none {
+        true => not_an_object(""),
+        false => unreadable(call),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cut_reply_fails_only_its_last_call_without_arguments() {
+        let call = |arguments: &str| Call {
+            arguments: arguments.to_string(),
+            ..Call::default()
+        };
+        let failed = |cut, last, arguments| unread(cut, last, &call(arguments)).is_some();
+        // Cut: "" fails anywhere, "{}" only as the last call.
+        assert!(failed(true, false, ""));
+        assert!(failed(true, true, "{}"));
+        assert!(!failed(true, false, "{}"));
+        // Whole: a tool without arguments runs; only what is no object fails.
+        assert!(!failed(false, true, ""));
+        assert!(!failed(false, true, "{}"));
+        assert!(failed(false, false, "{\"path\":"));
+        assert!(!failed(true, true, "{\"path\":\"a\"}"));
+    }
 }

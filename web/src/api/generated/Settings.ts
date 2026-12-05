@@ -92,4 +92,9 @@ setup_downloads: Array<SetupDownload>,
 /**
  * The user's own CSS, put after the app's stylesheet: empty for none.
  */
-own_css: string, };
+own_css: string, 
+/**
+ * Whether each new reply of a character in a roleplay is edited for its
+ * prose after it is written (FairCopy, `cw_chat::after`); off at first.
+ */
+fair_copy: boolean, };

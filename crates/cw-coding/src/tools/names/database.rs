@@ -25,65 +25,102 @@ pub(crate) struct Tag {
     /// Where the extension drops the filter when nothing matches, first 0
     /// (`drop_order`); none for the genre, which only makes fitting names likelier.
     pub drop_rank: Option<u8>,
+    /// Whether it asks how the name sounds: the model is told to pass it only
+    /// where the story calls for that (`told`), and the pick drops it while
+    /// few names fit (`sound_order`).
+    pub sound: bool,
 }
 
-const fn tag(name: &'static str, description: &'static str, drop_rank: Option<u8>) -> Tag {
+/// A tag that asks how the name sounds (`Tag::sound`).
+const SOUND: bool = true;
+const PLAIN: bool = false;
+
+/// What the model is told of each tag that asks how the name sounds.
+const ONLY_WHEN: &str =
+    "Pass only when the story calls for a name that sounds so; otherwise leave it out.";
+
+const fn tag(
+    name: &'static str,
+    description: &'static str,
+    drop_rank: Option<u8>,
+    sound: bool,
+) -> Tag {
     Tag {
         name,
         description,
         drop_rank,
+        sound,
+    }
+}
+
+impl Tag {
+    /// What the model is told of the filter.
+    pub(crate) fn told(&self) -> String {
+        match self.sound {
+            true => format!("{} {ONLY_WHEN}", self.description),
+            false => self.description.to_string(),
+        }
     }
 }
 
 /// Every tag, in the order the model is told of them.
 pub(crate) const TAGS: [Tag; 12] = [
-    tag("gender", "Gender of the new NPC.", Some(10)),
+    tag("gender", "Gender of the new NPC.", Some(10), PLAIN),
     tag(
         "language_ethnicity",
         "Cultural root. Real-world for humans; fantasyElvish, fantasyDwarven, fantasyDragon for non-human races; cyberpunkHandle for online handles.",
         Some(9),
+        PLAIN,
     ),
     tag(
         "mythology",
         "Pantheon of a god, spirit or monster; pass with race: mythical, never human.",
         Some(7),
+        PLAIN,
     ),
     tag(
         "race",
         "human for every person; mythical only for a god, spirit or monster; elf, dwarf or dragon for those.",
         Some(8),
+        PLAIN,
     ),
-    tag("age", "Lifestage the name fits.", Some(5)),
-    tag("era", "Period the name evokes.", Some(6)),
+    tag("age", "Lifestage the name fits.", Some(5), PLAIN),
+    tag("era", "Period the name evokes.", Some(6), PLAIN),
     tag(
         "role",
-        "Narrative function (hero, villain, mentor, ...). Pass only when the story calls for a name that sounds so; otherwise leave it out.",
+        "Narrative function (hero, villain, mentor, ...).",
         Some(4),
+        SOUND,
     ),
     tag(
         "intelligence",
-        "How cerebral the name sounds: blunt / plain / average / thoughtful / bookish. Pass only when the story calls for a name that sounds so; otherwise leave it out.",
+        "How cerebral the name sounds: blunt / plain / average / thoughtful / bookish.",
         Some(2),
+        SOUND,
     ),
     tag(
         "allure",
-        "How attractive the name sounds: harsh / unremarkable / pleasant / pretty / striking. Pass only when the story calls for a name that sounds so; otherwise leave it out.",
+        "How attractive the name sounds: harsh / unremarkable / pleasant / pretty / striking.",
         Some(1),
+        SOUND,
     ),
     tag(
         "commonness",
         "Pass only when the story calls for it (a name that must sound plain and everyday, or strikingly unusual); otherwise leave it out.",
         Some(3),
+        PLAIN,
     ),
     tag(
         "genre",
         "The story's flavour; names fitting it become likelier, none is left out.",
         None,
+        PLAIN,
     ),
     tag(
         "themes",
-        "Zero or more decorative tags (overlap match). Pass only when the story calls for a name that sounds so; otherwise leave it out.",
+        "Zero or more decorative tags (overlap match).",
         Some(0),
+        SOUND,
     ),
 ];
 
@@ -95,6 +132,14 @@ pub(crate) fn drop_order() -> Vec<&'static str> {
         .collect();
     ranked.sort_unstable();
     ranked.into_iter().map(|(_, name)| name).collect()
+}
+
+/// The tags that ask how the name sounds, in `drop_order`: dropped in this
+/// order until `ENOUGH` names fit, so that a small group does not give the
+/// same names in every chat.
+pub(crate) fn sound_order() -> Vec<&'static str> {
+    let sound = |name: &&str| TAGS.iter().any(|tag| tag.name == *name && tag.sound);
+    drop_order().into_iter().filter(sound).collect()
 }
 
 /// A name with its tags.
@@ -229,6 +274,40 @@ mod tests {
                 .all(|e| e.gender == ["female", "male", "ambiguous"])
         );
         assert_eq!(several.len(), 36);
+    }
+
+    /// The sound tags' words to the model, as they were before `Tag::sound`,
+    /// and the order the pick drops them in.
+    #[test]
+    fn the_sound_tags_are_told_once_and_dropped_in_their_order() {
+        let told = |name: &str| TAGS.iter().find(|tag| tag.name == name).unwrap().told();
+        let only =
+            "Pass only when the story calls for a name that sounds so; otherwise leave it out.";
+        assert_eq!(
+            told("role"),
+            format!("Narrative function (hero, villain, mentor, ...). {only}")
+        );
+        assert_eq!(
+            told("intelligence"),
+            format!(
+                "How cerebral the name sounds: blunt / plain / average / thoughtful / bookish. {only}"
+            )
+        );
+        assert_eq!(
+            told("allure"),
+            format!(
+                "How attractive the name sounds: harsh / unremarkable / pleasant / pretty / striking. {only}"
+            )
+        );
+        assert_eq!(
+            told("themes"),
+            format!("Zero or more decorative tags (overlap match). {only}")
+        );
+        assert_eq!(
+            told("genre"),
+            "The story's flavour; names fitting it become likelier, none is left out."
+        );
+        assert_eq!(sound_order(), ["themes", "allure", "intelligence", "role"]);
     }
 
     /// Each tag of `TAGS` is read by `Entry::values`, where an unknown name gives none.

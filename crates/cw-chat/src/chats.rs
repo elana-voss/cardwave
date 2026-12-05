@@ -14,6 +14,7 @@
 //! persona, its replies without a speaker, a prompt of the chat alone; it keeps
 //! an empty title, which the page words, until it names itself.
 
+use std::borrow::Borrow;
 use std::cmp::Reverse;
 use std::collections::HashMap;
 
@@ -309,32 +310,42 @@ pub fn persona_of(db: &dyn Storage, user: i64, chat: &Chat) -> anyhow::Result<Op
 /// character is called is kept with it (see [`name_missing`]).
 pub fn find(db: &dyn Storage, user: i64, find: &Find<'_>) -> anyhow::Result<Vec<ChatSummary>> {
     let searching = !find.query.trim().is_empty();
-    find_in(db.chat_summaries(user, find.show, searching)?, find)
+    let mut chats = find_in(db.chat_summaries(user, find.show, searching)?, find);
+    for one in &mut chats {
+        one.excerpt = display::excerpt(&one.excerpt);
+    }
+    Ok(chats)
 }
 
-/// Those of `chats`, as `chat_summaries` reads them, that [`find`] finds.
-pub fn find_in(mut chats: Vec<ChatSummary>, find: &Find<'_>) -> anyhow::Result<Vec<ChatSummary>> {
+/// Those of `chats`, as `chat_summaries` reads them, that [`find`] finds, in
+/// its order; their excerpts as read.
+pub fn find_in<T: Borrow<ChatSummary>>(
+    chats: impl IntoIterator<Item = T>,
+    find: &Find<'_>,
+) -> Vec<T> {
     let query = find.query.to_lowercase();
     let words: Vec<&str> = query.split_whitespace().collect();
     let searching = !words.is_empty();
     // Compared here: the database knows upper and lower case from a to z only.
-    chats.retain(|one| {
-        let cards = one.cards.iter().map(|card| &card.title);
-        let text: Vec<String> = [&one.chat.title]
-            .into_iter()
-            .chain(&one.names)
-            .chain(cards)
-            .map(|part| part.to_lowercase())
-            .collect();
-        let text = text.join("\n");
-        words.iter().all(|word| text.contains(word))
-    });
-    for one in &mut chats {
-        one.excerpt = display::excerpt(&one.excerpt);
-    }
+    let mut chats: Vec<T> = chats
+        .into_iter()
+        .filter(|one| {
+            let one: &ChatSummary = one.borrow();
+            let cards = one.cards.iter().map(|card| &card.title);
+            let text: Vec<String> = [&one.chat.title]
+                .into_iter()
+                .chain(&one.names)
+                .chain(cards)
+                .map(|part| part.to_lowercase())
+                .collect();
+            let text = text.join("\n");
+            words.iter().all(|word| text.contains(word))
+        })
+        .collect();
     let behind = |one: &ChatSummary| searching && one.chat.archived;
     match find.sort {
         ChatSort::LastWritten => chats.sort_by_key(|one| {
+            let one: &ChatSummary = one.borrow();
             (
                 behind(one),
                 Reverse(one.chat.updated_at),
@@ -342,6 +353,7 @@ pub fn find_in(mut chats: Vec<ChatSummary>, find: &Find<'_>) -> anyhow::Result<V
             )
         }),
         ChatSort::Name => chats.sort_by_cached_key(|one| {
+            let one: &ChatSummary = one.borrow();
             (
                 behind(one),
                 name_order(&one.chat.title),
@@ -350,6 +362,7 @@ pub fn find_in(mut chats: Vec<ChatSummary>, find: &Find<'_>) -> anyhow::Result<V
             )
         }),
         ChatSort::Started => chats.sort_by_key(|one| {
+            let one: &ChatSummary = one.borrow();
             (
                 behind(one),
                 Reverse(one.chat.created_at),
@@ -357,7 +370,7 @@ pub fn find_in(mut chats: Vec<ChatSummary>, find: &Find<'_>) -> anyhow::Result<V
             )
         }),
     }
-    Ok(chats)
+    chats
 }
 
 /// What a character is called in the list of chats: its name in the chat,

@@ -164,12 +164,12 @@ fn pick(
     if !owned {
         return Ok(false);
     }
-    let same_as_chat = kind == Kind::Background
+    let same_as_chat = matches!(kind, Kind::Background | Kind::Edits)
         && chat(conn, user)?.is_some_and(|(chat, at)| at == entry && chat.model == model);
     if same_as_chat {
         conn.execute(
-            "delete from model_kinds where user_id = ?1 and kind = 'background'",
-            [user],
+            "delete from model_kinds where user_id = ?1 and kind = ?2",
+            params![user, kind.as_str()],
         )?;
         return Ok(true);
     }
@@ -420,8 +420,8 @@ impl kinds::Storage for Db {
                 "select k.kind, k.entry_id, k.model, coalesce(t.thinking, ''), k.seen_thinking, k.gone, {LISTED}
                  from model_kinds k left join model_thinking t on t.entry_id = k.entry_id and t.model = k.model
                  where k.user_id = ?1
-                 order by case k.kind when 'chat' then 0 when 'background' then 1 when 'images' then 2
-                    when 'search' then 3 else 4 end"
+                 order by case k.kind when 'chat' then 0 when 'background' then 1 when 'edits' then 2
+                    when 'images' then 3 when 'search' then 4 else 5 end"
             ))?
             .query_map([user], |r| {
                 let kind: String = r.get(0)?;

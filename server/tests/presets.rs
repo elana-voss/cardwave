@@ -162,6 +162,14 @@ fn a_preset_is_in_use_while_the_stored_provider_is_what_it_holds() {
     assert!(set(RIG, "tide-1", json!({ "name": "Rig two" })));
     let warmer = json!({ "sampling": { "temperature": 0.8 } });
     assert!(!set(RIG, "tide-1", warmer));
+    for one in [json!({ "top_k": 40 }), json!({ "min_p": 0.1 })] {
+        let mut changed = json!({ "temperature": 0.7 });
+        changed
+            .as_object_mut()
+            .unwrap()
+            .extend(one.as_object().unwrap().clone());
+        assert!(!set(RIG, "tide-1", json!({ "sampling": changed })), "{one}");
+    }
     assert!(!set(&format!("{RIG}/x"), "tide-1", json!({})));
     let back = json!({ "api_key": "sk-rig-0000", "sampling": { "temperature": 0.7 } });
     assert!(set(RIG, "tide-1", back));
@@ -177,7 +185,7 @@ fn a_preset_is_in_use_while_the_stored_provider_is_what_it_holds() {
 fn a_preset_put_in_use_is_the_stored_provider_and_the_one_before_is_kept_once() {
     let scratch = Scratch::new();
     let (db, user) = (&scratch.db, scratch.user);
-    let all = json!({ "api_key": " sk-or-v1-1111 \n", "name": " Router ", "sampling": { "temperature": 0.7, "seed": 3 } });
+    let all = json!({ "api_key": " sk-or-v1-1111 \n", "name": " Router ", "sampling": { "temperature": 0.7, "seed": 3, "top_k": 40, "min_p": 0.1 } });
     let first = preset(
         &scratch,
         "First",
@@ -204,8 +212,10 @@ fn a_preset_put_in_use_is_the_stored_provider_and_the_one_before_is_kept_once() 
         held.sampling.temperature,
         held.sampling.seed,
         held.sampling.top_p,
+        held.sampling.top_k,
+        held.sampling.min_p,
     );
-    assert_eq!(values, (Some(0.7), Some(3), None));
+    assert_eq!(values, (Some(0.7), Some(3), None, Some(40), Some(0.1)));
     assert!(shown(&scratch, first.id).in_use);
     let kept = used.before.expect("what was stored is kept");
     // On no list, and neither changed, copied nor deleted as a preset is.

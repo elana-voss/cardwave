@@ -2,7 +2,7 @@
 //! lorebook written by hand, its entries `wreck` and `lamp` as the editor reads them, and what keeps,
 //! reads, changes and chats with a lorebook of the library (the heads of those files say each).
 
-use cw_ccv4::lore::{self, EditEntry, EntryChange, Trigger};
+use cw_ccv4::lore::{self, EditEntry, EntryChange, KnownBy, Trigger};
 use cw_chat::chats::{self, NewChat};
 use cw_library::lorebooks;
 use cw_prompt::SelectiveLogic;
@@ -167,6 +167,11 @@ pub fn wreck() -> EditEntry {
         scan_depth: 0,
         case_sensitive: false,
         whole_words: false,
+        known_by: KnownBy {
+            names: strings(&["Mira"]),
+            tags: Vec::new(),
+            exclude: true,
+        },
     }
 }
 
@@ -191,5 +196,6 @@ pub fn lamp() -> EditEntry {
         scan_depth: 2,
         case_sensitive: true,
         whole_words: true,
+        known_by: KnownBy::default(),
     }
 }

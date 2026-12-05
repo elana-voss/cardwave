@@ -31,11 +31,12 @@ use tokio::time::timeout;
 fn a_command_reaches_its_folder_and_no_other() {
     let inside = Folder::new("inside");
     let outside = Folder::new("outside");
+    let data = Folder::new("inside-data");
     let secret = outside.0.join("secret.txt");
     std::fs::write(&secret, "the secret").unwrap();
     let time = Duration::from_secs(20);
     let run = |folder: &Folder, command: &str| {
-        cw_sandbox::run(&folder.0, command, time, &AtomicBool::new(false)).unwrap()
+        cw_sandbox::run(&folder.0, &data.0, command, time, &AtomicBool::new(false)).unwrap()
     };
 
     let ran = run(&inside, "echo made> made.txt && type made.txt");
@@ -78,12 +79,14 @@ fn a_command_reaches_its_folder_and_no_other() {
 #[test]
 fn a_command_that_runs_too_long_is_ended() {
     let inside = Folder::new("long");
+    let data = Folder::new("long-data");
     // A loop of cmd.exe's own: PowerShell in the sandbox stopped at once on GitHub's runner ("Access to the
     // path … is denied"), so that the test saw it end by itself.
     let sleep = "for /l %i in (1,1,2147483647) do @rem";
     let began = std::time::Instant::now();
     let ran = cw_sandbox::run(
         &inside.0,
+        &data.0,
         sleep,
         Duration::from_secs(2),
         &AtomicBool::new(false),
@@ -100,7 +103,8 @@ fn a_command_that_runs_too_long_is_ended() {
         stop.store(true, std::sync::atomic::Ordering::Relaxed);
     });
     let began = std::time::Instant::now();
-    let ran = cw_sandbox::run(&inside.0, sleep, Duration::from_secs(60), &stopped).unwrap();
+    let ran =
+        cw_sandbox::run(&inside.0, &data.0, sleep, Duration::from_secs(60), &stopped).unwrap();
     assert_eq!(ran.code, None, "{}", ran.output);
     assert!(began.elapsed() < Duration::from_secs(10));
 }

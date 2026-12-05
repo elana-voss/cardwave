@@ -10,7 +10,7 @@ use rusqlite::{params, params_from_iter};
 
 use crate::Db;
 use crate::find::narrowed;
-use crate::search::{stamp_on, stamp_sql};
+use crate::search::stamp_on;
 
 /// Which messages `m` of the chats `c` are searched.
 const SEARCHED: &str = "m.complete = 1 and m.deleted_from is null and c.trashed_at is null
@@ -113,32 +113,11 @@ impl Storage for Db {
     }
 
     fn unread_messages(&self, skip: &[String], count: usize) -> anyhow::Result<Option<UnreadRows>> {
-        let skip = serde_json::to_string(skip)?;
-        Ok(self.with(|conn| {
-            let users: Vec<(i64, String)> = conn
-                .prepare(&format!(
-                    "select id, stamp from (select id, {} as stamp from users u)
-                     where stamp not in (select value from json_each(?1))",
-                    stamp_sql("u.id")
-                ))?
-                .query_map([&skip], |r| Ok((r.get(0)?, r.get(1)?)))?
-                .collect::<rusqlite::Result<_>>()?;
-            let mut query = conn.prepare(&format!(
-                "select m.id, m.content {} order by m.id desc limit ?3",
-                unread()
-            ))?;
-            for (user, stamp) in users {
-                let rows: Vec<(i64, String)> = query
-                    .query_map(params![user, stamp, count as i64], |r| {
-                        Ok((r.get(0)?, r.get(1)?))
-                    })?
-                    .collect::<rusqlite::Result<_>>()?;
-                if !rows.is_empty() {
-                    return Ok(Some(UnreadRows { user, stamp, rows }));
-                }
-            }
-            Ok(None)
-        })?)
+        let rows = format!(
+            "select m.id, m.content {} order by m.id desc limit ?3",
+            unread()
+        );
+        self.unread_rows(skip, "1", &rows, count, |r| Ok((r.get(0)?, r.get(1)?)))
     }
 
     /// Exact up to `EXACT_TO`, 0 included; more are told by the indexes alone, with those not searched (pictures,

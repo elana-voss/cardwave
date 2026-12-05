@@ -104,6 +104,20 @@ pub struct EditEntry {
     pub scan_depth: u32,
     pub case_sensitive: bool,
     pub whole_words: bool,
+    /// Which characters' replies get it: everyone's where it names none.
+    pub known_by: KnownBy,
+}
+
+/// The characters an entry is told to, SillyTavern's character filter (the
+/// block's table `character-filter`): a character passes by its name or one of
+/// its tags; `exclude` turns it round, to all but them. The editor changes the
+/// names alone.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct KnownBy {
+    pub names: Vec<String>,
+    pub tags: Vec<String>,
+    pub exclude: bool,
 }
 
 /// What is changed of an entry; what is left out stays as it is. For a new
@@ -125,6 +139,8 @@ pub struct EntryChange {
     pub scan_depth: Option<u32>,
     pub case_sensitive: Option<bool>,
     pub whole_words: Option<bool>,
+    /// The names of the characters who know it; empty for everyone.
+    pub known_by: Option<Vec<String>>,
 }
 
 /// An entry that was taken out of its lorebook: all that puts it back.
@@ -224,6 +240,14 @@ impl EditEntry {
             scan_depth: read.scan_depth.unwrap_or(0) as u32,
             case_sensitive: read.case_sensitive,
             whole_words: read.match_whole_words,
+            known_by: read
+                .character_filter
+                .map(|filter| KnownBy {
+                    names: filter.names,
+                    tags: filter.tags,
+                    exclude: filter.is_exclude,
+                })
+                .unwrap_or_default(),
         }
     }
 
@@ -275,6 +299,13 @@ impl EditEntry {
         after.scan_depth = change.scan_depth.unwrap_or(after.scan_depth);
         after.case_sensitive = change.case_sensitive.unwrap_or(after.case_sensitive);
         after.whole_words = change.whole_words.unwrap_or(after.whole_words);
+        if let Some(names) = change.known_by {
+            after.known_by.names = tidy(names);
+            // An entry that names nobody and no tag is everyone's: nothing to turn round.
+            if after.known_by.names.is_empty() && after.known_by.tags.is_empty() {
+                after.known_by = KnownBy::default();
+            }
+        }
         Ok(after)
     }
 }
@@ -361,6 +392,31 @@ fn write(block: &mut dyn TableLike, before: Option<&EditEntry>, after: &EditEntr
     }
     if all || old.content != after.content {
         set(block, "text", after.content.as_str());
+    }
+    if all || old.known_by != after.known_by {
+        write_known_by(block, &after.known_by);
+    }
+}
+
+/// Writes the names of `known` into the block's `character-filter`, its tags
+/// and `exclude` as they are; an inline table where it has none, and none
+/// where `known` names nobody and no tag.
+fn write_known_by(block: &mut dyn TableLike, known: &KnownBy) {
+    const KEY: &str = "character-filter";
+    if known.names.is_empty() && known.tags.is_empty() {
+        block.remove(KEY);
+        return;
+    }
+    if block.get(KEY).and_then(Item::as_table_like).is_none() {
+        block.insert(KEY, Item::Value(toml_edit::InlineTable::new().into()));
+    }
+    let Some(filter) = block.get_mut(KEY).and_then(Item::as_table_like_mut) else {
+        return;
+    };
+    if known.names.is_empty() {
+        filter.remove("names");
+    } else {
+        set_list(filter, "names", &known.names);
     }
 }
 

@@ -13,12 +13,14 @@ mod common;
 use common::Scratch;
 use common::server::start;
 use cw_accounts::users;
+use cw_ccv4::lore::EntryChange;
 use cw_ccv4::png;
 use cw_chat::chats::{self, ChatSort, Find, LoreSource, NewChat, NewMessage};
 use cw_core::NotFound;
 use cw_library::cards::{self, Show};
 use cw_library::lorebooks;
-use cw_prompt::Role;
+use cw_prompt::lorebook::evaluate;
+use cw_prompt::{ChatMessage, ChatState, Role};
 use cw_store::Db;
 use reqwest::Method;
 use serde_json::{Value, json};
@@ -779,6 +781,43 @@ async fn a_reply_that_goes_on_in_another_characters_lines_is_cut_to_its_own() {
 }
 
 #[tokio::test]
+async fn a_reply_cut_below_what_was_saved_is_edited_and_ends() {
+    use common::streamed::{DONE, Provider, follow, says};
+    let server = start().await;
+    let mut provider = Provider::start().await;
+    let chat = of_two(&server, Some(&provider.url)).await;
+    let (_, view) = server.get(&chat).await;
+    let mira = json!({ "replier_id": view["characters"][0]["id"] });
+    assert_eq!(server.put(&format!("{chat}/turn"), mira).await.0, 200);
+    let on = json!({ "fair_copy": true });
+    assert_eq!(server.patch("/api/settings", on).await.0, 200);
+    let well = json!({ "content": "Well?" });
+    assert_eq!(server.post(&format!("{chat}/messages"), well).await.0, 201);
+    let mut socket = server.listen().await;
+    assert_eq!(
+        server.post(&format!("{chat}/generate"), json!({})).await.0,
+        202
+    );
+    let reply = provider.next_reply().await;
+    // The other's name is saved before its colon shows the drift.
+    reply.answer.send(says("It is late.\n\nMirabel")).unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+    reply
+        .answer
+        .send([says(": No.").as_slice(), DONE].concat())
+        .unwrap();
+    let edit = provider.next_reply().await;
+    edit.answer
+        .send([says(r#"{"reply": "It is late, yes."}"#).as_slice(), DONE].concat())
+        .unwrap();
+    let (_, ended) = follow(&mut socket, "").await;
+    assert_eq!(ended["message"]["content"], "It is late, yes.", "{ended}");
+    let (_, view) = server.get(&chat).await;
+    let newest = view["messages"].as_array().unwrap().last().unwrap().clone();
+    assert_eq!(newest["content"], "It is late, yes.", "{newest}");
+}
+
+#[tokio::test]
 async fn a_reply_continued_only_in_another_characters_lines_says_that_no_text_came() {
     let server = start().await;
     let reply = |text: &str| {
@@ -896,4 +935,52 @@ async fn a_reply_in_a_chat_of_several_is_told_to_write_only_as_its_character() {
             .contains("[Write the next reply only as Mira"),
         "{last}"
     );
+}
+
+#[test]
+fn an_entry_known_by_one_character_reaches_only_that_ones_prompt() {
+    let scratch = Scratch::new();
+    let (db, me) = (&scratch.db, scratch.user);
+    let card = common::import_whole(db, me, &common::card_file()).unwrap();
+    let other = common::import_whole(db, me, &later()).unwrap();
+    let chat = begin(
+        db,
+        me,
+        &[(card.version_id, "mira"), (other.version_id, "mira")],
+    );
+    let book = harbour(db, me);
+    chats::add_lorebook(db, me, chat, book).unwrap();
+    let tide = lorebooks::editable(db, me, book).unwrap().entries[0]
+        .reference
+        .clone();
+    let known = EntryChange {
+        known_by: Some(vec!["Mirabel".into()]),
+        ..EntryChange::default()
+    };
+    lorebooks::change_entry(db, me, book, &tide, &known).unwrap();
+
+    // Both are asked of the tide and the fog: only Mirabel is told of the tide.
+    let used = |version| {
+        let speaker = who(db, me, chat, "mira", version);
+        let inputs = chats::prompt_inputs(db, me, chat, Some(speaker)).unwrap();
+        let mut state = ChatState {
+            messages: vec![ChatMessage::new("1", Role::User, "The tide and the fog?")],
+            ..Default::default()
+        };
+        let mut names: Vec<String> = evaluate(&inputs.character, &mut state)
+            .into_iter()
+            .map(|entry| entry.entry.name.clone())
+            .collect();
+        names.sort();
+        names
+    };
+    let told = |version| {
+        let names = used(version);
+        (
+            names.contains(&"tide".to_string()),
+            names.contains(&"fog".to_string()),
+        )
+    };
+    assert_eq!(told(other.version_id), (true, true));
+    assert_eq!(told(card.version_id), (false, true));
 }

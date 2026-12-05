@@ -1,15 +1,13 @@
 //! The search's SQL (`search::Index`): the stamp of a user's vectors (`stamp_sql`, `stamp_on`), the cards'
-//! nearness to a query (`rank`), the texts' vectors and the documents' pieces.
-
-use std::collections::{HashMap, HashSet};
+//! the texts' vectors and the documents' pieces.
 
 use cw_core::now_ms;
 use cw_provider::embedder::{self, MODEL};
-use cw_search::{Index, Piece, UNUSED, Unread, nearest_by};
+use cw_search::kept::UnreadRows;
+use cw_search::{Index, Piece, UNUSED, Unread};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::Db;
-use crate::vectors::{CardPiece, Rows};
 
 /// SQL of the stamp of the account whose ID is `user` (a column or a
 /// parameter): its search kind's model, address and entry, as `At::stamp`
@@ -27,30 +25,59 @@ pub(crate) fn stamp_on(conn: &Connection, user: i64) -> rusqlite::Result<String>
     conn.query_row(&format!("select {}", stamp_sql("?1")), [user], |r| r.get(0))
 }
 
-/// How near `query` each of the cards `among` is that has vectors of the user's model, as its nearest piece.
-pub(crate) fn rank(
-    pieces: &Rows<i64, CardPiece>,
-    among: &[i64],
-    stamp: &str,
-    query: &[f32],
-) -> HashMap<i64, f32> {
-    let among: HashSet<i64> = among.iter().copied().collect();
-    let of_user = pieces
-        .values()
-        .filter(|piece| among.contains(&piece.card) && piece.model == stamp);
-    nearest_by(
-        query,
-        of_user.map(|piece| (piece.card, (), &piece.embedding)),
-    )
-    .into_iter()
-    .map(|(card, (near, ()))| (card, near))
-    .collect()
-}
-
 /// SQL of whether the model of `stamp` (a column or a parameter) has yet to read a document or a row of
 /// `search_texts`.
 pub(crate) fn unread_by(stamp: &str) -> String {
     format!("(model is null or model <> {stamp})")
+}
+
+impl Db {
+    /// The next rows to read, up to `count`, all of the first user whose stamp is not in `skip` and who has any:
+    /// of the users `users` lets through (SQL on `users u`), `rows` read with the user `?1`, their stamp `?2` and
+    /// `count` `?3`, each by `read`.
+    pub(crate) fn unread_rows(
+        &self,
+        skip: &[String],
+        users: &str,
+        rows: &str,
+        count: usize,
+        read: impl Fn(&rusqlite::Row<'_>) -> rusqlite::Result<(i64, String)>,
+    ) -> anyhow::Result<Option<UnreadRows>> {
+        let skip = serde_json::to_string(skip)?;
+        Ok(self.with(|conn| {
+            // Each user's stamp once, not each row's: the rows read are many and stay.
+            let users: Vec<(i64, String)> = conn
+                .prepare(&format!(
+                    "select id, stamp from (select id, {} as stamp from users u where {users})
+                     where stamp not in (select value from json_each(?1))",
+                    stamp_sql("u.id")
+                ))?
+                .query_map([&skip], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<rusqlite::Result<_>>()?;
+            let mut query = conn.prepare(rows)?;
+            for (user, stamp) in users {
+                let rows: Vec<(i64, String)> = query
+                    .query_map(params![user, stamp, count as i64], &read)?
+                    .collect::<rusqlite::Result<_>>()?;
+                if !rows.is_empty() {
+                    return Ok(Some(UnreadRows { user, stamp, rows }));
+                }
+            }
+            Ok(None)
+        })?)
+    }
+
+    /// How many of `user`'s rows of `of` (SQL: a table and a condition on the user `?1`) their model has yet to read.
+    pub(crate) fn count_unread(&self, of: &str, user: i64) -> anyhow::Result<usize> {
+        let left: i64 = self.with(|conn| {
+            conn.query_row(
+                &format!("select count(*) from {of} and {}", unread_by("?2")),
+                params![user, stamp_on(conn, user)?],
+                |r| r.get(0),
+            )
+        })?;
+        Ok(left as usize)
+    }
 }
 
 impl Index for Db {
@@ -81,17 +108,7 @@ impl Index for Db {
     }
 
     fn documents_unread(&self, user: i64) -> anyhow::Result<usize> {
-        let left: i64 = self.with(|conn| {
-            conn.query_row(
-                &format!(
-                    "select count(*) from documents where user_id = ?1 and deleted = 0 and {}",
-                    unread_by("?2")
-                ),
-                params![user, stamp_on(conn, user)?],
-                |r| r.get(0),
-            )
-        })?;
-        Ok(left as usize)
+        self.count_unread("documents where user_id = ?1 and deleted = 0", user)
     }
 
     fn keep_document_pieces(
@@ -262,5 +279,45 @@ impl Index for Db {
             tx.commit()
         })?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cw_key::DbKey;
+    use cw_search::kept::Storage;
+
+    /// A database in memory with the users 1 and 2, the text 1 of user 1 read by this computer's model and the
+    /// texts 2 and 3 of user 2 unread.
+    fn db() -> Db {
+        let db = Db::open(":memory:".as_ref(), &DbKey::generate().unwrap()).unwrap();
+        db.with(|conn| {
+            conn.pragma_update(None, "foreign_keys", false)?;
+            conn.execute_batch(&format!(
+                "insert into users (id, name, created_at) values (1, 'ann', 0), (2, 'bo', 0);
+                 insert into search_texts (id, user_id, lorebook_id, title, text, model)
+                 values (1, 1, 1, 'A', 'one', '{MODEL}'), (2, 2, 1, 'B', 'two', null),
+                        (3, 2, 1, 'C', 'three', 'old');"
+            ))
+        })
+        .unwrap();
+        db
+    }
+
+    #[test]
+    fn the_rows_to_read_are_the_first_users_not_skipped_with_any_unread() {
+        let db = db();
+        let next = db.unread_texts(&[], 10).unwrap().unwrap();
+        assert_eq!((next.user, next.stamp.as_str()), (2, MODEL));
+        assert_eq!(next.rows.iter().map(|r| r.0).collect::<Vec<_>>(), [2, 3]);
+        assert!(db.unread_texts(&[MODEL.to_string()], 10).unwrap().is_none());
+    }
+
+    #[test]
+    fn the_unread_rows_of_a_user_are_counted() {
+        let db = db();
+        assert_eq!(db.texts_unread(1).unwrap(), 0);
+        assert_eq!(db.texts_unread(2).unwrap(), 2);
     }
 }

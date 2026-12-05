@@ -80,7 +80,7 @@ use crate::{AppState, Remote};
 pub(crate) use errors::{
     ApiError, ApiResult, body_of, error_body, failed_here, http_status, owner_only,
 };
-pub(crate) use events::{Pushed, ReplyEvent};
+pub(crate) use events::{Pushed, ReplyEvent, ReplyNotice};
 pub use noted::noted;
 
 pub fn routes() -> Router<AppState> {

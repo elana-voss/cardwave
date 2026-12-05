@@ -168,7 +168,7 @@ pub async fn follow(socket: &mut Socket, so_far: &str) -> (String, Value) {
             }
             "reply_ended" => return (text, event),
             "lorebook" | "presets" | "provider" | "card" | "trash" | "settings" | "personas"
-            | "chat" | "messages" => {}
+            | "chat" | "messages" | "search" => {}
             other => panic!("unexpected event {other}"),
         }
     }

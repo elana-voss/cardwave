@@ -492,8 +492,9 @@ pub fn picture(db: &dyn Storage, user: i64, message_id: i64) -> anyhow::Result<P
 }
 
 /// The picture made small, as a list draws it; the whole one where it is no
-/// larger than that, or cannot be made small.
-pub fn small(picture: Picture, size: SmallSize) -> Picture {
+/// larger than that, or cannot be made small. Made in its `turn`, as a card's
+/// small picture is, so a list asking for many decodes only a few at once.
+pub fn small(_turn: thumbnails::Turn, picture: Picture, size: SmallSize) -> Picture {
     let frame = match size {
         SmallSize::Cell => (320, 320),
     };

@@ -11,7 +11,8 @@
 //! a request without is the same, byte for byte, as before marks were. A
 //! request in OpenAI's form asks for the tokens used where its caller reads
 //! them (`Request::usage`; `ask_request` learns a server's refusal of it), as
-//! a stream tells them only when asked.
+//! a stream tells them only when asked. Of the sampling values, two go to This
+//! computer alone (`Sampling::sent_here`).
 
 use serde_json::{Value, json};
 
@@ -137,6 +138,11 @@ fn chat_completions(provider: &Provider, prompt: &[Message], request: &Request) 
     }
     for (name, value) in provider.sampling.sent() {
         body[name] = value;
+    }
+    if crate::local::at(&provider.base_url) {
+        for (name, value) in provider.sampling.sent_here() {
+            body[name] = value;
+        }
     }
     for (name, value) in steps::sent(provider) {
         body[name] = value;
@@ -296,6 +302,30 @@ mod tests {
         let body = chat_completions(&claude, &typed(), &last);
         assert_eq!(body["tools"], json!(tools));
         assert_eq!(body["tool_choice"], "none");
+    }
+
+    #[test]
+    fn top_k_and_min_p_go_to_this_computer_alone() {
+        let address = crate::local::address_of(std::path::Path::new("tide")).unwrap();
+        let mut here = provider(&address, "tide-7b");
+        let plain = chat_completions(&here, &typed(), &Request::default());
+        assert!(plain.get("top_k").is_none() && plain.get("min_p").is_none());
+        here.sampling.top_p = Some(0.95);
+        here.sampling.top_k = Some(0);
+        here.sampling.min_p = Some(0.1);
+        let at = |provider: &Provider| {
+            let body = chat_completions(provider, &typed(), &Request::default());
+            ["top_p", "top_k", "min_p"].map(|name| body.get(name).cloned())
+        };
+        let both = [Some(json!(0.95)), Some(json!(0)), Some(json!(0.1))];
+        assert_eq!(at(&here), both);
+        // The interview's other model is asked with the chat's values: elsewhere without the two, here with them.
+        let other = |base_url: &str, from: &Provider| {
+            from.other_model(base_url.into(), String::new(), String::new(), "m".into())
+        };
+        let far = other("http://127.0.0.1:5001/v1", &here);
+        assert_eq!(at(&far), [Some(json!(0.95)), None, None]);
+        assert_eq!(at(&other(&address, &far)), both);
     }
 
     #[test]

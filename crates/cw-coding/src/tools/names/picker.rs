@@ -1,6 +1,6 @@
 //! The pick, as the extension's `picker.js` (0.5.0) makes it: the names no pick
 //! may give left out (`excluded`), the filters (dropped in `drop_order` while no
-//! first name fits them, the `SOUND` ones also under `ENOUGH` names, `relax`; an
+//! first name fits them, the `sound_order` ones also under `ENOUGH` names, `relax`; an
 //! age is none in past eras), the used names of the chat (a name comes back only
 //! once every name fitting the request is used), a first name leaning to names
 //! of the story's genre (never a filter) and to common names (`lean_pick`), one
@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use anyhow::bail;
 
-use super::database::{Entry, Names, TAGS, drop_order};
+use super::database::{Entry, Names, TAGS, drop_order, sound_order};
 use super::excluded::Excluded;
 
 /// The filters asked for, each tag with the values wanted; the genre among them.
@@ -30,9 +30,6 @@ const GENRE_FULL: f64 = 20.0;
 /// Common names come this share of the picks, whatever the list's sizes (`lean_for`).
 const COMMON_TARGET: f64 = 0.85;
 const MAX_LEAN: f64 = 6.0;
-/// Dropped in this order until `ENOUGH` names fit, so that a small group does
-/// not give the same names in every chat.
-const SOUND: [&str; 4] = ["themes", "allure", "intelligence", "role"];
 const ENOUGH: usize = 20;
 /// The eras a name's age says nothing about: ages count from today.
 const PAST_ERAS: [&str; 4] = ["ancient", "victorian", "nineteenTwenties", "midcentury"];
@@ -149,7 +146,7 @@ fn fits_all(entry: &Entry, filters: &Filters) -> bool {
 /// The filters of `asked` the pick keeps, and those dropped, in `drop_order`:
 /// drops filters in that order until a name fits, then puts back every dropped
 /// one that was not part of the conflict, the most important first; then drops
-/// the `SOUND` filters until `ENOUGH` names fit, and puts back once more what
+/// the `sound_order` filters until `ENOUGH` names fit, and puts back once more what
 /// conflicted only with one of those. An age is no filter, nor named as
 /// dropped, where every era asked for is past.
 fn relax(names: &[&Entry], asked: &Filters) -> (Filters, Vec<&'static str>) {
@@ -178,13 +175,14 @@ fn relax(names: &[&Entry], asked: &Filters) -> (Filters, Vec<&'static str>) {
         }
     }
     put_back(&mut current, &dropped);
-    for field in SOUND {
+    let sound = sound_order();
+    for &field in &sound {
         if fitting(names, &current).len() >= ENOUGH {
             break;
         }
         current.remove(field);
     }
-    dropped.retain(|field| !current.contains_key(field) && !SOUND.contains(field));
+    dropped.retain(|field| !current.contains_key(field) && !sound.contains(field));
     put_back(&mut current, &dropped);
     let mut relaxed = drop_order();
     relaxed.retain(|field| filters.contains_key(field) && !current.contains_key(field));

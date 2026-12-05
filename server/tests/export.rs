@@ -248,7 +248,7 @@ async fn export_writes_the_format_chosen_in_the_settings() {
         (status, &settings),
         (
             200,
-            &json!({"export_format": "sillytavern_v3", "export_history": false, "describe_imported": false, "interview_style": "tree", "web_pictures": false, "check_updates": true, "notifications": true, "voice": null, "voice_speed": 100,
+            &json!({"export_format": "sillytavern_v3", "export_history": false, "fair_copy": false, "describe_imported": false, "interview_style": "tree", "web_pictures": false, "check_updates": true, "notifications": true, "voice": null, "voice_speed": 100,
                 "tools": {"web": false, "files": false, "ask_writes": true, "commands": false,
                     "ask_commands": true, "pictures": false, "ask_new_tools": true, "app": false, "dice": false, "names": false, "excluded_names": "", "folder": null},
                 "coding": {"team": "balanced", "planner_model": null, "worker_model": null, "auditor_model": null,

@@ -1,7 +1,8 @@
 //! The stored provider: what first run and Settings store ([`set`], through
 //! the [`Storage`] the database implements) and what is read back: the chat
 //! kind's provider with the account's reply values ([`get`]), the one the
-//! app's own work is asked of ([`for_work`]), and the failure telling why
+//! app's own work is asked of ([`for_work`]), the one a reply is edited by
+//! ([`for_edits`]), and the failure telling why
 //! there is none ([`not_set_up`]). Trap: "the stored provider" is the chat
 //! kind's, its values the account's.
 
@@ -163,6 +164,17 @@ pub fn for_work(db: &dyn Storage, user: i64) -> anyhow::Result<Option<Provider>>
     match kinds::provider_of(db, user, Kind::Background)? {
         Some(background) => Ok(Some(as_work(background))),
         None => chat_for_work(db, user),
+    }
+}
+
+/// The provider a reply is edited by after it is written (`Kind::Edits`):
+/// the one picked, with its own thinking and of the values for a reply only
+/// the context size, as [`for_work`]; none picked (or its provider removed):
+/// the chat model with the chat's values, as the reply was asked.
+pub fn for_edits(db: &dyn kinds::Storage, user: i64) -> anyhow::Result<Option<Provider>> {
+    match kinds::provider_of(db, user, Kind::Edits)? {
+        Some(edits) => Ok(Some(as_work(edits))),
+        None => get(db, user),
     }
 }
 

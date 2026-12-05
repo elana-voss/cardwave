@@ -230,7 +230,7 @@ pub fn by_meaning(
             cards(db, user, &words, Among::Words(&ascii))?,
         ),
         (HitKind::Lorebook, Vec::new()),
-        (HitKind::Chat, chats(all.clone(), &words.join(" "))?),
+        (HitKind::Chat, chats(&all, &words.join(" "))),
         (
             HitKind::Message,
             messages::by_words(db, user, &words, &ascii, &all)?,
@@ -386,13 +386,13 @@ fn cards(
 
 /// Those of `all` whose title or characters' names have all the words of `query` (the counted words, `words`), as the
 /// list of chats finds them.
-fn chats(all: Vec<chats::ChatSummary>, query: &str) -> anyhow::Result<Vec<Found>> {
+fn chats(all: &[chats::ChatSummary], query: &str) -> Vec<Found> {
     let find = chats::Find {
         query,
         show: Default::default(),
         sort: ChatSort::LastWritten,
     };
-    Ok(chats::find_in(all, &find)?
+    chats::find_in(all, &find)
         .into_iter()
         .map(|one| {
             let mut hit = Hit::of(
@@ -402,7 +402,7 @@ fn chats(all: Vec<chats::ChatSummary>, query: &str) -> anyhow::Result<Vec<Found>
                 String::new(),
             );
             hit.picture = one.cards.first().map(|card| card.version_id);
-            hit.names = one.names;
+            hit.names = one.names.clone();
             hit.when = Some(one.chat.updated_at);
             Found {
                 key: (HitKind::Chat, one.chat.id, String::new()),
@@ -410,7 +410,7 @@ fn chats(all: Vec<chats::ChatSummary>, query: &str) -> anyhow::Result<Vec<Found>
                 named: true,
             }
         })
-        .collect())
+        .collect()
 }
 
 /// The documents with all `words` in their name or else their text.

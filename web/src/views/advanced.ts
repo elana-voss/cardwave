@@ -1,6 +1,7 @@
 // Account settings, the page "Advanced" (board "Settings › Advanced"), what is seldom changed (the split into
 // basic and advanced, milestone 70): the groups "Helper model" (the server's `worker_model`;
-// ../models/models-group.ts), "Chat without a character" (`plainGroup`), Library (`describeLines`), "Tools for the
+// ../models/models-group.ts), "Chat without a character" (`plainGroup`), "Tighter
+// prose" (`fairCopyGroup`: the switch `fair_copy` and the editing model, the kind `edits`), Library (`describeLines`), "Tools for the
 // AI" (../settings/tools.ts; the owner, 2026-11-15, milestone 144), Data
 // (`dataGroup`: export; the thumbnails keep in check by themselves, so the cache has no line), then
 // "Sampling", the account's values for a reply for the chat model, the model presets (../settings/presets.ts) and the
@@ -8,9 +9,9 @@
 // setting stands here or in Settings, never in both.
 //
 // At `#/settings/advanced`: a page under the settings as the Trash is, with the path "Settings / Advanced", to
-// which the settings' last box leads (`advancedGroup` in settings.ts). Sampling's six values stand in two
-// columns (`.sampling`), one in a narrow window, each a text field for a number with a decimal point, kept as it
-// is typed: no Save. A value out of its range, or no number, is red (`.wrong`), with its range under it, and
+// which the settings' last box leads (`advancedGroup` in settings.ts). Sampling's eight values stand in two
+// columns (`.sampling`), one in a narrow window, each a text field for a number with a decimal point (a whole
+// number's digits alone), kept as it is typed: no Save. A value out of its range, or no number, is red (`.wrong`), with its range under it, and
 // is not kept; the others are, each change a store of all of them (`setSampling`), the last typed going last.
 // A preset put in use, a store in another window (the event `provider`) and the server heard again have the
 // values and the background model read anew, a field typed into since keeping what was typed; the settings
@@ -54,6 +55,8 @@ export const SAMPLING: { key: keyof Sampling; label: () => string; whole: boolea
   { key: "context_size", label: () => wording("advanced-context-size"), whole: true, min: 512, hint: () => wording("advanced-context-hint") },
   { key: "temperature", label: () => wording("advanced-temperature"), whole: false, min: 0, max: 2, hint: () => wording("advanced-temperature-about") },
   { key: "top_p", label: () => wording("advanced-top-p"), whole: false, min: 0, max: 1, hint: () => wording("advanced-top-p-about") },
+  { key: "top_k", label: () => wording("advanced-top-k"), whole: true, min: 0, max: 1000, hint: () => wording("advanced-top-k-about") },
+  { key: "min_p", label: () => wording("advanced-min-p"), whole: false, min: 0, max: 1, hint: () => wording("advanced-min-p-about") },
   { key: "frequency_penalty", label: () => wording("advanced-frequency"), whole: false, min: -2, max: 2, hint: () => wording("advanced-frequency-about") },
   { key: "presence_penalty", label: () => wording("advanced-presence"), whole: false, min: -2, max: 2, hint: () => wording("advanced-presence-about") },
   { key: "seed", label: () => wording("advanced-seed"), whole: true, hint: () => wording("advanced-seed-about") },
@@ -61,10 +64,12 @@ export const SAMPLING: { key: keyof Sampling; label: () => string; whole: boolea
 
 /** What a value's field holds as its value: `null` for empty, `undefined` where it is no number or out of its range. */
 export function valueOf(typed: string, { whole, min, max }: (typeof SAMPLING)[number]): number | null | undefined {
-  const text = typed.trim().replace(",", ".").replace("−", "-");
+  const text = typed.trim().replace("−", "-");
   if (!text) return null;
-  const value = Number(text);
-  if (!Number.isFinite(value) || (whole && !Number.isInteger(value))) return undefined;
+  // A whole number takes digits alone: its comma or point may be one of thousands, and "1,000" read as 1 would be kept.
+  if (whole && !/^-?\d+$/.test(text)) return undefined;
+  const value = Number(text.replace(",", "."));
+  if (!Number.isFinite(value)) return undefined;
   if ((min !== undefined && value < min) || (max !== undefined && value > max)) return undefined;
   return value;
 }
@@ -73,14 +78,14 @@ export function valueOf(typed: string, { whole, min, max }: (typeof SAMPLING)[nu
 const textOf = (kept: Sampling, key: keyof Sampling) => (kept[key] === null || kept[key] === undefined ? "" : String(kept[key]));
 
 /** What a value's hint says while it is wrong. */
-const range = ({ whole, min, max }: (typeof SAMPLING)[number]) =>
-  min !== undefined && max !== undefined
-    ? wording("advanced-from-to", { min: String(min).replace("-", "−"), max: String(max).replace("-", "−") })
-    : min !== undefined
-      ? wording("advanced-whole-from", { min: String(min) })
-      : whole
-        ? wording("advanced-whole")
-        : wording("advanced-number");
+function range({ whole, min, max }: (typeof SAMPLING)[number]): string {
+  if (min !== undefined && max !== undefined) {
+    const ends = { min: String(min).replace("-", "−"), max: String(max).replace("-", "−") };
+    return whole ? wording("advanced-whole-from-to", ends) : wording("advanced-from-to", ends);
+  }
+  if (min !== undefined) return wording("advanced-whole-from", { min: String(min) });
+  return whole ? wording("advanced-whole") : wording("advanced-number");
+}
 
 /**
  * Runs a store unless one is on its way from this page, in which case it is not begun; answers whether it was.
@@ -326,6 +331,25 @@ export function plainGroup(): { node: HTMLElement; read(): void; left(): void } 
 }
 
 /**
+ * The group "Tighter prose": the switch that has each new reply of a character in a roleplay edited before it
+ * shows (FairCopy, milestone 214), and under it the editing model's line, the chat model's until one is picked.
+ * The switch and the model line share the group's notice.
+ */
+export function fairCopyGroup(): { node: HTMLElement; read(): void; readModels(): void } {
+  const notice = noticeBox();
+  const tighten = settingSwitch(oneAtATime(notice), LABELS.advanced.tighten, "fair_copy");
+  const models = modelsGroup({
+    title: wording("advanced-tighten"),
+    kinds: [["edits", wording("advanced-the-editor")]],
+    lead: [item(LABELS.advanced.tighten, wording("advanced-tighten-about"), tighten.toggle)],
+    notice,
+  });
+  const read = lineFiller(notice)(getSettings, tighten.show);
+  read();
+  return { node: models.node, read, readModels: models.read };
+}
+
+/**
  * The group "Data" of Advanced: what Export writes (its format, and whether a CCV4 card holds each text's
  * earlier versions).
  */
@@ -357,13 +381,11 @@ function dataGroup(): { node: HTMLElement; read(): void } {
   const history = settingSwitch(attempt, historyLabel, "export_history");
   /** The format the server holds. */
   let kept: ExportFormat;
-  const fill = lineFiller(notice);
-  const read = () =>
-    fill(getSettings, (settings) => {
-      format.value = kept = settings.export_format;
-      setOff(format.field, null);
-      history.show(settings);
-    });
+  const read = lineFiller(notice)(getSettings, (settings) => {
+    format.value = kept = settings.export_format;
+    setOff(format.field, null);
+    history.show(settings);
+  });
   read();
   const node = group(
     wording("advanced-data"),
@@ -380,7 +402,7 @@ function dataGroup(): { node: HTMLElement; read(): void } {
       item(historyLabel, wording("advanced-history-about"), history.toggle),
     ),
   );
-  return { node, read: () => void read() };
+  return { node, read };
 }
 
 export function advancedView(): View {
@@ -396,6 +418,7 @@ export function advancedView(): View {
     kinds: [["background", wording("advanced-the-helper")]],
   });
   const plain = plainGroup();
+  const fairCopy = fairCopyGroup();
   const described = describeLines();
   // The group "Library": the lines of the cards the background model describes (the owner, 2026-10-15).
   const library = group(wording("advanced-library"), null, el("div", { className: "group" }, ...described.lines, ...interviewLine()));
@@ -411,7 +434,7 @@ export function advancedView(): View {
       { className: "pbar" },
       crumbs([wording("page-settings"), "#/settings"], wording("page-advanced")),
     ),
-    el("div", { className: "page-col mt-12" }, background.node, plain.node, library, tools.node, data.node, sampling.node, presets.node, prompts.node, own.node),
+    el("div", { className: "page-col mt-12" }, background.node, plain.node, fairCopy.node, library, tools.node, data.node, sampling.node, presets.node, prompts.node, own.node),
   );
   // The presets are read after the values, as which is in use goes by them.
   const reread = (typed = true) => void sampling.read(typed).then(presets.read);
@@ -420,6 +443,7 @@ export function advancedView(): View {
   /** Every line that shows a setting reads it anew. */
   const settled = () => {
     plain.read();
+    fairCopy.read();
     tools.read();
     data.read();
     described.readSwitch();
@@ -437,6 +461,7 @@ export function advancedView(): View {
       if (event.type === "provider") {
         reread();
         background.read();
+        fairCopy.readModels();
       }
       if (event.type === "descriptions") described.read();
       if (event.type === "settings") settled();
@@ -445,6 +470,7 @@ export function advancedView(): View {
       reread();
       void prompts.read();
       background.read();
+      fairCopy.readModels();
       described.read();
       settled();
     },

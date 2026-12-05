@@ -7,6 +7,9 @@ import { startFakeProvider, type FakeProvider } from "../fake-provider";
 // used from the next reply (Code mode offers the model `make_tool`, and greys Reply length, not sent then), and
 // the model's thinking, shown while it thinks as one grey line with its newest sentence, Send being Stop meanwhile, and gone with the reply's first
 // word, never kept with the reply. The stand-in `api` thinks in a `<think>` part, held after its first piece.
+// With "Tighten the prose of each new reply" on (FairCopy, milestone 214), a character's reply is edited before
+// it shows: hidden behind the typing sign, Stop shown, until the edit (the stand-in's next scripted answer, a JSON
+// `{"reply": …}`) replaces it, or the reply stays as written with its notice.
 
 let api: FakeProvider;
 
@@ -80,4 +83,87 @@ test("while the model thinks, its newest sentence shows under the name until the
   await expect(reply.locator(".think")).toHaveCount(0);
   const messages = (await (await request.get(`/api/chats/${id}`)).json()).messages;
   expect(messages.at(-1).content).toBe("The tide turns tonight.");
+});
+
+/** The edit's answer as the editing model gives it. */
+const edited = (text: string) => JSON.stringify({ reply: text });
+
+test("with Tighten the prose on, a reply shows only once edited, also on a page loaded meanwhile", async ({ page, request }) => {
+  const id = await chat(request);
+  expect((await request.patch("/api/settings", { data: { fair_copy: true } })).ok()).toBe(true);
+  await page.goto(`/#/chats/${id}`);
+  const before = api.asked.length;
+  api.next(["The tide turns tonight, it turns."]);
+  const held = api.hold(['{"reply": ', '"The tide turns tonight."}']);
+  await page.getByLabel("Message", { exact: true }).fill("Why tonight?");
+  await page.getByRole("button", { name: "Send" }).click();
+  const reply = page.locator("article.message").last();
+  await expect(reply.locator(".typing")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
+  await expect.poll(() => api.asked.length).toBe(before + 2);
+  await expect(reply).not.toContainText("it turns");
+  await page.reload();
+  await expect(reply.locator(".typing")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
+  held.release();
+  await expect(reply.locator(".text")).toHaveText("The tide turns tonight.");
+  await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
+
+  // Nothing to change: the reply as written, and an information at the window's foot.
+  api.next(["The lamp is low."]);
+  api.next([edited("The lamp is low.")]);
+  await page.getByLabel("Message", { exact: true }).fill("And the lamp?");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(reply.locator(".text")).toHaveText("The lamp is low.");
+  await expect(page.locator("#toast")).toHaveText("The reply stays as written: the editing model found nothing to change.");
+
+  // The edit failed: the reply as written, and the failure's warning over the message field.
+  api.next(["The keeper sleeps."]);
+  api.fail(429, "Rate limit");
+  await page.getByLabel("Message", { exact: true }).fill("Who keeps it?");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(reply.locator(".text")).toHaveText("The keeper sleeps.");
+  await expect(page.getByText("The reply stays as written: the editing model could not tighten it.")).toBeVisible();
+});
+
+test("Stop while a reply is edited keeps it as written", async ({ page, request }) => {
+  const id = await chat(request);
+  expect((await request.patch("/api/settings", { data: { fair_copy: true } })).ok()).toBe(true);
+  await page.goto(`/#/chats/${id}`);
+  const before = api.asked.length;
+  api.next(["The tide turns tonight, it turns."]);
+  const held = api.hold(['{"reply": ', '"The tide turns tonight."}']);
+  await page.getByLabel("Message", { exact: true }).fill("Why tonight?");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => api.asked.length).toBe(before + 2);
+  await page.getByRole("button", { name: "Stop" }).click();
+  const reply = page.locator("article.message").last();
+  await expect(reply.locator(".text")).toHaveText("The tide turns tonight, it turns.");
+  held.release();
+  const messages = (await (await request.get(`/api/chats/${id}`)).json()).messages;
+  expect(messages.at(-1).content).toBe("The tide turns tonight, it turns.");
+});
+
+test("a continued reply keeps its old text while its new words are edited, its thinking hidden", async ({ page, request }) => {
+  const id = await chat(request);
+  expect((await request.patch("/api/settings", { data: { fair_copy: false } })).ok()).toBe(true);
+  await page.goto(`/#/chats/${id}`);
+  api.next(["The tide."]);
+  await page.getByLabel("Message", { exact: true }).fill("Why tonight?");
+  await page.getByRole("button", { name: "Send" }).click();
+  const reply = page.locator("article.message").last();
+  await expect(reply.locator(".text")).toHaveText("The tide.");
+  expect((await request.patch("/api/settings", { data: { fair_copy: true } })).ok()).toBe(true);
+  await page.reload();
+  const before = api.asked.length;
+  api.next(["<think>She weighs the storm.</think>", " It turns, it turns."]);
+  const held = api.hold(['{"reply": ', '"The tide. It turns."}']);
+  await page.getByRole("button", { name: "Continue this reply" }).click();
+  await expect.poll(() => api.asked.length).toBe(before + 2);
+  await expect(reply.locator(".text")).toHaveText("The tide.");
+  await expect(reply.locator(".think")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
+  held.release();
+  await expect(reply.locator(".text")).toHaveText("The tide. It turns.");
+  await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
 });

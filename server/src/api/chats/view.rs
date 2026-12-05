@@ -1,6 +1,7 @@
 //! A chat's view and what the routes share around it: the chat as its page shows it, the marks
 //! told to the pages (`tell_activity`), the title a chat gives itself (`name_itself`), and the
-//! helpers that make a change and answer with the chat.
+//! helpers that make a change and answer with the chat. Trap: a reply whose edit is due is
+//! served as claimed (`AppState::claimed`, in `viewed`), not as saved.
 
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
@@ -149,14 +150,26 @@ pub(super) async fn changed<T: Send + 'static>(
 }
 
 /// Makes a change that answers the chat's ID, and answers with the chat's view after it.
+/// A reply whose edit is due is shown as claimed (`AppState::claimed`), read
+/// under its lock, which the reply's end holds while it saves the final text.
 pub(super) async fn viewed(
     state: &AppState,
     user: i64,
     change: impl FnOnce(&Db) -> anyhow::Result<i64> + Send + 'static,
 ) -> ApiResult<ChatView> {
     let owner = user == state.local_user();
+    let claims = state.clone();
     state
-        .run(move |db| view(db, user, change(db)?, owner))
+        .run(move |db| {
+            let id = change(db)?;
+            let claimed = claims.claimed();
+            let mut shown = view(db, user, id, owner)?;
+            for message in &mut shown.messages {
+                let id = message.message.id;
+                AppState::as_claimed(&claimed, id, &mut message.message.content);
+            }
+            Ok(shown)
+        })
         .await
 }
 

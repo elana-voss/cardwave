@@ -19,6 +19,7 @@ import { announce, el, failure, moreOpener, NARROW, reason, segmented, switchBox
 import { menu } from "../dialogs";
 import { count, field } from "../edit-form";
 import { keys, NEW, said } from "./entry";
+import { knownBy } from "./known-by";
 import { proposalBox, type Proposal } from "./lore-tools";
 import { MAX_NAME } from "./lorebook-dialog";
 import { wording } from "../language/language";
@@ -32,6 +33,8 @@ export interface Book {
   at: string | null;
   /** The lorebook as the server gave it. */
   book: LorebookEdit | null;
+  /** The names of the library's characters, which an entry's "Known by" offers; `null` where they could not be read. */
+  characters: string[] | null;
   /** Whether "More settings" is open. It stays so from one entry to the next. */
   more: boolean;
   /** The entry the column was drawn of, as it read then: `null` for none, and nothing before it was drawn. */
@@ -254,7 +257,7 @@ function drawNew(b: Book): void {
   begin();
 }
 
-/** "More settings": its opener, and position, depth, order, secondary keywords, probability, scan depth and matching, each saved as it is left. */
+/** "More settings": its opener, and position, depth, order, secondary keywords, "Known by" (known-by.ts), probability, scan depth and matching, each saved as it is left. */
 function morePart(b: Book, entry: EditEntry, put: (change: EntryChange) => void): HTMLElement[] {
   /** A field for a number, saved when it is left with a right one; a wrong one is red with its range (`count`). */
   const number = <K extends "depth" | "order" | "probability" | "scan_depth">(what: K, value: number | null, limits: Parameters<typeof count>[2]) => {
@@ -301,6 +304,7 @@ function morePart(b: Book, entry: EditEntry, put: (change: EntryChange) => void)
     depth,
     field(wording("lorebook-entry-order"), number("order", entry.order, {}), [], wording("lorebook-entry-entries-with-a-higher")),
     second,
+    knownBy(entry.known_by, b.characters, "card" in b.of, () => put({ known_by: [...entry.known_by.names] })) ?? false,
     field(wording("lorebook-entry-chance"), number("probability", entry.probability, { least: 0, most: 100 }), [], wording("lorebook-entry-the-chance-that-the")),
     field(wording("lorebook-dialog-messages-searched"), number("scan_depth", entry.scan_depth || null, { least: 1, empty: 0 }), [], wording("lorebook-entry-how-many-of-the")),
     flag(wording("lorebook-entry-case-sensitive"), entry.case_sensitive, (case_sensitive) => put({ case_sensitive })),

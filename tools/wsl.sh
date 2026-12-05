@@ -6,7 +6,8 @@
 #   wsl -d Ubuntu -- bash tools/wsl.sh user           Rust, the clone, the npm folders, Playwright's WebKit, tauri-driver; what is there stays
 #   wsl -d Ubuntu -- bash tools/wsl.sh sync           the copy made equal to this folder, uncommitted files too
 #   wsl -d Ubuntu -- bash tools/wsl.sh check [<step>…] sync, then fmt, the workspace's tests (under tools/linux.sh keyring), clippy,
-#                                                     web's tests; given steps (fmt test clippy web), only those: web only where web/ changed
+#                                                     web's tests (its vitest cache cleared: a new en.*.ftl is unseen through it);
+#                                                     given steps (fmt test clippy web), only those: web only where web/ changed
 #   wsl -d Ubuntu -- bash tools/wsl.sh test <args>     sync, then `cargo test <args>` in server/ as the check runs it (`--test sandbox_linux`,
 #                                                     `--workspace hex`): one test while building
 #   wsl -d Ubuntu -- bash tools/wsl.sh webkit [<spec>]  sync, then the browser tests in Playwright's WebKit (`e2e`'s WEBKIT=1)
@@ -133,7 +134,7 @@ check() {
     grep -E "^test result: FAILED|panicked" "$OUT" | head -n 8 || true
   fi
   if wanted clippy; then step clippy cargo clippy --workspace --all-targets -- -D warnings; fi
-  if wanted web; then step web bash -c "cd '$COPY/web' && npm test"; fi
+  if wanted web; then step web bash -c "cd '$COPY/web' && rm -rf node_modules/.vitest-cache && npm test"; fi
   return "$FAILED"
 }
 

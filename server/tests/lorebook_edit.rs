@@ -19,7 +19,7 @@ mod common;
 use common::Scratch;
 use common::lorebook_edit::*;
 use cw_accounts::users;
-use cw_ccv4::lore::{EditEntry, EntryChange, RemovedEntry, Trigger};
+use cw_ccv4::lore::{EditEntry, EntryChange, KnownBy, RemovedEntry, Trigger};
 use cw_chat::chats::{self, LoreSource};
 use cw_core::NotFound;
 use cw_library::lorebooks;
@@ -58,6 +58,7 @@ fn the_editor_shows_a_lorebook_with_its_entries_as_they_are_written() {
             scan_depth: 0,
             case_sensitive: false,
             whole_words: false,
+            known_by: KnownBy::default(),
         }
     );
 
@@ -174,6 +175,7 @@ fn an_edit_writes_what_it_changes_and_leaves_the_file_as_it_is_written() {
         scan_depth: Some(0),
         case_sensitive: Some(false),
         whole_words: Some(false),
+        known_by: Some(strings(&["Mira"])),
     };
     assert_eq!(
         lorebooks::change_entry(db, user, id, "lore.wreck", &same).unwrap(),
@@ -539,6 +541,7 @@ fn an_entry_is_added_as_the_last_under_an_id_of_its_own() {
         scan_depth: 0,
         case_sensitive: false,
         whole_words: false,
+        known_by: KnownBy::default(),
     };
     assert_eq!(added, expected);
     assert_eq!(
@@ -800,4 +803,64 @@ fn what_is_no_entry_that_was_taken_out_is_not_put_into_a_lorebook() {
         );
     }
     assert_eq!(file(&scratch, id), NOTED);
+}
+
+#[test]
+fn who_knows_an_entry_is_saved_as_its_filters_names_and_its_tags_and_exclusion_stay() {
+    let scratch = Scratch::new();
+    let (db, user) = (&scratch.db, scratch.user);
+    let id = plant(&scratch, NOTED);
+    let knows = |names: &[&str]| only(|change| change.known_by = Some(strings(names)));
+
+    // Names saved each once, without the space around them; the filter's exclusion stays.
+    let answered = lorebooks::change_entry(
+        db,
+        user,
+        id,
+        "lore.wreck",
+        &knows(&[" Ines ", "Mira", "Ines"]),
+    )
+    .unwrap();
+    let expected = KnownBy {
+        names: strings(&["Ines", "Mira"]),
+        tags: Vec::new(),
+        exclude: true,
+    };
+    assert_eq!(answered.known_by, expected);
+    let now = file(&scratch, id);
+    assert!(
+        now.contains("names = [\"Ines\", \"Mira\"]\ntags = []\nexclude = true"),
+        "{now}"
+    );
+    // An entry without a filter gets one, which the prompt reads.
+    lorebooks::change_entry(db, user, id, "lore.lamp", &knows(&["Ines"])).unwrap();
+    let entries = book(&scratch, chat(&scratch, id));
+    let filter = entries[1].character_filter.as_ref().unwrap();
+    assert_eq!(
+        (filter.names.as_slice(), filter.is_exclude),
+        (strings(&["Ines"]).as_slice(), false)
+    );
+
+    // Emptied, with no tags, the filter is gone.
+    lorebooks::change_entry(db, user, id, "lore.wreck", &knows(&[])).unwrap();
+    lorebooks::change_entry(db, user, id, "lore.lamp", &knows(&[])).unwrap();
+    assert!(!file(&scratch, id).contains("character-filter"));
+    assert_eq!(
+        shown(&scratch, id, "lore.lamp").known_by,
+        KnownBy::default()
+    );
+
+    // A filter's tags are kept, also when its names are emptied.
+    let tagged = NOTED.replace("tags = []", "tags = [\"noble\"]");
+    let id = plant(&scratch, &tagged);
+    lorebooks::change_entry(db, user, id, "lore.wreck", &knows(&[])).unwrap();
+    let shown = shown(&scratch, id, "lore.wreck");
+    assert_eq!(
+        shown.known_by,
+        KnownBy {
+            names: Vec::new(),
+            tags: strings(&["noble"]),
+            exclude: true
+        }
+    );
 }

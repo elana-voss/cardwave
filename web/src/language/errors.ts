@@ -4,8 +4,10 @@
 // Traps: the key is put together from the code, so this module lives here, where the key check does not look; a
 // detail a text picks its words by (`what`, `action`, `said`) comes from the server as a Fluent name; an answer
 // without a code (not the server's, such as a proxy's) is worded by its status.
+// `noticeWords`: a reply left as written by an editor of the hook.
 import type { Code } from "../api/generated/Code";
 import type { ErrorBody } from "../api/generated/ErrorBody";
+import type { ReplyNotice } from "../api/generated/ReplyNotice";
 import { type Args, hasWords, wording } from "./language";
 
 /** An error answer's body as it may come: the server's, or anything else. */
@@ -44,3 +46,14 @@ export const memoryNotKept = (body: ErrorBody) => wording("memory-not-kept", { f
 
 /** The words of a status's failure (a download's, a list's), where it has one. */
 export const failedWords = (body: ErrorBody | null | undefined) => (body ? failureWords(body) : null);
+
+/**
+ * What the user is told of a reply an editor of the hook left as written (FairCopy, milestone 214), and whether it
+ * is a warning: all but "nothing to change", an information. A failed call is told by the chat's words for its code.
+ */
+export function noticeWords(notice: ReplyNotice): { words: string; warning: boolean } {
+  if (notice.why === "nothing_to_change") return { words: wording("reply-left-nothing"), warning: false };
+  if (notice.why === "no_reply") return { words: wording("reply-left-no-reply"), warning: true };
+  if (notice.why === "failed" && notice.error) return { words: wording("reply-left-failed", { failure: failureWords(notice.error) }), warning: true };
+  return { words: wording("reply-left-own-fault"), warning: true };
+}

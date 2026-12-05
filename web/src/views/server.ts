@@ -5,7 +5,7 @@
 // line "Address" with the address another device opens and "Copy", under it, with an address, its QR code for a phone's
 // camera, and where Tailscale is up here the line "From
 // anywhere" with its address and "Copy"; while Windows Firewall blocks other devices (`blocked`, read again at each focus
-// of the window), a line that says so with the button that allows them; under the group that it stays inside the network, and while it is on with
+// of the window), a line that says so with the button that allows them (still blocked after it, where to allow Cardwave); under the group that it stays inside the network, and while it is on with
 // no Tailscale address, how Tailscale opens it from anywhere, its site a link. The group "Other programs" is mcp.ts's. The group "Accounts", with "Add account" in its line (accounts.ts): a line per account, its letter, its
 // name and, of this computer's, "This computer · can add and remove accounts"; another's has a menu with "Reset password" (a dialog) and "Delete account", which asks in the
 // menu's place as the Trash does and deletes the account with all it holds. Why something failed stands in red
@@ -35,7 +35,7 @@ const codeOf = (address: string) => [
   el("div", { className: "item-text" }, el("span", { className: "meta" }, wording("server-qr-about"))),
 ];
 
-/** The line that says Windows Firewall blocks other devices, with the button that allows them. */
+/** The line that says Windows Firewall blocks other devices, with the button that allows them; still blocked after it, where to allow Cardwave. */
 function firewallLine() {
   const allow = el("button", { type: "button", className: "btn btn-secondary on-box" }, wording("server-firewall-allow"));
   const once = el("span", { className: "meta" }, wording("server-firewall-once"));
@@ -44,11 +44,12 @@ function firewallLine() {
   return {
     node,
     allow,
-    /** Shows or hides the line; `still`: Windows blocks all the same, so the button would do nothing. */
+    /** Shows or hides the line; `still`: Windows blocks all the same, so the button would do nothing and the grey line says where to allow Cardwave. */
     show(shown: boolean, still: boolean): void {
       node.hidden = !shown;
       blocks.textContent = still ? wording("server-firewall-still") : wording("server-firewall-blocks");
-      once.hidden = allow.hidden = still;
+      once.textContent = still ? wording("server-firewall-allow-here") : wording("server-firewall-once");
+      allow.hidden = still;
     },
   };
 }
@@ -58,6 +59,22 @@ function tailscaleHint(): HTMLElement {
   const [before, after] = wording("server-tailscale").split(TAILSCALE_SITE);
   const site = el("a", { href: TAILSCALE_DOWNLOAD, target: "_blank", rel: "noopener noreferrer" }, TAILSCALE_SITE);
   return el("p", { className: "hint mt-8" }, before ?? "", ...(after === undefined ? [] : [site, after]));
+}
+
+/** Switched on, the switch asks first; until "Switch on" it stays off. */
+function switchOn(home: HTMLElement, label: string, toggle: HTMLInputElement, store: (on: boolean) => Promise<unknown>): void {
+  toggle.checked = false;
+  const box = formDialog(
+    home,
+    label,
+    [el("p", { className: "hint c-ink" }, wording("server-switch-on-about"))],
+    async () => {
+      box.close();
+      toggle.checked = true;
+      await store(true);
+    },
+    wording("server-switch-on"),
+  );
 }
 
 /** The group "Other devices". `home` is the screen its dialog stands in; `left` stops the reading at the window's focus. */
@@ -141,22 +158,7 @@ export function devicesGroup(home: () => HTMLElement): { node: HTMLElement; left
     setOff(allow, null);
     if (focused && (firewall.node.hidden || allow.hidden)) copy.focus();
   };
-  toggle.onchange = () => {
-    if (!toggle.checked) return void store(false);
-    // Switched on, it asks first; until "Switch on" it stays off.
-    toggle.checked = false;
-    const box = formDialog(
-      home(),
-      label,
-      [el("p", { className: "hint c-ink" }, wording("server-switch-on-about"))],
-      async () => {
-        box.close();
-        toggle.checked = true;
-        await store(true);
-      },
-      wording("server-switch-on"),
-    );
-  };
+  toggle.onchange = () => (toggle.checked ? switchOn(home(), label, toggle, store) : void store(false));
   copy.onclick = () => attempt(() => copyText(at.textContent ?? ""));
   copyFar.onclick = () => attempt(() => copyText(far.textContent ?? ""));
   read((error) => {

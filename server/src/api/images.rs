@@ -15,7 +15,7 @@
 //! The message says the words typed, the image model gets the worker model's.
 
 use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
+use axum::http::{StatusCode, header};
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -169,11 +169,16 @@ async fn picture(
     Query(asked): Query<PictureQuery>,
 ) -> ApiResult<Response> {
     let PictureQuery { size, at } = asked;
+    // The turn goes along, so it lasts until the picture is made small.
+    let turn = match size {
+        Some(size) => Some((state.thumbnails.take(id).await, size)),
+        None => None,
+    };
     let picture = state
         .run(move |db| {
             let picture = images::picture(db, user, id)?;
-            Ok(match size {
-                Some(size) => images::small(picture, size),
+            Ok(match turn {
+                Some((turn, size)) => images::small(turn, picture, size),
                 None => picture,
             })
         })
@@ -184,8 +189,29 @@ async fn picture(
             picture.data,
             "private, max-age=31536000, immutable",
         ),
-        _ => super::fresh_file(picture.mime, picture.data),
+        (Some(_), None) => super::fresh_file(picture.mime, picture.data),
+        (None, _) => {
+            // The name Save gives the whole picture: `picture-<id>.<ending of its type>`.
+            let name = format!("inline; filename=\"picture-{id}.{}\"", ending(picture.mime));
+            let mut answer = super::fresh_file(picture.mime, picture.data);
+            if let Ok(value) = header::HeaderValue::from_str(&name) {
+                answer
+                    .headers_mut()
+                    .insert(header::CONTENT_DISPOSITION, value);
+            } // An ASCII name always makes a header value.
+            answer
+        }
     })
+}
+
+/// The ending of a file of the picture type `mime` (one `images::picture` gives).
+fn ending(mime: &str) -> &'static str {
+    match mime {
+        "image/jpeg" => "jpg",
+        "image/webp" => "webp",
+        "image/gif" => "gif",
+        _ => "png",
+    }
 }
 
 // This file's routes as tools (`tools::app`), which build.rs lists.

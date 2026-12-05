@@ -77,6 +77,19 @@ impl Ruleset {
         Ok(())
     }
 
+    /// Lets in the folder of the open handle `folder` and all beneath it with
+    /// `rights`, by the handle itself; one that cannot be let in fails.
+    pub(super) fn allow_handle(
+        &mut self,
+        folder: &std::fs::File,
+        rights: Rights,
+    ) -> anyhow::Result<()> {
+        (&mut self.0)
+            .add_rule(PathBeneath::new(folder, rights))
+            .context("the command's folder cannot be let in for the command")?;
+        Ok(())
+    }
+
     /// Lays the ruleset on this process. Only for the command's process
     /// between fork and exec: it allocates nothing. `NO_NEW_PRIVS` must be set.
     pub(super) fn restrict(self) -> std::io::Result<()> {

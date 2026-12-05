@@ -9,7 +9,7 @@ import { failure, reason, switchBox, type oneAtATime } from "../dom";
  * The switch of a setting that is on or off, which cannot be pressed until `show` has shown what the server holds,
  * nor while its change is on its way, so it never shows what the server does not hold.
  */
-export function settingSwitch(attempt: ReturnType<typeof oneAtATime>, label: string, key: "describe_imported" | "export_history" | "web_pictures" | "check_updates" | "notifications" | "watch" | "recycle") {
+export function settingSwitch(attempt: ReturnType<typeof oneAtATime>, label: string, key: "describe_imported" | "export_history" | "web_pictures" | "check_updates" | "notifications" | "watch" | "recycle" | "fair_copy") {
   const toggle = setFieldOff(switchBox({ ariaLabel: label }), true);
   // The folder of cards' two are held within its settings.
   const held = (settings: Settings) => (key === "watch" || key === "recycle" ? settings.card_folder[key] : settings[key]);
@@ -41,23 +41,28 @@ export function settingSwitch(attempt: ReturnType<typeof oneAtATime>, label: str
 
 /**
  * Fills a line of a group by itself: one that cannot be filled does not hold up the others, and says why in
- * `notice`, beside what the others say there. Answers how the line's asking is let go: what it comes to after
- * that is not shown, and why it failed is said no longer, while what the other lines said stays.
+ * `notice`, beside what the others say there. Answers the line's reading, which reads nothing until called; each
+ * call lets the one before go: what that comes to is not shown, and why it failed is said no longer, while what
+ * the other lines said stays.
  */
 export function lineFiller(notice: HTMLElement) {
   return <T>(read: () => Promise<T>, show: (answer: T) => void): (() => void) => {
-    let asking = true;
-    let why: HTMLElement | null = null;
-    void read()
-      .then((answer) => {
-        if (asking) show(answer);
-      })
-      .catch((error) => {
-        if (asking) notice.append((why = failure(reason(error))));
-      });
+    let letGo = () => {};
     return () => {
-      asking = false;
-      why?.remove();
+      letGo();
+      let asking = true;
+      let why: HTMLElement | null = null;
+      void read()
+        .then((answer) => {
+          if (asking) show(answer);
+        })
+        .catch((error) => {
+          if (asking) notice.append((why = failure(reason(error))));
+        });
+      letGo = () => {
+        asking = false;
+        why?.remove();
+      };
     };
   };
 }

@@ -237,7 +237,7 @@ test("a chat's lorebooks are switches, and one switched off stays out of the rep
   await say(page, "Hello");
   expect(lastPrompt()).toContain(HERON);
   expect(lastPrompt()).toContain(EELS);
-  await expect(used(page)).toHaveText(["Entry of The FenThe Grey Heron", "Entry of TradeEel season"]);
+  await expect(used(page)).toHaveText(["The Grey Heron · The Fen", "Eel season · Trade"]);
   // A part that shows what it showed is left as it is.
   expect(await fen!.evaluate((node) => node.isConnected)).toBe(true);
 
@@ -252,7 +252,7 @@ test("a chat's lorebooks are switches, and one switched off stays out of the rep
   await regenerate(page);
   expect(lastPrompt()).toContain(HERON);
   expect(lastPrompt()).not.toContain(EELS);
-  await expect(used(page)).toHaveText(["Entry of The FenThe Grey Heron"]);
+  await expect(used(page)).toHaveText(["The Grey Heron · The Fen"]);
   // The version before shows what that one was given.
   await messages(page).last().getByRole("button", { name: "Previous version" }).click();
   await expect(used(page)).toHaveCount(2);
@@ -283,7 +283,7 @@ test("a click chooses a reply, whose part of the side panel shows what it was gi
   await lorebook(page, "Trade").click();
   await expect(lorebook(page, "Trade")).not.toBeChecked();
   await say(page, "Again");
-  await expect(used(page)).toHaveText(["Entry of The FenThe Grey Heron"]);
+  await expect(used(page)).toHaveText(["The Grey Heron · The Fen"]);
   // The panel counts no tokens: those are the reply's statistics'.
   await expect(chatPanelPart(page, "Used in last reply").getByText(/tokens/)).toHaveCount(0);
   // Its grey line says how to see another reply's, and goes while one is chosen; a lorebook's switch says what it does.
@@ -296,15 +296,15 @@ test("a click chooses a reply, whose part of the side panel shows what it was gi
   await first.locator(".text").click();
   await expect(first).toHaveClass(/chosen/);
   await expect(panel(page).getByText("Click a reply to see what it used.")).toBeHidden();
-  await expect(chatPanelPart(page, "Used in this reply").locator(".item.used")).toHaveText(["Entry of The FenThe Grey Heron", "Entry of TradeEel season"]);
+  await expect(chatPanelPart(page, "Used in this reply").locator(".item.used")).toHaveText(["The Grey Heron · The Fen", "Eel season · Trade"]);
   await first.locator(".text").click();
   await expect(page.locator(".message.chosen")).toHaveCount(0);
-  await expect(used(page)).toHaveText(["Entry of The FenThe Grey Heron"]);
+  await expect(used(page)).toHaveText(["The Grey Heron · The Fen"]);
   await first.locator(".text").click();
   await expect(chatPanelPart(page, "Used in this reply")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator(".message.chosen")).toHaveCount(0);
-  await expect(used(page)).toHaveText(["Entry of The FenThe Grey Heron"]);
+  await expect(used(page)).toHaveText(["The Grey Heron · The Fen"]);
 });
 
 test("the dice a reply rolled are listed once it has ended, and still after the chat is opened again; the chat shows no line for them", async ({ page, request }) => {
@@ -314,7 +314,7 @@ test("the dice a reply rolled are listed once it has ended, and still after the 
   provider.calls("dice", { count: 2, sides: 6 });
   provider.next(["Seven it is."]);
   await say(page, "Roll for me");
-  const tools = chatPanelPart(page, "Used in last reply").locator(".item", { hasText: "Tools used" });
+  const tools = chatPanelPart(page, "Used in last reply").locator(".used-line", { hasText: "Dice" });
   await expect(tools).toContainText(/Dice · 2d6: \d \+ \d = \d+/);
   await expect(messages(page).filter({ hasText: "2d6" })).toHaveCount(0);
 

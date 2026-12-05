@@ -6,8 +6,9 @@
 // menu's left (`.vm-side`), level with the line and moved up to stay in a short window; at 600 px and less the side
 // menu takes the menu's place under a back line (`.vm-narrow`, `.vm-back`). A view picked closes the menu; a theme,
 // a set or Compact spacing applies at once and the menus stay. Keys: ↑ ↓ move, → or Enter opens a side menu,
-// ← or Escape closes it, a second Escape closes all. The side menu is `sideMenu`'s, the menu `viewButton`'s. The
-// choices are theme.ts's; the words language.ts's.
+// ← or Escape closes it, a second Escape closes all. Pointing at a line without a side menu closes an open one after
+// `WAIT_MS`, unless the pointer comes back to it or its line first (not at 600 px). The side menu is `sideMenu`'s, the
+// menu `viewButton`'s. The choices are theme.ts's; the words language.ts's.
 import { el, SMALL, type View } from "../dom";
 import { opener, step } from "../dialogs";
 import { icon } from "../icons";
@@ -16,6 +17,8 @@ import { onLanguage, wording } from "../language/language";
 
 /** Room kept between a side menu and the window's lower edge, in pixels. */
 const SPARE = 8;
+/** How long a side menu stays open after the pointer went to a line without one, in milliseconds. */
+const WAIT_MS = 300;
 
 /** A choice of a group, ticked on its light blue ground while `on`; with `note`, a grey line under its words. */
 function choice(words: string, on: boolean, act: (event: MouseEvent) => void, note?: string): HTMLButtonElement {
@@ -56,12 +59,22 @@ interface SideMenu {
   reset(): void;
   /** Whether it is open from `line`. */
   from(line: HTMLButtonElement): boolean;
+  /** The pointer went to a line without a side menu: closes it after `WAIT_MS` unless `stay` comes first. */
+  leave(): void;
+  /** The pointer came back to it or its line: it stays. */
+  stay(): void;
 }
 
 function sideMenu(list: HTMLElement): SideMenu {
   const side = el("div", { className: "pop vmenu vm-side", role: "menu", hidden: true });
   /** The side menu open and the line that opened it. */
   let open: { of: Side; line: HTMLButtonElement } | null = null;
+  /** The wait after the pointer left for a line without a side menu. */
+  let wait: ReturnType<typeof setTimeout> | undefined;
+  const stay = () => {
+    clearTimeout(wait);
+    wait = undefined;
+  };
 
   /** Draws `of`'s choices; a pick applies, both menus show it, and the focus stays on it. */
   const draw = (of: Side) => {
@@ -79,6 +92,7 @@ function sideMenu(list: HTMLElement): SideMenu {
     side.replaceChildren(...back, ...of.lines(pick));
   };
   const reset = () => {
+    stay();
     open = null;
     side.hidden = true;
     list.hidden = false;
@@ -103,6 +117,7 @@ function sideMenu(list: HTMLElement): SideMenu {
     side.style.top = `${top - Math.max(up, 0)}px`;
     if (up < over) side.style.maxHeight = `${innerHeight - 2 * SPARE - (box.height - side.clientHeight)}px`;
   };
+  side.onpointerenter = stay;
   side.onkeydown = (event) => {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
@@ -115,6 +130,7 @@ function sideMenu(list: HTMLElement): SideMenu {
   return {
     node: side,
     open(of, line, focus = true) {
+      stay();
       if (open) open.line.ariaExpanded = "false";
       open = { of, line };
       line.ariaExpanded = "true";
@@ -129,6 +145,16 @@ function sideMenu(list: HTMLElement): SideMenu {
     close,
     reset,
     from: (line) => open?.line === line,
+    leave() {
+      if (!open || wait !== undefined || SMALL.matches) return;
+      wait = setTimeout(() => {
+        // The focus goes back to the line only from the side menu; where it was elsewhere it stays.
+        if (side.contains(document.activeElement)) return close();
+        open!.line.ariaExpanded = "false";
+        reset();
+      }, WAIT_MS);
+    },
+    stay,
   };
 }
 
@@ -152,7 +178,7 @@ export function viewButton(className: string, page: () => View | null | undefine
       el("span", { className: "vm-val" }, of.now(), icon("right", 16)),
     );
     line.onclick = () => side.open(of, line);
-    line.onpointerenter = () => !side.from(line) && !SMALL.matches && side.open(of, line, false);
+    line.onpointerenter = () => (side.from(line) ? side.stay() : !SMALL.matches && side.open(of, line, false));
     return line;
   };
   const switchLine = () => {
@@ -192,6 +218,10 @@ export function viewButton(className: string, page: () => View | null | undefine
     draw();
     list.querySelector<HTMLElement>("[aria-checked=true], [role=menuitem]")?.focus();
   });
+  list.onpointerover = (event) => {
+    const line = (event.target as Element).closest("button");
+    if (line && line.ariaHasPopup !== "menu") side.leave();
+  };
   list.onkeydown = (event) => {
     const at = document.activeElement;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {

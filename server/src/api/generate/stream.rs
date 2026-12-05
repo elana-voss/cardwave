@@ -3,7 +3,11 @@
 //! joined to the text before (`joint`), saved and pushed to the pages every
 //! `PUSH_EVERY` with the newest sentence of the model's thinking (`Pushed`),
 //! only when it changed, when the first word came ("Reply statistics"), and
-//! whether anything came.
+//! whether anything came. A reply that passes the hook (`after`) is withheld:
+//! saved as it comes, so a restart keeps it as written, but nothing of it is
+//! pushed before its end, and pages reading the chat meanwhile are served it
+//! as claimed (`AppState::claimed`). Text cut by a drift below what is saved
+//! is saved whole at the next `flush`; saved text otherwise only grows.
 
 use std::pin::Pin;
 use std::time::Duration;
@@ -54,6 +58,9 @@ pub(super) struct Pushed {
     pub(super) came: bool,
     /// When the reply's first word came ("Reply statistics").
     pub(super) first_word: Option<Instant>,
+    /// The reply passes the hook (`after`): its words are saved, but neither
+    /// they nor its thinking are pushed; its end tells them.
+    pub(super) withheld: bool,
 }
 
 impl Pushed {
@@ -69,6 +76,7 @@ impl Pushed {
             thought: false,
             came: false,
             first_word: None,
+            withheld: false,
         }
     }
 
@@ -80,7 +88,9 @@ impl Pushed {
         content: &str,
     ) -> anyhow::Result<()> {
         let (state, user, chat_id) = (&writer.state, writer.user, writer.chat_id);
-        if let Some(line) = self.thought() {
+        if self.withheld {
+            self.told = true;
+        } else if let Some(line) = self.thought() {
             let thought = PageEvent::ReplyThinking {
                 chat_id,
                 message_id,
@@ -91,11 +101,23 @@ impl Pushed {
         if self.saved == content.len() {
             return Ok(());
         }
+        if content.len() < self.saved {
+            // Cut by a drift below what is saved: written whole; the pages,
+            // told past it, are told the whole by the reply's end.
+            let whole = content.to_string();
+            (state.work(move |db| chats::rewrite_reply(db, user, message_id, &whole))).await?;
+            self.saved = content.len();
+            self.start = content.encode_utf16().count();
+            return Ok(());
+        }
         let text = content[self.saved..].to_string();
         let text = state
             .work(move |db| chats::write_reply(db, user, message_id, &text).map(|()| text))
             .await?;
         self.saved = content.len();
+        if self.withheld {
+            return Ok(());
+        }
         let length = text.encode_utf16().count();
         let start = self.start;
         state.push(
@@ -201,7 +223,8 @@ pub(super) async fn take_words(
                     pushed.first_word.get_or_insert_with(Instant::now);
                 }
                 if let Some(at) = chats::characters::drift(&content[begun..], others) {
-                    // What the pages were told past it goes with the reply's end, which tells them the whole.
+                    // What the pages were told past it goes with the reply's end, which tells
+                    // them the whole; what was saved past it, with the next `flush`.
                     let own = content[..begun + at].trim_end().len().max(begun);
                     content.truncate(own);
                     return Ok(Taken::Drifted);

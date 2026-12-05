@@ -53,7 +53,7 @@ fn the_work_is_asked_of_the_worker_model_or_of_the_chat_model_where_none_is_set(
 
     // Without a worker model the chat model does the work, at its address and
     // with its key, sent nothing of the values for a reply but the context.
-    let sampling = json!({ "sampling": { "temperature": 1.3, "context_size": 8192, "max_response_length": 300 } });
+    let sampling = json!({ "sampling": { "temperature": 1.3, "top_k": 40, "min_p": 0.1, "context_size": 8192, "max_response_length": 300 } });
     let mut first = sampling.clone();
     first["api_key"] = json!("sk-rig");
     set(&scratch, RIG, first);

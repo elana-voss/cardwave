@@ -1,3 +1,16 @@
+# 0.4.2
+
+Las entradas del lorebook pueden mantenerse en secreto para algunos personajes, y un modelo de edición puede pulir la respuesta de un personaje antes de mostrarla.
+
+- «Más ajustes» de una entrada del lorebook tiene «Lo saben»: solo los personajes que nombres ahí conocen la entrada. Si lo dejas vacío, la conoce todo el mundo.
+- «Prosa más pulida» en Ajustes › Avanzado hace que el modelo de edición recorte lo que sobra en la respuesta de un personaje en un juego de rol antes de mostrarla.
+- «Top K» y «Min P» en Ajustes › Avanzado, para los modelos en Este equipo.
+- La ventana del acompañante muestra Detener en lugar de Enviar mientras se escribe una respuesta.
+- «Usado en esta respuesta» muestra las entradas del lorebook, los recuerdos y las herramientas en grupos; un grupo largo muestra sus tres primeros, y «Mostrar todo» abre el resto.
+- Cuando Windows sigue bloqueando otros dispositivos, Cuenta › Compartir indica dónde permitir Cardwave en el Firewall de Windows.
+- En Linux, una carpeta en la que escribieron los comandos de una tarea de programación sigue cerrada a los comandos de otros proyectos después de vaciar la caché.
+- Se han corregido muchos fallos menores.
+
 # 0.4.1
 
 Las respuestas empiezan antes y terminan como deben, y los comandos de las tareas de programación están mejor aislados.

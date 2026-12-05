@@ -300,7 +300,7 @@ test("Add a lorebook offers the library's lorebooks in plain view, and the one c
   expect(lastPrompt()).toContain(FERRY_BELL);
   expect(lastPrompt()).toContain(FOG);
   expect(lastPrompt()).toContain(PIER);
-  await expect(used(page)).toHaveText(["Entry of RiverFerry bell", "Entry of HarbourFog", "Entry of HarbourPier"]);
+  await expect(used(page)).toHaveText(["Ferry bell · River", "Fog · Harbour", "Pier · Harbour"]);
   // It is the chat's after a reload too.
   await page.reload();
   await expect(lorebookLines(page)).toHaveText(["River", "Harbour"]);

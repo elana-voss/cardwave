@@ -60,8 +60,8 @@ test("with pictures after the last reply, the panel still tells the tools that r
   const messages = [reply({ id: 1, calls: [{ tool: "make_picture", what: "a boat", end: "done" }] }), reply({ id: 2, picture: true })];
   const view = { chat, characters: [], messages, lorebooks: [], persona: null, asking: null, modes: [], model: null, thinks: false, tools: false } as unknown as ChatView;
   panel.show({ view, personas: [], library: [], prompts: [], personality: null, locked: false, talking: false, chosen: null });
-  const line = [...panel.node.querySelectorAll<HTMLElement>(".item.entry")].find((item) => item.textContent?.includes("Tools used"));
-  expect(line?.textContent).toContain("Make picture · a boat");
+  const line = [...panel.node.querySelectorAll<HTMLElement>(".item.used-line")].find((item) => item.textContent?.includes("Make picture"));
+  expect(line?.textContent).toBe("Make picture · a boat");
   expect(line?.closest<HTMLElement>(".panel-part")?.hidden).toBe(false);
 });
 
@@ -75,17 +75,59 @@ test("the memories a reply was given are lines of Used in, what it saved a part 
   const parts = () => [...panel.node.querySelectorAll<HTMLElement>(".panel-part")].filter((one) => !one.hidden).map((one) => [...one.querySelectorAll(".panel-label, .item")].map((line) => line.textContent));
   panel.show({ ...shown, view: view([given, reply({ id: 2 })]), chosen: 1 });
   expect(parts().slice(-2)).toEqual([
-    ["Used in this reply", "MemoryThe user has a dog called Max.", `Memory${cut(long)}`, "Tools usedDice · 1d6: 4"],
+    ["Used in this reply", "Memories", "The user has a dog called Max.", cut(long), "Tools used", "Dice · 1d6: 4"],
     ["Memorized from this reply", "Max is a beagle."],
   ]);
   expect(cut(long)).toBe(`${long.slice(0, 80)}…`);
-  expect(panel.node.querySelector(".item.entry button")).toBeNull();
+  expect(panel.node.querySelector(".used-groups button")).toBeNull();
   // The newest reply, which was given and saved nothing: neither part.
   panel.show({ ...shown, view: view([given, reply({ id: 2 })]), chosen: null });
   expect(parts().flat()).not.toContain("Used in last reply");
   expect(parts().flat()).not.toContain("Memorized from last reply");
   panel.show({ ...shown, view: view([given]), chosen: null });
   expect(parts().slice(-1)).toEqual([["Memorized from last reply", "Max is a beagle."]]);
+});
+
+test("a group of four lines or more shows three, its count and Show all on its heading line, open while the same reply is redrawn", () => {
+  const panel = chatPanel({} as PanelActions);
+  const chat = { reply_length: 350, code_mode: false, talk_pause: 4, talk_replies: 10, trashed: false, prompt_preset: "card" };
+  const view = (messages: MessageView[]) => ({ chat, characters: [], messages, lorebooks: [], persona: null, asking: null, modes: [], model: null, thinks: false, tools: false }) as unknown as ChatView;
+  const shown = { personas: [], library: [], prompts: [], personality: null, locked: false, talking: false, chosen: null };
+  const many = (n: number) => Array.from({ length: n }, (_, at) => `Memory ${at + 1}`);
+  const seen = () => [...panel.node.querySelectorAll<HTMLElement>(".panel-part:not([hidden]) :is(.panel-label, .item):not([hidden])")].map((line) => line.textContent).slice(-11);
+  const chevron = (head: string) => [...panel.node.querySelectorAll<HTMLElement>(".used-head")].find((line) => line.textContent?.startsWith(head))!;
+  const dice = [{ tool: "dice", what: "1d6: 4", end: "done" as const }];
+  panel.show({ ...shown, view: view([reply({ id: 1, read: many(5), calls: dice, memories: many(4) })]) });
+  expect(seen()).toEqual(["Used in last reply", "Memories · 5", "Memory 1", "Memory 2", "Memory 3", "Tools used", "Dice · 1d6: 4", "Memorized from last reply · 4", "Memory 1", "Memory 2", "Memory 3"]);
+  const more = chevron("Memories").querySelector("button")!;
+  expect([more.ariaLabel, more.title, more.ariaExpanded]).toEqual(["Show all", "Show all", "false"]);
+  // A group of three or fewer has neither count nor chevron.
+  expect(chevron("Tools used").querySelector("button")).toBeNull();
+  // The whole heading line opens it, and again closes it.
+  chevron("Memories").click();
+  expect(panel.node.querySelectorAll(".used-groups .used-line:not([hidden])")).toHaveLength(6);
+  expect([more.ariaLabel, more.title, more.ariaExpanded]).toEqual(["Show fewer", "Show fewer", "true"]);
+  chevron("Memories").click();
+  expect(panel.node.querySelectorAll(".used-groups .used-line:not([hidden])")).toHaveLength(4);
+  chevron("Memories").click();
+  // The same reply redrawn with more keeps it open; another reply starts closed.
+  panel.show({ ...shown, view: view([reply({ id: 1, read: many(6), calls: dice, memories: many(4) })]) });
+  expect(panel.node.querySelectorAll(".used-groups .used-line:not([hidden])")).toHaveLength(7);
+  expect(chevron("Memories").textContent).toBe("Memories · 6");
+  panel.show({ ...shown, view: view([reply({ id: 1, read: many(6), calls: dice, memories: many(4) }), reply({ id: 2, read: many(6), memories: many(4) })]) });
+  expect(panel.node.querySelectorAll(".used-groups .used-line:not([hidden])")).toHaveLength(3);
+  // "Memorized from last reply" folds alike in its own heading's line.
+  const memorized = chevron("Memorized");
+  expect(memorized.querySelector("h2")?.textContent).toBe("Memorized from last reply · 4");
+  memorized.click();
+  expect(memorized.nextElementSibling?.querySelectorAll(".item:not([hidden])")).toHaveLength(4);
+  // Its chevron keeps the focus while the same reply is drawn anew with another memory.
+  document.body.append(panel.node);
+  memorized.querySelector("button")!.focus();
+  panel.show({ ...shown, view: view([reply({ id: 1, read: many(6), calls: dice, memories: many(4) }), reply({ id: 2, read: many(6), memories: many(5) })]) });
+  expect(document.activeElement).toBe(chevron("Memorized").querySelector("button"));
+  expect(chevron("Memorized").querySelector("button")?.ariaExpanded).toBe("true");
+  panel.node.remove();
 });
 
 test("a number field takes a whole number in digits, at least its least, and nothing else", () => {

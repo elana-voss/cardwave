@@ -4,7 +4,7 @@
 // goes by (`promptPart`), how its replies are written (`replyPart`: Reply length in five steps, greyed where not sent, and "Let the AI write tools" (Code mode); in a chat of several the pause between
 // the characters' own replies and how many they write in a row, while they keep replying by themselves), the lorebooks its characters and their cards bring along, its persona's,
 // those for every chat (each of these two saying so in grey after its name) and those it took from the library, which alone have a × (`lorebooksPart`), what the reply chosen with a click, or else the newest (`usedReply`), was given (entries, memories as sent) and the tools it
-// called, counting no tokens (`usedPart`), what was saved to memory from it (`memorizedPart`, last), and before them the portrait (`portraitPart`).
+// called, counting no tokens (`usedPart`), what was saved to memory from it (`memorizedPart`, last), both folded by `used-groups.ts`, and before them the portrait (`portraitPart`).
 // Lorebooks shows only where the chat has one, or once the chat's menu asked for it (`addLorebook`); the reply's two parts where they have something.
 //
 // A chat's lorebook tells its entries' references, by which the panel knows what the chat can still leave out.
@@ -28,6 +28,7 @@ import type { LoreSource } from "../api/generated/LoreSource";
 import type { Persona } from "../api/generated/Persona";
 import type { ChatPromptPreset } from "../api/generated/ChatPromptPreset";
 import type { ChatReply } from "../api/generated/ChatReply";
+import { foldable, group, groupLine, opened, showing } from "./used-groups";
 import type { ChatTalk } from "../api/generated/ChatTalk";
 import type { PromptPreset } from "../api/generated/PromptPreset";
 import type { ChangePersonality } from "../api/generated/ChangePersonality";
@@ -628,10 +629,11 @@ export function bookSays(book: ChatLorebook): { why: string | null; own: number 
  */
 function usedPart(actions: PanelActions): Part {
   const title = heading(wording("panel-used-in-last-reply"));
-  const used = el("div", { className: "group" });
+  const used = el("div", { className: "group used-groups" });
   // How to see another reply's, while the part shows the newest's.
   const hint = el("p", { className: "meta m0" }, wording("panel-click-a-reply"));
   const node = part(title, hint, used);
+  const open = opened();
   return {
     node,
     show({ view, locked, chosen }) {
@@ -648,7 +650,13 @@ function usedPart(actions: PanelActions): Part {
       // An entry is named with its lorebook, which the chat may no longer have.
       const books = entries.map((lore) => view.lorebooks.find((book) => from(book) === from(lore) && book.entries.includes(lore.reference))?.name);
       const read = reply?.read ?? [];
-      draw(used, [entries, kept, rest, books, read], () => [...entries.map((lore, at) => usedRow(actions, lore, kept[at], books[at])), ...read.map(readRow), ...rest.map(factRow)]);
+      const id = reply?.id ?? null;
+      showing(open, id);
+      draw(used, [id, entries, kept, rest, books, read], () => [
+        ...group(wording("panel-lorebook-entries"), entries.map((lore, at) => usedRow(actions, lore, kept[at], books[at])), open, "entries"),
+        ...group(wording("panel-memories"), read.map(readRow), open, "memories"),
+        ...rest.flatMap((fact) => group(fact.about, fact.lines.map(factLine), open, "tools")),
+      ]);
       // Where the reply used nothing, the part does not show.
       node.hidden = entries.length === 0 && read.length === 0 && rest.length === 0;
     },
@@ -659,13 +667,22 @@ function usedPart(actions: PanelActions): Part {
 function memorizedPart(): Part {
   const title = heading(wording("panel-memorized-from-last-reply"));
   const saved = el("div", { className: "group" });
-  const node = part(title, saved);
+  // Its heading's line holds the count and the chevron from four memories.
+  const head = el("div", { className: "flex ai-c jc-sb used-head" }, title);
+  const node = part(head, saved);
+  const open = opened();
   return {
     node,
     show({ view, chosen }) {
-      title.textContent = chosen === null ? wording("panel-memorized-from-last-reply") : wording("panel-memorized-from-this-reply");
-      const memories = (view.messages.find((message) => message.id === chosen) ?? usedReply(view))?.memories ?? [];
-      draw(saved, [memories], () => memories.map((text) => el("div", { className: "item item-side" }, el("span", { className: "item-text fs-small lh-snug" }, cut(text)))));
+      const name = chosen === null ? wording("panel-memorized-from-last-reply") : wording("panel-memorized-from-this-reply");
+      const reply = view.messages.find((message) => message.id === chosen) ?? usedReply(view);
+      const memories = reply?.memories ?? [];
+      showing(open, reply?.id ?? null);
+      draw(saved, [reply?.id, name, memories], () => {
+        const lines = memories.map((text) => el("div", { className: "item item-side" }, el("span", { className: "item-text fs-small lh-snug" }, cut(text))));
+        foldable(head, title, name, lines, open, "memorized");
+        return lines;
+      });
       node.hidden = memories.length === 0;
     },
   };
@@ -680,10 +697,8 @@ export function cut(text: string): string {
   return letters.length > CUT_AT ? `${letters.slice(0, CUT_AT).join("")}…` : text;
 }
 
-/** A memory the reply was given, "Memory" in grey over its words as sent; not a control. */
-function readRow(text: string): HTMLElement {
-  return el("div", { className: "item item-side-act entry" }, el("span", { className: "item-text" }, el("span", { className: "meta" }, wording("panel-memory")), el("span", { className: "entry-name fs-small lh-snug" }, cut(text))));
-}
+/** A memory the reply was given, its words as sent; not a control. */
+const readRow = (text: string) => groupLine([cut(text)]);
 
 /** A line of a `Fact`, with in grey at its end how it came out where that needs saying. */
 type FactLine = { text: string; note?: string };
@@ -746,23 +761,20 @@ export function usedFacts(reply: MessageView): Fact[] {
   return reply.calls.length ? [{ about: wording("panel-tools-used"), lines: reply.calls.map(callLine) }] : [];
 }
 
-function factLine(line: FactLine): HTMLElement {
-  const note = line.note ? [" ", el("span", { className: "meta" }, line.note)] : [];
-  return el("span", { className: "entry-name fs-small lh-snug" }, line.text, ...note);
-}
+/** A tool's call: its line, how it came out in grey at its end where that needs saying. */
+const factLine = (line: FactLine) => groupLine(line.note ? [line.text, " ", el("span", { className: "meta" }, line.note)] : [line.text]);
 
-function factRow(fact: Fact): HTMLElement {
-  return el("div", { className: "item item-side-act entry" }, el("span", { className: "item-text" }, el("span", { className: "meta" }, fact.about), ...fact.lines.map(factLine)));
-}
-
-/** One thing the last reply was given, with the way to keep it out of the chat from now on where there is one. */
+/**
+ * A lorebook entry the reply was given: its name and in grey its lorebook ("Lorebook" where the chat no longer has
+ * it), with the × that keeps it out of the chat from now on where there is one.
+ */
 function usedRow(actions: PanelActions, lore: Lore, removable: boolean, book?: string): HTMLElement {
-  return el(
-    "div",
-    { className: "item item-side-act row entry used g-8 ai-s" },
-    entryText(book ? wording("panel-entry-of", { lorebook: book }) : wording("page-lorebook"), lore),
+  const line = groupLine(
+    [lore.name, " ", el("span", { className: "meta" }, `· ${book ?? wording("page-lorebook")}`)],
     removable && removeButton(wording("panel-remove-from-this-chat-2", { name: lore.name }), () => void actions.setLore(lore, false)),
   );
+  line.classList.add("used", "g-8");
+  return line;
 }
 
 /**

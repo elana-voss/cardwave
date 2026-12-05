@@ -18,7 +18,7 @@ export function notifyLine(): { notice: HTMLElement; line: HTMLElement; windows:
   if (!inDesktop()) return null;
   const notice = noticeBox();
   const toggle = settingSwitch(oneAtATime(notice), wording("notify-switch"), "notifications");
-  lineFiller(notice)(getSettings, toggle.show);
+  lineFiller(notice)(getSettings, toggle.show)();
   const windows = windowsLine();
   return { notice, line: item(wording("notify-switch"), wording("notify-switch-about"), toggle.toggle), windows: windows.line, left: windows.left };
 }

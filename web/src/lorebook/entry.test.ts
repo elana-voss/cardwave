@@ -27,6 +27,7 @@ const entry = (of: Partial<EditEntry>): EditEntry => ({
   scan_depth: 0,
   case_sensitive: false,
   whole_words: false,
+  known_by: { names: [], tags: [], exclude: false },
   ...of,
 });
 

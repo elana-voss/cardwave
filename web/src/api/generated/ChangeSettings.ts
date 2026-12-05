@@ -34,4 +34,8 @@ app_language?: string, setup_downloads?: Array<SetupDownload>,
 /**
  * The user's own CSS, in place of the one kept.
  */
-own_css?: string, };
+own_css?: string, 
+/**
+ * Whether each new reply of a character in a roleplay is edited (FairCopy).
+ */
+fair_copy?: boolean, };

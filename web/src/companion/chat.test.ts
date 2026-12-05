@@ -11,9 +11,13 @@ const saved: object[] = [];
 const chats: { id: number }[] = [];
 const failing = { chats: false };
 /** What the answer to `generate` waits for, where a test holds it back. */
-const held: { generate?: Promise<void> } = {};
+const held: { generate?: Promise<void>; getChat?: Promise<void> } = {};
 /** The chats shown. */
 const viewed: number[] = [];
+const unfinished = { on: false };
+/** The chats whose reply was stopped, and whether the stop fails. */
+const stopped: number[] = [];
+const stopFails = { on: false };
 vi.mock("../api/client", () => ({
   avatarUrl: () => "",
   seeChat: async () => {},
@@ -26,12 +30,22 @@ vi.mock("../api/client", () => ({
     started.push(started.length + 1);
     return { chat: { id: started.length } };
   },
-  getChat: async (id: number) => (viewed.push(id), { chat: { id }, characters: [{ id: 1, name: "Gwen" }, ...(id === 9 ? [{ id: 2, name: "Bram" }] : [])], messages: [] }),
+  // The answer is the chat as it was when asked, however long `held.getChat` keeps it on its way.
+  getChat: async (id: number) => {
+    viewed.push(id);
+    const view = { chat: { id }, characters: [{ id: 1, name: "Gwen" }, ...(id === 9 ? [{ id: 2, name: "Bram" }] : [])], messages: unfinished.on ? [{ id: 3, role: "assistant", content: "", complete: false }] : [] };
+    await held.getChat;
+    return view;
+  },
   generate: async () => {
     await held.generate;
     return { id: 5, content: "" };
   },
   sendMessage: async () => ({ id: 4 }),
+  stopReply: async (id: number) => {
+    if (stopFails.on) throw new Error("not stopped");
+    stopped.push(id);
+  },
   getVoice: async () => ({ state: voice.state, rate: 24_000, at_provider: false }),
   getSettings: async () => ({ companion: { ...companion } }),
   changeCompanion: async (patch: object) => {
@@ -61,6 +75,10 @@ beforeEach(() => {
   voice.state = "ready";
   failing.chats = false;
   held.generate = undefined;
+  held.getChat = undefined;
+  unfinished.on = false;
+  stopped.length = 0;
+  stopFails.on = false;
 });
 
 describe("the compact chat", () => {
@@ -80,7 +98,7 @@ describe("the compact chat", () => {
     await new Promise((done) => setTimeout(done, 0));
     chat.onEvent({ type: "reply_text", chat_id: 1, message_id: 5, start: 0, text: "Hi" } as never);
     chat.onEvent({ type: "reply_text", chat_id: 1, message_id: 5, start: 2, text: " there" } as never);
-    chat.onEvent({ type: "reply_ended", chat_id: 1, message: { id: 5, content: "Hi there" } } as never);
+    chat.onEvent({ type: "reply_ended", chat_id: 1, notices: [], message: { id: 5, content: "Hi there" } } as never);
     return talked;
   }
 
@@ -91,6 +109,25 @@ describe("the compact chat", () => {
 
   it("tells the lips no letters of a reply its voice will read, as the voice moves them", async () => {
     expect(await lettersOf()).toEqual([null]);
+  });
+
+  it("plays a reply that came whole, an edited one, to the lips at its end, and says why one was left as written", async () => {
+    voice.state = "absent";
+    const { compactChat } = await import("./chat");
+    const talked: (string | null)[] = [];
+    const moods: (string | null)[] = [];
+    const chat = compactChat(3, { ...hooks, mood: (mood) => moods.push(mood), talks: (letters) => talked.push(letters) });
+    await chat.open();
+    const input = chat.node.querySelector("textarea")!;
+    input.value = "Hello";
+    input.form!.requestSubmit();
+    await vi.waitFor(() => expect(moods).toContain("thinking"));
+    await new Promise((done) => setTimeout(done, 0));
+    chat.onEvent({ type: "reply_ended", chat_id: 1, notices: [], message: { id: 5, content: "Hi there" } } as never);
+    expect(talked).toEqual(["Hi there"]);
+    const notices = [{ by: "fair_copy", why: "nothing_to_change", error: null }];
+    chat.onEvent({ type: "reply_ended", chat_id: 1, notices, message: { id: 6, content: "Bye." } } as never);
+    expect(chat.node.querySelector(".compact-status")!.textContent).toBe("The reply stays as written: the editing model found nothing to change.");
   });
 
   it("tells the lips the letters of a reply while its voice is muted", async () => {
@@ -148,13 +185,13 @@ describe("the compact chat", () => {
     input.value = "Hello";
     input.form!.requestSubmit();
     await vi.waitFor(() => expect(moods).toContain("thinking"));
-    chat.onEvent({ type: "reply_ended", chat_id: 1, message: { id: 5, content: "*Smiles.* Hi." } } as never);
+    chat.onEvent({ type: "reply_ended", chat_id: 1, notices: [], message: { id: 5, content: "*Smiles.* Hi." } } as never);
     await vi.waitFor(() => expect(read).toEqual([{ text: "Smiles. Hi.", card: 3, ended: expect.any(Function) }]));
     expect(moods.at(-1)).toBe("talking");
     read[0].ended();
     expect(moods.at(-1)).toBe(null);
     // A reply this box did not ask for (another window's) is not read.
-    chat.onEvent({ type: "reply_ended", chat_id: 1, message: { id: 6, content: "Bye." } } as never);
+    chat.onEvent({ type: "reply_ended", chat_id: 1, notices: [], message: { id: 6, content: "Bye." } } as never);
     expect(read).toHaveLength(1);
   });
 
@@ -171,7 +208,7 @@ describe("the compact chat", () => {
       input.value = "Hello";
       input.form!.requestSubmit();
       await new Promise((done) => setTimeout(done));
-      chat.onEvent({ type: "reply_ended", chat_id: 1, message: { id, content: "Hi." } } as never);
+      chat.onEvent({ type: "reply_ended", chat_id: 1, notices: [], message: { id, content: "Hi." } } as never);
     };
     await ask(5);
     expect(read).toHaveLength(0);
@@ -248,6 +285,80 @@ describe("the compact chat", () => {
     input.value = "Two";
     input.form!.requestSubmit();
     await vi.waitFor(() => expect(moods).toContain("thinking"));
+  });
+
+  it("shows its waiting state, not an empty bubble, for a reply still withheld when its chat is read", async () => {
+    chats.push({ id: 8 });
+    unfinished.on = true;
+    const { compactChat } = await import("./chat");
+    const moods: (string | null)[] = [];
+    const chat = compactChat(3, { ...hooks, mood: (mood) => moods.push(mood) });
+    await chat.open();
+    expect(moods.at(-1)).toBe("thinking");
+    expect(chat.node.querySelector(".send")!.ariaLabel).toBe("Stop");
+  });
+
+  it("takes a reply's end heard while its chat is read over the reading's older answer", async () => {
+    chats.push({ id: 8 });
+    unfinished.on = true;
+    const { compactChat } = await import("./chat");
+    const moods: (string | null)[] = [];
+    const chat = compactChat(3, { ...hooks, mood: (mood) => moods.push(mood) });
+    await chat.open();
+    chat.close();
+    let answer = () => {};
+    held.getChat = new Promise((done) => (answer = done));
+    const opened = chat.open();
+    await vi.waitFor(() => expect(viewed.length).toBe(2));
+    unfinished.on = false;
+    chat.onEvent({ type: "reply_ended", chat_id: 8, notices: [], message: { id: 3, role: "assistant", content: "Hi", complete: true } } as never);
+    answer();
+    await opened;
+    expect(moods.at(-1)).not.toBe("thinking");
+    expect(chat.node.querySelector(".send")!.ariaLabel).toBe("Send");
+  });
+
+  it("keeps waiting for a reply asked here when its chat is read before the reply's message is there", async () => {
+    let answer = () => {};
+    held.generate = new Promise((done) => (answer = done));
+    const { compactChat } = await import("./chat");
+    const moods: (string | null)[] = [];
+    const chat = compactChat(3, { ...hooks, mood: (mood) => moods.push(mood) });
+    await chat.open();
+    const input = chat.node.querySelector("textarea")!;
+    input.value = "Hello";
+    input.form!.requestSubmit();
+    await vi.waitFor(() => expect(chat.node.querySelectorAll(".bubble").length).toBe(1));
+    chat.close();
+    await chat.open();
+    expect(moods.at(-1)).toBe("thinking");
+    answer();
+  });
+
+  it("has Send as Stop while a reply is written, which stops it, a failed stop told in the status line", async () => {
+    let answer = () => {};
+    held.generate = new Promise((done) => (answer = done));
+    const { compactChat } = await import("./chat");
+    const chat = compactChat(3, hooks);
+    await chat.open();
+    const button = chat.node.querySelector<HTMLButtonElement>(".send")!;
+    const input = chat.node.querySelector("textarea")!;
+    input.value = "Hello";
+    input.form!.requestSubmit();
+    await vi.waitFor(() => expect(chat.node.querySelectorAll(".bubble").length).toBe(1));
+    expect(button.ariaLabel).toBe("Send");
+    chat.onEvent({ type: "reply_text", chat_id: 1, message_id: 5, start: 0, text: "Hi" } as never);
+    expect(button.ariaLabel).toBe("Stop");
+    answer();
+    expect(button.innerHTML).toBe((await import("../icons")).icon("stop", 16).outerHTML);
+    stopFails.on = true;
+    button.click();
+    await vi.waitFor(() => expect(chat.node.querySelector(".compact-status")!.textContent).toContain("Not stopped"));
+    stopFails.on = false;
+    button.click();
+    await vi.waitFor(() => expect(stopped).toEqual([1]));
+    chat.onEvent({ type: "reply_ended", chat_id: 1, notices: [], message: { id: 5, content: "Hi" } } as never);
+    expect(button.ariaLabel).toBe("Send");
   });
 
   it("tells a memory pass that failed for its own chat alone in the status line", async () => {

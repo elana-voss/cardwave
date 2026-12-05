@@ -71,7 +71,7 @@ for (const [width, height] of SIZES) {
       test("the chat: the newest reply's memories as given, and the one it saved beneath", async ({ page }) => {
         await goHeard(page, `/#/chats/${id}`);
         const part = (heading: string) => chatPanelPart(page, heading);
-        await expect(part("Used in last reply").locator(".item")).toHaveCount(3);
+        await expect(part("Used in last reply").locator(".used-line")).toHaveCount(3);
         await expect(part("Memorized from last reply").locator(".item")).toHaveText(["Wanderer was promised a seat at the hearing."]);
         await picture(page, named("chat-memories"), railChats(page, "Guinivere"));
       });

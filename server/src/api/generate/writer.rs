@@ -4,13 +4,16 @@
 //! text, its times, what the model was learned to do, what it read, the
 //! provider's count of its prompt, then the pictures it made), then `tell`
 //! frees the chat, hands memory the turn (and the branch's pictures without a
-//! description to `describe_pictures`) and pushes `reply_ended`. Being listed
+//! description to `describe_pictures`) and pushes `reply_ended` with the
+//! hook's notices. `keep` drops the reply's claim (`AppState::claimed`) under
+//! its lock, so no page reads the claimed text after the final one. Being listed
 //! and taken off each tell the pages (`PageEvent::Activity`): the lists of
 //! chats mark a chat being written in, and one whose reply is unread.
 
 use std::collections::hash_map::Entry;
 use std::sync::Arc;
 
+use cw_chat::after::Notice;
 use cw_chat::chats::{self, BUSY, MessageView};
 use cw_chat::images;
 use cw_coding::tools::Toolbox;
@@ -21,7 +24,7 @@ use cw_store::Db;
 use tokio::sync::{Notify, oneshot};
 use tokio::time::Instant;
 
-use super::super::{ApiError, ReplyEvent, memory};
+use super::super::{ApiError, ReplyEvent, ReplyNotice, memory};
 use super::Job;
 use super::stream::Pushed;
 use crate::AppState;
@@ -90,20 +93,25 @@ pub(super) struct Read {
     pub(super) made: Vec<(String, Picture)>,
     pub(super) pushed: Pushed,
     pub(super) began: Instant,
+    /// When the model's reading ended, before the hook: the reply's time.
+    pub(super) ended: Instant,
     pub(super) failure: Option<anyhow::Error>,
     /// How the first round was asked and its input counted by its provider.
     pub(super) first: chats::FirstRound,
-    /// The kept text has words past what a continued reply had (all of a new one's).
+    /// The final text differs from what the message had before (all of a new one's).
     pub(super) added: bool,
+    /// Each registrant of the hook that left the reply as written, and why.
+    pub(super) notices: Vec<Notice>,
 }
 
 /// Keeps what the reading left, frees the chat and tells the pages how the
 /// reply ended.
-pub(super) async fn finish(writer: Writer, job: Job, read: Read) {
+pub(super) async fn finish(writer: Writer, job: Job, mut read: Read) {
     let message_id = job.message_id;
     let offered = job.toolbox.as_ref().and_then(Toolbox::task_offered);
+    let notices = std::mem::take(&mut read.notices);
     let (kept, failure) = keep(&writer, job, read).await;
-    tell(writer, message_id, kept, failure, offered);
+    tell(writer, message_id, kept, (failure, notices), offered);
 }
 
 /// What keeping a reply came to: the message as it ended (none while it is
@@ -127,17 +135,19 @@ async fn keep(writer: &Writer, job: Job, read: Read) -> (Kept, Option<anyhow::Er
         made,
         pushed,
         began,
+        ended: read_ended,
         failure,
         first,
         added,
+        notices: _,
     } = read;
-    // Words past what it had, or pictures, are new to the user (`chats::finish_reply`).
+    // A text changed from what it had, or pictures, are new to the user (`chats::finish_reply`).
     let fresh = added || !made.is_empty();
     let fitted = job.fitted;
     let ms = |at: Instant| at.duration_since(began).as_millis() as u64;
     let times = chats::Times {
         to_first_word_ms: pushed.first_word.map(ms),
-        in_all_ms: ms(Instant::now()),
+        in_all_ms: ms(read_ended),
     };
     // A model not known to think that sent thinking is kept as one that does.
     let learned = (pushed.thought && !job.provider.thinks()).then(|| job.provider.model.clone());
@@ -149,8 +159,11 @@ async fn keep(writer: &Writer, job: Job, read: Read) -> (Kept, Option<anyhow::Er
     };
     let model = job.provider.model.clone();
     let calls = job.toolbox.as_ref().map(Toolbox::used).unwrap_or_default();
+    let claims = state.clone();
     let ended = state
         .work(move |db| {
+            // The final text and the claim's end, at one moment for a page reading the chat.
+            let mut claimed = claims.claimed();
             if let Some(model) = learned
                 && let Err(failure) = kinds::saw_thinking(db, user, Kind::Chat, &model)
             {
@@ -175,7 +188,10 @@ async fn keep(writer: &Writer, job: Job, read: Read) -> (Kept, Option<anyhow::Er
             {
                 tracing::error!("the provider's count of a prompt could not be kept: {failure:#}");
             }
-            chats::finish_reply(db, user, message_id, &content, ending, head_before, fresh)
+            let ended =
+                chats::finish_reply(db, user, message_id, &content, ending, head_before, fresh);
+            claimed.remove(&message_id);
+            ended
         })
         .await;
     // The pictures come after the reply, while the chat is still its own.
@@ -212,7 +228,7 @@ fn tell(
         fresh,
         pictures: kept,
     }: Kept,
-    failure: Option<anyhow::Error>,
+    (failure, notices): (Option<anyhow::Error>, Vec<Notice>),
     offered: Option<String>,
 ) {
     let (state, user, chat_id) = (writer.state.clone(), writer.user, writer.chat_id);
@@ -242,6 +258,7 @@ fn tell(
         // The message is still incomplete, which keeps the chat busy until a stop ends it.
         Err(_) => None,
     };
+    let notices = notices.into_iter().map(ReplyNotice::from).collect();
     // A task is offered by a reply that went through.
     let offered = offered.filter(|_| error.is_none());
     state.push_reply(
@@ -251,6 +268,7 @@ fn tell(
             message_id,
             message: message.map(Box::new),
             error,
+            notices,
             fresh,
         },
     );

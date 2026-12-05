@@ -130,6 +130,25 @@ pub fn nearest_by<K: Eq + std::hash::Hash, T, V: AsRef<[u8]>>(
     best
 }
 
+/// How near `query` each of the cards `among` is that has vectors of the
+/// user's model `stamp`, as its nearest piece; `pieces` are (card, model,
+/// vectors).
+pub fn rank<'a>(
+    pieces: impl IntoIterator<Item = (i64, &'a str, &'a [u8])>,
+    among: &[i64],
+    stamp: &str,
+    query: &[f32],
+) -> HashMap<i64, f32> {
+    let among: std::collections::HashSet<i64> = among.iter().copied().collect();
+    let of_user = pieces
+        .into_iter()
+        .filter(|(card, model, _)| among.contains(card) && *model == stamp);
+    nearest_by(query, of_user.map(|(card, _, vectors)| (card, (), vectors)))
+        .into_iter()
+        .map(|(card, (near, ()))| (card, near))
+        .collect()
+}
+
 /// What a text's vector is kept by: a hash of the model's stamp and the text.
 pub fn text_hash(stamp: &str, text: &str) -> Vec<u8> {
     let mut hash = Sha256::new();

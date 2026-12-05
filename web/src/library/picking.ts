@@ -168,6 +168,15 @@ function changer(screen: Screen, picked: Picks, items: () => Pickable[], then: {
   };
 }
 
+const label = (button: HTMLButtonElement, words: string) => (button.querySelector(".btn-label")!.textContent = words);
+
+/** The rows are new: the focus stays on the same chat's box, else goes to the first shown of `head`. */
+function refocusHeld(list: HTMLElement, held: string, head: HTMLButtonElement[]): void {
+  const box = list.querySelector<HTMLElement>(`[data-key="${held}"] .pick`);
+  if (box) box.focus({ preventScroll: true });
+  else head.find((one) => !one.hidden)?.focus();
+}
+
 /** Puts "Select" and the others into the head, and picks in `screen`'s list; see the file's head. */
 export function picking(screen: Screen) {
   const { node, bar, list, others } = screen;
@@ -187,17 +196,11 @@ export function picking(screen: Screen) {
     },
   });
   const select = headButton(wording("chats-select"), "btn btn-secondary", start);
-  const all = headButton("", "btn btn-quiet", () => {
-    if (picked.all()) picked.none();
-    else picked.takeAll();
-    mark();
-  });
+  const all = headButton("", "btn btn-quiet", () => { if (picked.all()) picked.none(); else picked.takeAll(); mark(); });
   const archive = headButton("", "btn btn-secondary", () => void change.run(screen.archived() ? UNARCHIVE : ARCHIVE), "archive");
   const trash = headButton(wording("card-box-move-to-trash"), "btn btn-secondary c-danger", () => void change.run(TRASH), "trash");
   const cancel = headButton(wording("common-cancel"), "btn btn-quiet", stop);
   const actions = bar.appendChild(el("div", { className: "flex ai-c g-8" }, select, ...others));
-
-  const label = (button: HTMLButtonElement, words: string) => (button.querySelector(".btn-label")!.textContent = words);
 
   /** Sets the head and the drawn rows as they are picked. */
   function mark(): void {
@@ -264,11 +267,8 @@ export function picking(screen: Screen) {
     drawn(): void {
       if (!on) return;
       mark();
-      // The rows are new: the focus stays on the same chat's box, else goes to the head.
       if (held === undefined) return;
-      const box = list.querySelector<HTMLElement>(`[data-key="${held}"] .pick`);
-      if (box) box.focus({ preventScroll: true });
-      else [all, archive].find((one) => !one.hidden)?.focus();
+      refocusHeld(list, held, [all, archive]);
       held = undefined;
     },
     row: (line: HTMLElement, id: number, name: string) => pickRow(picked, mark, line, id, name),

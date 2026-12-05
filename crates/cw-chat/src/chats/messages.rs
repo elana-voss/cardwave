@@ -313,6 +313,8 @@ pub trait Storage {
     /// Whether the message's chat is in the Trash.
     fn message_in_trash(&self, message_id: i64) -> anyhow::Result<bool>;
     fn write_reply(&self, user: i64, message_id: i64, more: &str) -> anyhow::Result<()>;
+    /// Replaces the text of a reply being generated as [`rewrite_reply`] says.
+    fn rewrite_reply(&self, user: i64, message_id: i64, content: &str) -> anyhow::Result<()>;
     /// Ends a reply as [`finish_reply`] says: whether it was removed, none
     /// where there is no such reply being generated.
     fn end_reply(
@@ -475,6 +477,17 @@ pub fn set_content(
 /// Adds `more` to the text of a reply that is being generated.
 pub fn write_reply(db: &dyn Storage, user: i64, message_id: i64, more: &str) -> anyhow::Result<()> {
     db.write_reply(user, message_id, more)
+}
+
+/// Replaces the whole text of a reply that is being generated with `content`:
+/// one cut below what was written of it.
+pub fn rewrite_reply(
+    db: &dyn Storage,
+    user: i64,
+    message_id: i64,
+    content: &str,
+) -> anyhow::Result<()> {
+    db.rewrite_reply(user, message_id, content)
 }
 
 /// Ends a reply that was being generated. With text (`content`) it is a complete message

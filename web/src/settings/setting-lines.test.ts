@@ -1,8 +1,9 @@
-// A settings switch pressed while another change of its runner is on its way goes back, as nothing was sent.
+// A settings switch pressed while another change of its runner is on its way goes back, as nothing was sent;
+// a line read again says only why its last reading failed.
 import { expect, test, vi } from "vitest";
 import { changeSettings } from "../api/client";
 import { noticeBox, oneAtATime } from "../dom";
-import { settingSwitch } from "./setting-lines";
+import { lineFiller, settingSwitch } from "./setting-lines";
 
 vi.mock("../api/client", () => ({ changeSettings: vi.fn() }));
 
@@ -26,4 +27,20 @@ test("the second switch of a runner shows what the server holds when its change 
   answer(held);
   await vi.waitFor(() => expect(watch.toggle.disabled).toBe(false));
   expect(watch.toggle.checked).toBe(true);
+});
+
+test("a line read again says only why its last reading failed, and nothing once one succeeds", async () => {
+  const notice = noticeBox();
+  const answers = [false, false, true];
+  const shown: boolean[] = [];
+  const asked = async () => answers.shift() || Promise.reject(new Error("gone"));
+  const read = lineFiller(notice)(asked, (answer: boolean) => shown.push(answer));
+  read();
+  await vi.waitFor(() => expect(notice.textContent).toContain("Gone"));
+  read();
+  await new Promise((done) => setTimeout(done, 0));
+  expect(notice.childElementCount).toBe(1);
+  read();
+  await vi.waitFor(() => expect(shown).toEqual([true]));
+  expect(notice.textContent).toBe("");
 });

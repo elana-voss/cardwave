@@ -49,7 +49,9 @@ test("what a block of messages leaves to remember shows in the side panel's part
   // The next reply is given the memory, which shows as sent; it saved nothing.
   await page.getByLabel("Message", { exact: true }).fill("Will she like the lamp?");
   await page.getByLabel("Message", { exact: true }).press("Enter");
-  await expect(part("Used in last reply").locator(".item")).toContainText(["MemoryThe user's sister is called Ana."]);
+  // Under the group's heading "Memories", its line the words alone.
+  await expect(part("Used in last reply").locator(".used-head")).toHaveText(["Memories"]);
+  await expect(part("Used in last reply").locator(".used-line")).toHaveText(["The user's sister is called Ana."]);
   await expect(page.getByText("Memorized from last reply", { exact: true })).toBeHidden();
   // The reply before, chosen, shows what it saved again.
   await page.locator(".message").nth(-3).locator(".text").click();

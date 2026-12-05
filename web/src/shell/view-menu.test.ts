@@ -1,7 +1,7 @@
 // What the view menu decides, without a browser: its lines for a page of several views and of one, what choosing a
 // view, a theme, Compact spacing or a set of message colours does to the page and to the menus, the side menus' keys,
-// and at 600 px the side menu in the menu's place.
-import { afterEach, beforeEach, expect, test } from "vitest";
+// the wait before pointing elsewhere closes a side menu, and at 600 px the side menu in the menu's place.
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { SMALL, type View } from "../dom";
 import { showTextSet } from "../theme";
 import { viewButton } from "./view-menu";
@@ -161,4 +161,31 @@ test("at 600 px the side menu takes the menu's place, its back line first, which
   expect(menu.hidden).toBe(false);
   expect(side.hidden).toBe(true);
   expect(document.activeElement).toBe(line("App theme"));
+});
+
+test("pointing at a line without a side menu closes an open side menu after 300 ms; pointing back within the wait keeps it", () => {
+  vi.useFakeTimers();
+  try {
+    const { line, side } = opened(null);
+    const point = (at: Element, kind = "pointerover") => at.dispatchEvent(new Event(kind, { bubbles: kind === "pointerover" }));
+    point(line("App theme"), "pointerenter");
+    expect(side.hidden).toBe(false);
+    point(line("Compact spacing").firstElementChild!);
+    vi.advanceTimersByTime(299);
+    point(side, "pointerenter");
+    vi.advanceTimersByTime(400);
+    expect(side.hidden).toBe(false);
+    point(line("Compact spacing"));
+    vi.advanceTimersByTime(299);
+    point(line("App theme"));
+    point(line("App theme"), "pointerenter");
+    vi.advanceTimersByTime(400);
+    expect(side.hidden).toBe(false);
+    point(line("Compact spacing"));
+    vi.advanceTimersByTime(300);
+    expect(side.hidden).toBe(true);
+    expect(line("App theme").ariaExpanded).toBe("false");
+  } finally {
+    vi.useRealTimers();
+  }
 });

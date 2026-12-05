@@ -25,7 +25,7 @@ import { addCharacter, attach, draft, makePicture, moveHead, removeAttachment, r
 import { addCharacterDialog } from "../library/add-character";
 import { forWork } from "../card/modes";
 import { startDialog } from "./coding";
-import { announce, el } from "../dom";
+import { announce, el, sendOrStop } from "../dom";
 import { menuOn, showLine, type MenuItem } from "../dialogs";
 import { icon } from "../icons";
 import { dictateButton } from "./dictate";
@@ -210,11 +210,7 @@ function offer(s: Screen, c: Composer): void {
 export function drawComposer(s: Screen, c: Composer): void {
   const { characters, messages } = s.view!;
   const stopping = busy(s) || s.drafting !== null;
-  const label = stopping ? wording("gen-stop") : wording("composer-send");
-  if (c.primary.ariaLabel !== label) {
-    c.primary.ariaLabel = label;
-    c.primary.replaceChildren(icon(stopping ? "stop" : "send"));
-  }
+  sendOrStop(c.primary, stopping);
   // Send's tooltip says how much of the context the newest reply's prompt took (the owner, 2026-10-15).
   const context = [...messages].reverse().find((message) => message.context)?.context;
   c.primary.title = stopping ? wording("gen-stop") : context ? wording("composer-tokens-of", { used: context.used, size: context.size }) : wording("composer-send");

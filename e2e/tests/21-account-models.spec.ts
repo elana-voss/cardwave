@@ -69,7 +69,7 @@ test("the settings begin with the chat model that is stored, and “Change” st
   await expect(group(page).locator(".item-label")).toHaveText(["Providers", "Chat", "Images", "Voice", "Search", "Dictation"]);
   await expect(page.locator(".settings-group").last().locator(".item-label").first()).toHaveText("Advanced");
   await page.getByRole("link", { name: /^Advanced/ }).click();
-  await expect(page.locator(".settings-group h2")).toHaveText(["Helper model", "Chat without a character", "Library", "Tools for the AI", "Data", "Model presets", "Prompt presets"]);
+  await expect(page.locator(".settings-group h2")).toHaveText(["Helper model", "Chat without a character", "Tighter prose", "Library", "Tools for the AI", "Data", "Model presets", "Prompt presets"]);
   await expect(line(page, "Helper model")).toBeVisible();
   await page.goBack();
   await expect(says(page)).toHaveText(`tide-1 · ${HERE}`);

@@ -68,7 +68,7 @@ function appearanceGroup(): { node: HTMLElement; read(): void; left(): void } {
   const companion = companionLine((exists) => [figure?.node, size?.node].forEach((line) => line && (line.hidden = !exists)));
   const notice = noticeBox();
   const web = settingSwitch(oneAtATime(notice), LABELS.settings.webPictures, "web_pictures");
-  const fill = lineFiller(notice);
+  const readWeb = lineFiller(notice)(getSettings, web.show);
   // The tabs, this browser's own, on at first (the owner, 2026-11-15); the switch shows them at once.
   const tabs = switchBox({ checked: tabsOn(), ariaLabel: LABELS.settings.tabs });
   tabs.onchange = () => setTabsOn(tabs.checked);
@@ -97,7 +97,7 @@ function appearanceGroup(): { node: HTMLElement; read(): void; left(): void } {
     companion?.read();
     figure?.read();
     size?.read();
-    fill(getSettings, web.show);
+    readWeb();
   };
   read();
   return { node, read, left: () => watching.abort() };
@@ -126,8 +126,8 @@ function dataGroup(home: () => HTMLElement): { node: HTMLElement; read(): void }
   for (const line of backup.nodes) line.hidden = true;
   void account().then(({ local }) => backup.nodes.forEach((line) => (line.hidden = !local)), () => {});
   const fill = lineFiller(notice);
-  fill(getLock, ({ password: on }) => backup.show(on));
-  const read = () => void fill(getSettings, cards.show);
+  fill(getLock, ({ password: on }) => backup.show(on))();
+  const read = fill(getSettings, cards.show);
   read();
   const node = group(
     wording("settings-data"),

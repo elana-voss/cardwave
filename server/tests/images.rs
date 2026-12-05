@@ -619,6 +619,8 @@ async fn a_picture_is_answered_small_and_kept_where_its_time_is_named() {
     let (headers, data) = server.download(&path).await;
     assert_eq!(data, whole);
     assert_eq!(headers["cache-control"], "private, no-cache");
+    let name = format!("inline; filename=\"picture-{message}.jpg\"");
+    assert_eq!(headers["content-disposition"], name);
 
     // One no larger than that is answered as it is.
     let little = says_in(&server, &chat, true).await;

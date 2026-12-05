@@ -64,24 +64,19 @@ fn definition() -> Tool {
     let names = database::names();
     let properties: Map<String, Value> = TAGS
         .iter()
-        .map(
-            |&Tag {
-                 name: field,
-                 description,
-                 ..
-             }| {
-                let values = names.values_of(field);
-                let schema = match field {
-                    "themes" => json!({
-                        "type": "array",
-                        "items": { "type": "string", "enum": values },
-                        "description": description,
-                    }),
-                    _ => json!({ "type": "string", "enum": values, "description": description }),
-                };
-                (field.to_string(), schema)
-            },
-        )
+        .map(|tag @ &Tag { name: field, .. }| {
+            let description = tag.told();
+            let values = names.values_of(field);
+            let schema = match field {
+                "themes" => json!({
+                    "type": "array",
+                    "items": { "type": "string", "enum": values },
+                    "description": description,
+                }),
+                _ => json!({ "type": "string", "enum": values, "description": description }),
+            };
+            (field.to_string(), schema)
+        })
         .collect();
     Tool {
         name: NAME.to_string(),

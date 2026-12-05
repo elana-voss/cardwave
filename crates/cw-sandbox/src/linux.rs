@@ -15,7 +15,9 @@
 //! taken by another meanwhile; where the server itself ends, its keeper
 //! process kills both.
 //! What a command could have written on the server's `PATH` lets a team's
-//! command into nothing (`commands_write`).
+//! command into nothing (`programs.rs`): every command's folder is marked in
+//! the data folder (`Reach.data`) before it runs; without one it runs not.
+//! Its folder is opened once (`Opened`) and all is taken from that handle.
 //! Trap: between fork and exec (`pre_exec`) nothing may allocate or lock:
 //! the ruleset, the filter and the socket the filter's descriptor comes back
 //! by are all made before.
@@ -24,9 +26,12 @@ mod address;
 mod caller;
 mod landlock;
 mod metadata;
+mod programs;
 mod scope;
 mod seccomp;
 mod supervisor;
+#[cfg(test)]
+mod tests;
 
 use std::ffi::OsString;
 use std::net::IpAddr;
@@ -40,11 +45,11 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, bail};
 use cw_core::{Code, Fail};
-use sha2::{Digest, Sha256};
 
 use self::landlock::{DEVICE, READ_EXEC, READ_FILE, Ruleset};
+use self::programs::{mark, own_folders, own_name, programs, rustup};
 use self::scope::Scope;
-use super::{Output, Ran, Reach, allowed, grantable};
+use super::{Output, Ran, Reach};
 
 /// How often the command is looked at while it runs.
 const LOOK: Duration = Duration::from_millis(100);
@@ -81,9 +86,52 @@ pub(super) fn run(
         let fail = Fail::said(Code::NotReadable, "the folder is not there");
         return Err(fail.with("what", "folder_in_task").into());
     }
+    let opened = open(folder)?;
+    run_opened(&opened, command, time, stopped, reach)
+}
+
+/// The command's folder, opened once (`O_PATH`): its check, its marks, its
+/// Landlock rule, the working folder and what it writes are all taken from
+/// this handle, never from its path resolved again, so a link another task's
+/// command puts in its place meanwhile leads the command nowhere.
+struct Opened(std::fs::File);
+
+fn open(folder: &Path) -> anyhow::Result<Opened> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let handle = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_PATH | libc::O_DIRECTORY)
+        .open(folder)
+        .context("the command's folder is not there")?;
+    Ok(Opened(handle))
+}
+
+fn run_opened(
+    opened: &Opened,
+    command: &str,
+    time: Duration,
+    stopped: &AtomicBool,
+    reach: Reach,
+) -> anyhow::Result<Ran> {
+    let inode = opened
+        .0
+        .metadata()
+        .context("the command's folder is not there")?;
+    // Removed meanwhile: its path would be the kernel's "… (deleted)".
+    if std::os::unix::fs::MetadataExt::nlink(&inode) == 0 {
+        bail!("the command's folder is not there");
+    }
+    // The kernel's path of the handle's folder, read as it is, not resolved.
+    let real = std::fs::read_link(format!("/proc/self/fd/{}", opened.0.as_raw_fd()))
+        .context("the command's folder is not there")?;
+    let folder = real.as_path();
+    // No command reaches the marks: its folder neither holds nor is in the
+    // data folder (an unreadable data folder refuses it).
+    cw_library::settings::real_folder_checked(folder, &reach.data)?;
+    mark(folder, &opened.0, &reach.data)?;
     let own = own_folder(folder)?;
     let mut rules = Ruleset::new()?;
-    rules.allow(folder, landlock::every_right())?;
+    rules.allow_handle(&opened.0, landlock::every_right())?;
     rules.allow(&own, landlock::every_right())?;
     for system in SYSTEM_FOLDERS {
         rules.allow(Path::new(system), READ_EXEC)?;
@@ -133,7 +181,7 @@ pub(super) fn run(
         false => (Vec::new(), Vec::new()),
     };
     let filter = seccomp::filter(reach.network, scope::kills());
-    let (child, listener) = spawn(folder, command, &environment, rules, &filter)?;
+    let (child, listener) = spawn(opened.0.as_raw_fd(), command, &environment, rules, &filter)?;
     let output = Output::read(child.reader);
     let done = Arc::new(AtomicBool::new(false));
     supervisor::supervise(
@@ -143,7 +191,7 @@ pub(super) fn run(
             scope: Arc::clone(&child.scope),
             own: own_addresses,
             nameservers,
-            writable: metadata::writable(&[folder, &own]),
+            writable: metadata::writable(folder, &own),
         },
         Arc::clone(&done),
     );
@@ -244,12 +292,13 @@ unsafe fn keep(read: RawFd, kill: Option<RawFd>, group: libc::pid_t) -> ! {
     }
 }
 
-/// Starts `command` held by `rules`, `filter` and its scope; the descriptor
+/// Starts `command` in the folder of the handle `folder`, held by `rules`,
+/// `filter` and its scope; the descriptor
 /// the filter's notices come by. Its process sends its id and that
 /// descriptor, then waits to be let go until a thread of the server's has put
 /// it into its scope (`enter`), as `spawn` returns only once it has run `sh`.
 fn spawn(
-    folder: &Path,
+    folder: RawFd,
     command: &str,
     environment: &[(OsString, OsString)],
     rules: Ruleset,
@@ -271,7 +320,6 @@ fn spawn(
     let mut sh = std::process::Command::new("/bin/sh");
     sh.arg("-c")
         .arg(command)
-        .current_dir(folder)
         .env_clear()
         .envs(environment.iter().map(|(name, value)| (name, value)))
         .stdin(std::process::Stdio::null())
@@ -286,6 +334,10 @@ fn spawn(
                 len: length,
                 filter: instructions as *const seccomp::Instruction,
             };
+            // The working folder by its handle, never its path resolved again.
+            if libc::fchdir(folder) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
             let ruleset = ruleset.take().ok_or(std::io::ErrorKind::InvalidInput)?;
             confine(parent, ruleset, &program, their_end)
         });
@@ -552,176 +604,15 @@ fn wait(
 
 /// The command's own folder, for its temporary files and, for a team's,
 /// what its programs keep: `cardwave/commands/<the folder's hash>` in the
-/// user's cache folder, only the user's.
+/// user's cache folder, only the user's, of the real path `folder`.
 fn own_folder(folder: &Path) -> anyhow::Result<PathBuf> {
-    let folder = folder
-        .canonicalize()
-        .context("the command's folder is not there")?;
     let own = own_folders()
         .context("no cache folder for the command")?
-        .join(own_name(&folder));
+        .join(own_name(folder));
     std::fs::create_dir_all(&own).context("no folder of the command's own")?;
     std::fs::set_permissions(&own, std::fs::Permissions::from_mode(0o700))
         .context("the command's own folder cannot be kept to the user")?;
     Ok(own)
-}
-
-/// The folder of every command's [`own_folder`].
-fn own_folders() -> Option<PathBuf> {
-    let cache = std::env::var_os("XDG_CACHE_HOME")
-        .map(PathBuf::from)
-        .filter(|cache| cache.is_absolute())
-        .or_else(|| std::env::home_dir().map(|home| home.join(".cache")))?;
-    Some(cache.join("cardwave").join("commands"))
-}
-
-/// The name of the [`own_folder`] of commands in the real path `folder`.
-fn own_name(folder: &Path) -> String {
-    let hash = Sha256::digest(folder.as_os_str().as_encoded_bytes());
-    cw_core::hex(&hash[..16])
-}
-
-/// Whether a command could have set where `path` leads or what is there: a
-/// link on the way, or its end, stands in a folder a command ran in, told by
-/// its own folder kept, or in an own folder. Where that cannot be read, yes.
-fn commands_write(path: &Path) -> bool {
-    let Some(own) = own_folders().and_then(|own| own.canonicalize().ok()) else {
-        return true;
-    };
-    let written = |place: &Path| {
-        place.starts_with(&own)
-            || place
-                .ancestors()
-                .any(|folder| own.join(own_name(folder)).exists())
-    };
-    let parts = |path: &Path| -> Vec<OsString> {
-        let parts = path.components().rev();
-        parts.map(|part| part.as_os_str().to_owned()).collect()
-    };
-    let mut place = PathBuf::from("/");
-    let mut rest = parts(path);
-    let mut links = 0;
-    while let Some(part) = rest.pop() {
-        if part == "." {
-            continue;
-        }
-        if part == ".." {
-            place.pop();
-            continue;
-        }
-        let next = place.join(part);
-        match std::fs::read_link(&next) {
-            Ok(target) => {
-                links += 1;
-                // 40: the kernel's most.
-                if links > 40 || written(&place) {
-                    return true;
-                }
-                rest.extend(parts(&target));
-            }
-            Err(_) => place = next,
-        }
-    }
-    written(&place)
-}
-
-/// A folder of the server's `PATH` let in, and what its programs' links lead
-/// to (npm's to `lib/node_modules/npm`, pipx's to its venvs; see [`needed`]).
-struct Granted {
-    folder: PathBuf,
-    /// Whether a command could have written it (see [`commands_write`]): it
-    /// lets in nothing.
-    written: bool,
-    needs: Vec<PathBuf>,
-}
-
-/// The folders of the server's `PATH` a team's command may use.
-fn programs(data: &Path) -> Vec<Granted> {
-    let Some(path) = std::env::var_os("PATH") else {
-        return Vec::new();
-    };
-    std::env::split_paths(&path)
-        .filter(|folder| folder.is_absolute() && grantable(folder, data))
-        .map(|folder| {
-            let mut needs: Vec<PathBuf> = std::fs::read_dir(&folder)
-                .into_iter()
-                .flatten()
-                .flatten()
-                .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_symlink()))
-                .filter_map(|entry| {
-                    let target = entry.path().canonicalize().ok()?;
-                    (runs(&target) && !commands_write(&entry.path())).then_some(target)
-                })
-                .filter_map(|target| needed(&target))
-                .filter(|needed| {
-                    let folder = match needed.is_dir() {
-                        true => needed.as_path(),
-                        false => needed.parent().unwrap_or(needed),
-                    };
-                    allowed(folder, data) && !holds_home(needed)
-                })
-                .collect();
-            needs.sort();
-            needs.dedup();
-            Granted {
-                written: commands_write(&folder),
-                folder,
-                needs,
-            }
-        })
-        .collect()
-}
-
-/// What a program's link in a granted folder needs let in, by the real path
-/// it leads to: the package it is of (npm's `node_modules/<name>` or
-/// `node_modules/@<scope>/<name>`, however deep the file, a Python venv holding `pyvenv.cfg`), else that file alone.
-fn needed(target: &Path) -> Option<PathBuf> {
-    let named = |folder: &Path, starts: char| {
-        folder
-            .file_name()
-            .is_some_and(|name| name.to_string_lossy().starts_with(starts))
-    };
-    let modules = |folder: Option<&Path>| {
-        folder.is_some_and(|folder| folder.file_name() == Some("node_modules".as_ref()))
-    };
-    // Neither a scope nor a `.bin` beside the packages is one.
-    let package = target.ancestors().skip(1).find(|folder| {
-        let up = folder.parent();
-        !named(folder, '@')
-            && !named(folder, '.')
-            && (modules(up) || up.is_some_and(|up| named(up, '@') && modules(up.parent())))
-    });
-    let venv = target.parent()?.parent()?;
-    Some(match package {
-        Some(package) => package.to_path_buf(),
-        None if venv.join("pyvenv.cfg").is_file() => venv.to_path_buf(),
-        None => target.to_path_buf(),
-    })
-}
-
-/// Whether `target` is a program: a file one may run, no folder.
-fn runs(target: &Path) -> bool {
-    std::fs::metadata(target)
-        .is_ok_and(|kind| kind.is_file() && kind.permissions().mode() & 0o111 != 0)
-}
-
-/// Whether `folder` is the user's home folder or holds it.
-fn holds_home(folder: &Path) -> bool {
-    std::env::home_dir()
-        .and_then(|home| home.canonicalize().ok())
-        .is_some_and(|home| home.starts_with(folder))
-}
-
-/// Rustup's own folder where a granted folder holds `rustup`: its programs
-/// there are links to it, which finds the toolchains in `RUSTUP_HOME`.
-fn rustup(granted: &[Granted]) -> Option<PathBuf> {
-    granted
-        .iter()
-        .find(|granted| !granted.written && granted.folder.join("rustup").is_file())?;
-    std::env::var_os("RUSTUP_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::home_dir().map(|home| home.join(".rustup")))
-        .filter(|folder| folder.is_dir())
 }
 
 /// The name servers of `/etc/resolv.conf`.
@@ -764,29 +655,4 @@ fn own_addresses() -> Vec<IpAddr> {
         libc::freeifaddrs(list);
     }
     found
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A link's package is let in only where it is one; else its file alone.
-    #[test]
-    fn a_programs_link_lets_in_its_package_or_its_file_alone() {
-        let root = std::env::temp_dir().join(format!("cw-needed-{}", std::process::id()));
-        let file = |path: &str| {
-            let path = root.join(path);
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(&path, "").unwrap();
-            path
-        };
-        let tool = file("Documents/tools/x");
-        let npm = file("lib/node_modules/npm/bin/npm-cli.js");
-        let black = file("venvs/black/bin/black");
-        file("venvs/black/pyvenv.cfg");
-        assert_eq!(needed(&tool), Some(tool.clone()));
-        assert_eq!(needed(&npm), Some(root.join("lib/node_modules/npm")));
-        assert_eq!(needed(&black), Some(root.join("venvs/black")));
-        std::fs::remove_dir_all(&root).unwrap();
-    }
 }

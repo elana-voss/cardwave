@@ -93,6 +93,12 @@ export const LABELS = {
     get told() {
       return wording("label-advanced-told");
     },
+    get tighten() {
+      return wording("label-advanced-tighten");
+    },
+    get edits() {
+      return wording("label-advanced-edits");
+    },
     get describe() {
       return wording("label-advanced-describe");
     },

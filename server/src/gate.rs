@@ -280,6 +280,7 @@ fn open(
         asks: Mutex::default(),
         events: broadcast::channel(EVENT_BACKLOG).0,
         replies: Mutex::default(),
+        claimed: Mutex::default(),
         activity: Mutex::default(),
         coding: Mutex::default(),
         thumbnails: cw_library::thumbnails::Turns::default(),

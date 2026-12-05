@@ -1,6 +1,7 @@
 //! The app's state: `AppState` and its `Inner` (the parts every module reaches), the
 //! work that a restore or an account's delete waits for (`at_work`), and the
-//! restore's guard (`unless_restored`).
+//! restore's guard (`unless_restored`). `claimed`: the text the pages are served
+//! for a reply whose edit is due, by message id, until the reply's end.
 
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
@@ -65,6 +66,9 @@ pub struct Inner {
     pub(crate) events: broadcast::Sender<api::Pushed>,
     /// The replies being generated, by user and chat, each with what stops it.
     pub(crate) replies: Mutex<Replies>,
+    /// By message, the text a reply whose edit is due (`api::generate`) is
+    /// served with to the pages until it ends; its saved words are not shown.
+    pub(crate) claimed: Mutex<HashMap<i64, String>>,
     /// Held while a chat's activity is read and told (`api::chats::tell_activity`), so each is told in turn.
     pub(crate) activity: Mutex<()>,
     /// The coding tasks that run (`coding::run`).
@@ -171,6 +175,21 @@ impl AppState {
 
     pub(crate) fn replies(&self) -> MutexGuard<'_, Replies> {
         cw_core::lock(&self.replies)
+    }
+
+    pub(crate) fn claimed(&self) -> MutexGuard<'_, HashMap<i64, String>> {
+        cw_core::lock(&self.claimed)
+    }
+
+    /// Puts in `text` the claimed text of the message `id` where its edit is due
+    /// (`claimed`, read under its lock with the message), and answers whether it did:
+    /// every page that reads a message's saved text while it may be written goes through it.
+    pub(crate) fn as_claimed(claimed: &HashMap<i64, String>, id: i64, text: &mut String) -> bool {
+        let Some(shown) = claimed.get(&id) else {
+            return false;
+        };
+        text.clone_from(shown);
+        true
     }
 
     pub(crate) fn web_pictures(&self) -> MutexGuard<'_, HashMap<i64, bool>> {

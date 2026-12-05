@@ -10,6 +10,7 @@
 //! A provider's refusal signal fails at once as `Code::ModelDeclined` ([`declined`]).
 //! A provider that rejects `response_format` (400, 422) is asked once more
 //! without it, which is no try; every other failure is returned at once.
+//! [`once`] is one call of a given prompt in a shape, without tries.
 //! Trap: no limit on a try's time but the silence limit of `client`: a long
 //! answer of a slow model takes longer than `answer`'s limit.
 
@@ -143,6 +144,31 @@ pub async fn ask(
         )
         .with("what", "no_fitting_answer")
     )
+}
+
+/// One answer to `prompt`, read whole, in `shape` where the provider takes it:
+/// one that rejects `response_format` (400, 422) is asked once more without
+/// it. No other try, and the provider's values as they are; reading the text
+/// is the caller's. A refusal signal fails as `Code::ModelDeclined`.
+pub async fn once(
+    http: &Http,
+    provider: &Provider,
+    prompt: &[Message],
+    shape: Shape<'_>,
+) -> anyhow::Result<String> {
+    let (words, ending) = match read(http, provider, prompt, Some(shape)).await {
+        Err(failure) if refused_as_declining(&failure) => {
+            bail!(declining(provider, &failure.to_string()))
+        }
+        Err(failure) if matches!(refusal_of(&failure), Some((400 | 422, _))) => {
+            read(http, provider, prompt, None).await?
+        }
+        read => read?,
+    };
+    match &ending.declined {
+        Some(reason) => bail!(declining(provider, reason)),
+        None => Ok(words),
+    }
 }
 
 /// The call's two messages; `tell` adds the fields to the system message.

@@ -1,3 +1,16 @@
+# 0.4.2
+
+Entri lorebook bisa dirahasiakan dari beberapa karakter, dan model penyunting bisa merapikan balasan karakter sebelum ditampilkan.
+
+- "Pengaturan lain" pada entri lorebook punya "Diketahui oleh": hanya karakter yang kamu sebutkan di sana yang mengenal entri itu. Bila dikosongkan, semua mengenalnya.
+- "Bahasa yang lebih rapi" di Pengaturan › Lanjutan membuat model penyunting memangkas bagian yang longgar dari balasan karakter dalam roleplay sebelum ditampilkan.
+- "Top K" dan "Min P" di Pengaturan › Lanjutan, untuk model di Komputer ini.
+- Jendela pendamping menampilkan Hentikan sebagai ganti Kirim selama balasan ditulis.
+- "Dipakai di balasan ini" menampilkan entri lorebook, memori, dan alat dalam kelompok; kelompok yang panjang menampilkan tiga yang pertama, dan "Tampilkan semua" membuka sisanya.
+- Bila Windows masih memblokir perangkat lain, Akun › Berbagi menyebutkan di mana mengizinkan Cardwave di Windows Firewall.
+- Di Linux, folder yang pernah ditulisi perintah suatu tugas pemrograman tetap tertutup bagi perintah proyek lain setelah cache dibersihkan.
+- Banyak kesalahan kecil diperbaiki.
+
 # 0.4.1
 
 Balasan dimulai lebih cepat dan berakhir semestinya, dan perintah dalam tugas pemrograman dipisahkan lebih ketat.

@@ -12,7 +12,7 @@ use rusqlite::types::Value;
 use rusqlite::{Connection, params, params_from_iter};
 
 use crate::cards::escape_like;
-use crate::search::{rank, stamp_on, stamp_sql, unread_by};
+use crate::search::{stamp_on, unread_by};
 use crate::{Db, json};
 use cw_search as search;
 
@@ -251,7 +251,16 @@ impl Storage for Db {
                 .collect::<rusqlite::Result<_>>()?;
             let stamp = stamp_on(conn, user)?;
             let vectors = self.vectors.cards(conn)?;
-            Ok(rank(&vectors, &ids, &stamp, query).into_iter().collect())
+            Ok(cw_search::rank(
+                vectors
+                    .values()
+                    .map(|p| (p.card, p.model.as_str(), p.embedding.as_slice())),
+                &ids,
+                &stamp,
+                query,
+            )
+            .into_iter()
+            .collect())
         })?)
     }
 
@@ -304,57 +313,32 @@ impl Storage for Db {
     /// The next rows of `search_texts` to read, up to `count`, all of one user, but those whose model's stamp is
     /// in `skip`.
     fn unread_texts(&self, skip: &[String], count: usize) -> anyhow::Result<Option<UnreadRows>> {
-        let skip = serde_json::to_string(skip)?;
-        Ok(self.with(|conn| {
-            // Each user's stamp once, not each row's: the rows read are many and stay.
-            let users: Vec<(i64, String)> = conn
-                .prepare(&format!(
-                    "select id, stamp from (select id, {} as stamp from users u
-                       where exists (select 1 from search_texts s where s.user_id = u.id))
-                     where stamp not in (select value from json_each(?1))",
-                    stamp_sql("u.id")
-                ))?
-                .query_map([&skip], |r| Ok((r.get(0)?, r.get(1)?)))?
-                .collect::<rusqlite::Result<_>>()?;
-            let mut query = conn.prepare(&format!(
-                "select id, title, keys, text from search_texts where user_id = ?1 and {}
-                 order by id limit ?3",
-                unread_by("?2")
-            ))?;
-            for (user, stamp) in users {
-                let rows: Vec<(i64, String)> = query
-                    .query_map(params![user, stamp, count as i64], |r| {
-                        let text = Text {
-                            title: r.get(1)?,
-                            keys: r.get(2)?,
-                            text: r.get(3)?,
-                            ..Default::default()
-                        };
-                        Ok((r.get(0)?, text.read()))
-                    })?
-                    .collect::<rusqlite::Result<_>>()?;
-                if !rows.is_empty() {
-                    return Ok(Some(UnreadRows { user, stamp, rows }));
-                }
-            }
-            Ok(None)
-        })?)
+        let rows = format!(
+            "select id, title, keys, text from search_texts where user_id = ?1 and {}
+             order by id limit ?3",
+            unread_by("?2")
+        );
+        self.unread_rows(
+            skip,
+            "exists (select 1 from search_texts s where s.user_id = u.id)",
+            &rows,
+            count,
+            |r| {
+                let text = Text {
+                    title: r.get(1)?,
+                    keys: r.get(2)?,
+                    text: r.get(3)?,
+                    ..Default::default()
+                };
+                Ok((r.get(0)?, text.read()))
+            },
+        )
     }
 
     /// A lorebook, persona or memory without a row is not counted: rows are written with what they are of and, where
     /// missing, before a start answers (`index_missing`); one that could not be written then is never read.
     fn texts_unread(&self, user: i64) -> anyhow::Result<usize> {
-        let left: i64 = self.with(|conn| {
-            conn.query_row(
-                &format!(
-                    "select count(*) from search_texts where user_id = ?1 and {}",
-                    unread_by("?2")
-                ),
-                params![user, stamp_on(conn, user)?],
-                |r| r.get(0),
-            )
-        })?;
-        Ok(left as usize)
+        self.count_unread("search_texts where user_id = ?1", user)
     }
 
     /// Keeps the vectors of the rows `read` by the model of `stamp` (empty where it could not read one).

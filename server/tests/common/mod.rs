@@ -104,6 +104,22 @@ impl Drop for Folder {
     }
 }
 
+/// The texts of `messages`.
+pub fn texts(messages: &[chats::Message]) -> Vec<&str> {
+    messages.iter().map(|m| m.content.as_str()).collect()
+}
+
+/// Imports the sample card and starts a chat with Mira.
+pub fn chat_with_mira(scratch: &Scratch, persona_id: Option<i64>, greeting: usize) -> i64 {
+    let card = import_whole(&scratch.db, scratch.user, &card_copy()).unwrap();
+    let new = chats::NewChat {
+        characters: &[(card.version_id, "mira")],
+        persona_id,
+        greeting,
+    };
+    chats::create(&scratch.db, scratch.user, &new).unwrap()
+}
+
 /// Imports `file` as a card of `user` with all its characters, as one imported
 /// before a card held one: its files are put back as the file has them.
 pub fn import_whole(db: &Db, user: i64, file: &[u8]) -> anyhow::Result<cards::Imported> {

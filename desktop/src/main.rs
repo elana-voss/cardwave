@@ -244,9 +244,10 @@ fn window<'a>(
     let window = window.on_download(|webview, event| {
         if let tauri::webview::DownloadEvent::Requested { url, destination } = event {
             let named = webview.state::<downloads::Named>();
-            if let Some(path) = named.destination(url.as_str(), destination) {
-                *destination = path;
-            }
+            // A file the page named not keeps the window's name, numbered where it is taken.
+            *destination = named
+                .destination(url.as_str(), destination)
+                .unwrap_or_else(|| downloads::free(destination.clone()));
         }
         true
     });

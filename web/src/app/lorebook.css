@@ -55,6 +55,10 @@
 .key-off {
   display: flex;
 }
+/* A name "Known by" holds that no library character has. */
+.key.gone {
+  color: var(--grey);
+}
 .lore-change {
   padding: var(--s6) var(--s8);
   border: 1px solid var(--rule);

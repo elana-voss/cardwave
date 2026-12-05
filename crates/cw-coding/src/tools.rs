@@ -460,7 +460,8 @@ impl Toolbox {
                 &call.argument("content"),
             )),
             builtin::RUN_COMMAND if self.commands() => {
-                gave(run_command(folder, call.argument("command")).await)
+                let data = app.data_dir().to_path_buf();
+                gave(run_command(folder, data, call.argument("command")).await)
             }
             builtin::MAKE_PICTURE => self.make_picture(app, call).await,
             crate::tools::written::MAKE if self.code => told(self.make(app, call).await),
@@ -701,13 +702,14 @@ async fn read_page(web: &Web, call: &Call) -> Done {
     }
 }
 
-/// Runs `command` in `folder`'s sandbox, at most [`COMMAND_TIME`].
-async fn run_command(folder: PathBuf, command: String) -> anyhow::Result<Gave> {
+/// Runs `command` in `folder`'s sandbox, at most [`COMMAND_TIME`], marking
+/// the folder in the data folder `data` (on Linux).
+async fn run_command(folder: PathBuf, data: PathBuf, command: String) -> anyhow::Result<Gave> {
     // A reply stopped lets this go, and so ends the command.
     let stop = Stop::default();
     let stopped = stop.0.clone();
     let ran = tokio::task::spawn_blocking(move || {
-        cw_sandbox::run(&folder, &command, COMMAND_TIME, &stopped)
+        cw_sandbox::run(&folder, &data, &command, COMMAND_TIME, &stopped)
     })
     .await;
     drop(stop);

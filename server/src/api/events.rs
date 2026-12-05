@@ -65,6 +65,9 @@ pub(crate) enum ReplyEvent {
         /// Why the reply failed, when it did; a provider's own words are its
         /// detail `reason`.
         error: Option<ErrorBody>,
+        /// Each of the hook's registrants (`after`) that left the reply as
+        /// written, and why.
+        notices: Vec<ReplyNotice>,
     },
     /// A reply's call of a tool waits for the user to allow it (`ask`), or no
     /// longer does (`None`).
@@ -73,6 +76,28 @@ pub(crate) enum ReplyEvent {
         message_id: i64,
         ask: Option<cw_coding::tools::ToolAsk>,
     },
+}
+
+/// That a registrant of the hook (`cw_chat::after`) left a reply as written:
+/// who (`fair_copy`), why, and the failure where one was the cause.
+#[derive(Serialize, TS)]
+#[ts(export)]
+pub(crate) struct ReplyNotice {
+    pub by: String,
+    pub why: cw_chat::after::Why,
+    pub error: Option<ErrorBody>,
+}
+
+impl From<cw_chat::after::Notice> for ReplyNotice {
+    fn from(notice: cw_chat::after::Notice) -> Self {
+        Self {
+            by: notice.by.to_string(),
+            why: notice.why,
+            error: notice
+                .failure
+                .map(|failure| super::ApiError::from(failure).body()),
+        }
+    }
 }
 
 /// What an event socket is given: the user an event is for (none: every

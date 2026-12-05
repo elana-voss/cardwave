@@ -154,17 +154,26 @@ test.afterAll(() => provider.close());
 
 const messages = (page: Page) => page.locator(".message");
 
-/** Opens a chat and waits for the server's first word and its `count` messages, and the round pictures beside their names. */
+/**
+ * Marks the chats seen, so no activity mark hangs on which tests opened a chat before: after a failed test the next
+ * runs in a new worker on a new server, whose chats setup left unread.
+ */
+async function allSeen(page: Page): Promise<void> {
+  for (const chat of [solo, group, pair]) expect((await page.request.post(`/api/chats/${chat}/seen`)).ok()).toBe(true);
+}
+
+/** Opens a chat, all of them seen, and waits for the server's first word and its `count` messages, and the round pictures beside their names. */
 async function open(page: Page, chat: number, count: number): Promise<void> {
+  await allSeen(page);
   await goHeard(page, `/#/chats/${chat}`);
   await expect(messages(page)).toHaveCount(count);
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   await expect.poll(() => page.locator("img.avatar").evaluateAll((all: HTMLImageElement[]) => all.every((one) => one.complete && one.naturalWidth > 0))).toBe(true);
 }
 
-/** Opens the list of chats, all of them seen: no activity mark hangs on which tests opened a chat before. */
+/** Opens the list of chats, all of them seen. */
 async function openList(page: Page): Promise<void> {
-  for (const chat of [solo, group, pair]) expect((await page.request.post(`/api/chats/${chat}/seen`)).ok()).toBe(true);
+  await allSeen(page);
   await page.goto("/#/chats");
   await expect(page.locator(".card-row")).toHaveCount(4);
 }

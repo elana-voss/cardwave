@@ -1,14 +1,15 @@
 // What the chat screen does with the server's events: a reply streaming in, the model's thinking before it (one
 // grey line, `showThinking`, gone with the first word), its end, a tool's call that waits,
 // drawn as it will show at its end (`written`), a coding task, what was saved to memory or a memory pass that failed, the chat's mode and its title, lorebooks, personas or the voice changed, a
-// message sent, deleted or put back, the chat changed or a written tool switched in another window, and "Pictures
+// message sent, deleted or put back, a reply an editor left as written (its notice), the chat changed or a written tool switched in another window, and "Pictures
 // from the web" switched in Settings.
 //
 // Traps: events that come while the chat is read wait (`held`); a piece of a reply that does not fit what is
 // known has the chat read anew (`streamed`), which also finds a reply's end missed while the socket was down.
 import type { ServerEvent } from "../api/generated/ServerEvent";
 import { getVoice } from "../api/client";
-import { failureWords, memoryNotKept } from "../language/errors";
+import { failureWords, memoryNotKept, noticeWords } from "../language/errors";
+import { announce } from "../dom";
 import { startDialog } from "./coding";
 import { readWebPictures } from "../narration";
 import { atBottom, failed, filesNow, find, load, personalityNow, show, tell, toBottom, toolsNow, type Screen } from "./screen";
@@ -93,10 +94,19 @@ export function onEvent(s: Screen, event: ServerEvent): void {
   if (event.type === "reply_ended") {
     s.ended.add(event.message_id);
     if (s.thinking?.id === event.message_id) s.thinking = null;
-    // A reply that failed ends the characters' replying by themselves, which the event's drawing shows.
-    if (event.error) {
-      failed(s, failureWords(event.error));
-      end(s);
+    // Told once: a reply that ends while the chat is read is held, and told when it is applied.
+    if (!s.loading) {
+      // A reply that failed ends the characters' replying by themselves, which the event's drawing shows.
+      if (event.error) {
+        failed(s, failureWords(event.error));
+        end(s);
+      } else {
+        // A reply an editor left as written says why: a warning as a failure is, an information at the window's foot.
+        const told = event.notices.map(noticeWords);
+        const warnings = told.filter((each) => each.warning).map((each) => each.words);
+        if (warnings.length) failed(s, warnings.join(" "));
+        for (const each of told) if (!each.warning) announce(each.words);
+      }
     }
   }
   if (s.loading) {

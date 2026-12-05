@@ -1,5 +1,5 @@
 // A group of model lines over the account's providers, as Settings has it in "Models" (Chat and Images, then
-// Voice and Search as `more`) and Settings › Advanced in "Helper model" (Helper). Each line is its kind's model and provider, with "Change", which opens the model picker of that
+// Voice and Search as `more`) and Settings › Advanced in "Helper model" (Helper) and in "Tighter prose" (Edits). Each line is its kind's model and provider, with "Change", which opens the model picker of that
 // kind (kinds.ts). Traps: a reading that comes after a later one is not taken (`latest`); where a kind's model
 // or provider is another after one, what its test came to goes, and the providers' lists of models where a
 // provider's address or key is.
@@ -23,14 +23,13 @@ export type MoreLine = { node: HTMLElement; at(said: string | null, change: (() 
  * picker calls the model), then `more`, each told where its kind is at a provider (`at`: "[model] · [provider]")
  * and, where the account has a provider, given the picker of the kind for its button, whose "This computer" then
  * opens what the line opens on its own (`local`); `foot` last, lines of no kind (Dictation); `onList` is told each
- * list read (Settings' line to Providers). A model taken
- * is stored at once; Chat's and Background's are asked a small question then, at their provider's address with
- * its key: what the test comes to stands in the line. Without a background model its line says the chat model
- * does that work; without a chat model Chat says "Not configured" with "Set up", which opens first run.
+ * list read (Settings' line to Providers); `notice` the group's notice where a `lead` line shares it. A model taken
+ * is stored at once; each but Images' is asked a small question then, at their provider's address with
+ * its key: what the test comes to stands in the line. Without a background or an editing model its line says the
+ * chat model does that work; without a chat model Chat says "Not configured" with "Set up", which opens first run.
  */
-export function modelsGroup(options: { title: string; kinds: [Kind, string][]; lead?: HTMLElement[]; more?: MoreLine[]; foot?: HTMLElement[]; onList?: (now: ProvidersView) => void }): { node: HTMLElement; read(): void } {
-  const { title, lead = [], more = [], foot = [], onList } = options;
-  const notice = noticeBox();
+export function modelsGroup(options: { title: string; kinds: [Kind, string][]; lead?: HTMLElement[]; more?: MoreLine[]; foot?: HTMLElement[]; onList?: (now: ProvidersView) => void; notice?: HTMLElement }): { node: HTMLElement; read(): void } {
+  const { title, lead = [], more = [], foot = [], onList, notice = noticeBox() } = options;
   /** The account's providers and kinds; not set until the server has said. */
   let view: ProvidersView | undefined;
   const lists = catalogs(() => {});
@@ -89,7 +88,7 @@ export function modelsGroup(options: { title: string; kinds: [Kind, string][]; l
       const gone = view.kinds.find((each) => each.kind === kind)?.gone ? wording("models-group-no-longer-offered") : "";
       if (model) shown.show(model + (tested || does), gone || (check?.failed() ?? ""), wording("password-change"));
       else if (kind === "chat") shown.show(wording("models-group-not-configured"), "", wording("downloaded-set-up"));
-      else if (kind === "background") shown.show(chat ? wording("setup-same-as-chat") : wording("models-group-not-configured"), "", wording("password-change"));
+      else if (kind === "background" || kind === "edits") shown.show(chat ? wording("setup-same-as-chat") : wording("models-group-not-configured"), "", wording("password-change"));
       else shown.show(wording("providers-not-set-up"), "", wording("downloaded-set-up"));
     }
   }

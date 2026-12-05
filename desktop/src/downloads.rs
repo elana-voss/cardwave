@@ -33,20 +33,26 @@ impl Named {
         if name.trim_matches('.').is_empty() {
             return None;
         }
-        let folder = chosen.parent()?;
-        let path = folder.join(&name);
-        let named = Path::new(&name);
-        let (stem, extension) = match (named.file_stem(), named.extension()) {
-            (Some(stem), Some(extension)) => (
-                stem.to_string_lossy(),
-                format!(".{}", extension.to_string_lossy()),
-            ),
-            _ => (name.as_str().into(), String::new()),
-        };
-        std::iter::once(path)
-            .chain((1..).map(|n| folder.join(format!("{stem} ({n}){extension}"))))
-            .find(|path| !path.exists())
+        Some(free(chosen.parent()?.join(name)))
     }
+}
+
+/// `path`, or where it is taken "name (1).ext" beside it, the first name free.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn free(path: PathBuf) -> PathBuf {
+    let (Some(folder), Some(stem)) = (path.parent(), path.file_stem()) else {
+        return path;
+    };
+    let stem = stem.to_string_lossy();
+    let extension = path
+        .extension()
+        .map(|extension| format!(".{}", extension.to_string_lossy()))
+        .unwrap_or_default();
+    let numbered = (1..).map(|n| folder.join(format!("{stem} ({n}){extension}")));
+    std::iter::once(path.clone())
+        .chain(numbered)
+        .find(|path| !path.exists())
+        .unwrap_or(path)
 }
 
 #[cfg(test)]
@@ -72,6 +78,9 @@ mod tests {
             named.destination("blob:a", &chosen),
             Some(folder.join("Desk Lamp (1).png"))
         );
+        // A file the page named not (a chat's picture, named by the server) is numbered too.
+        let served = folder.join("Desk Lamp.png");
+        assert_eq!(free(served), folder.join("Desk Lamp (1).png"));
         // Told once: a second file at the address, another address, and a path for a name keep the window's.
         assert_eq!(named.destination("blob:a", &chosen), None);
         named.tell("blob:b".into(), "Other.png".into());

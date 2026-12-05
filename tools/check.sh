@@ -79,7 +79,7 @@ wants() {
 # layers: prints and fails on what breaks the global layer rules (a library named outside the crate that wraps
 # it is the check `crates`'): a handler in server/src/api calling the database itself (`db.x(`), not its area; an
 # error in server/src/api made of a bare sentence, not a code (`cw_core::Fail`); a screen in
-# web/src/views importing another; fetch, WebSocket or EventSource used in web/src outside web/src/api/client.ts;
+# web/src/views importing another; fetch, WebSocket or EventSource used in web/src outside web/src/api/client.ts and client/;
 # a file in docs/ other than CLAUDE.md's four documents, the tickets of docs/tickets/ and the readme's screenshots; a call in crates/ made keyed and sent past cw_provider's `send` in one go (a `let` between hides it), which
 # puts Cardwave's name on it; a control in web/src greyed past off.ts (`.disabled =`, `disabled:`, `ariaDisabled`).
 # stylesheet: stylelint on each CSS file, then on app.css and app/*.css as one, as the duplicate-selector rule sees one
@@ -95,7 +95,7 @@ layers() {
     grep -rlPz '(anyhow!|bail!|\.context)\(\s*"|ensure!\([^;]*?,\s*"[^"]*"\s*,?\s*\);' server/src/api
     grep -rlPz '\bkeyed\([^;]*?\.send\(\)' crates --include=*.rs
     grep -nE "from ['\"](\./|\.\./views/)" web/src/views/*.ts | grep -v '\.test\.ts:'
-    grep -rnE '\bfetch\(|\bWebSocket\b|\bEventSource\b' web/src --include=*.ts | grep -v '^web/src/api/client\.ts:'
+    grep -rnE '\bfetch\(|\bWebSocket\b|\bEventSource\b' web/src --include=*.ts | grep -vE '^web/src/api/client(\.ts:|/[a-z]+\.ts:)'
     # A control is greyed through off.ts alone, which says why (a menu line by dialogs.ts, in its grey sub-line).
     grep -rnE '\.disabled =|\bdisabled:|[{,] *disabled *[,}]|ariaDisabled|Attribute\("(aria-)?disabled"' web/src --include=*.ts | grep -vE '^web/src/(off|dialogs)\.ts:|\.test\.ts:'
   } )

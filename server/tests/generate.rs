@@ -34,6 +34,8 @@ async fn the_provider_is_kept_without_showing_its_key() {
         json!({ "api_key": "sk two words" }),
         json!({ "sampling": { "temperature": 2.5 } }),
         json!({ "sampling": { "context_size": 100 } }),
+        json!({ "sampling": { "top_k": 1001 } }),
+        json!({ "sampling": { "min_p": 1.1 } }),
     ] {
         assert_eq!(set(wrong.clone()).await.0, 400, "{wrong}");
     }
@@ -49,7 +51,7 @@ async fn the_provider_is_kept_without_showing_its_key() {
         "has_key": true,
         "key_end": null,
         "sampling": {
-            "context_size": null, "temperature": null, "top_p": 0.9,
+            "context_size": null, "temperature": null, "top_p": 0.9, "top_k": null, "min_p": null,
             "frequency_penalty": null, "presence_penalty": null, "seed": null,
         },
         "name": null,

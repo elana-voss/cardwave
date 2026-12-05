@@ -616,3 +616,36 @@ button.task-step {
   min-width: var(--s24);
   border-top: 1px solid var(--rule);
 }
+
+/* "Used in this reply" in groups (boards "Chat · used in this reply", "Chat · memories read and memorized", their
+   rules design/used-groups.css): a small grey heading, with its count and the chevron "Show all" from four lines,
+   over its lines; "Memorized from this reply" folds in its own heading's line. The whole heading line opens. */
+.used-groups .item {
+  border: 0;
+  min-height: 0;
+}
+
+.used-groups .used-head {
+  justify-content: space-between;
+  align-items: center;
+  min-height: 32px;
+  padding: var(--s4) var(--s4) 0 var(--s12);
+}
+
+.used-groups .used-head:not(:first-child) {
+  border-top: 1px solid var(--page);
+  margin-top: var(--s6);
+}
+
+.used-groups .used-line {
+  padding: var(--s6) var(--s12);
+}
+
+/* The last line shown, also where the rest of its group is folded away. */
+.used-groups .used-line:nth-last-child(1 of :not([hidden])) {
+  padding-bottom: var(--s10);
+}
+
+.used-head.folds {
+  cursor: pointer;
+}

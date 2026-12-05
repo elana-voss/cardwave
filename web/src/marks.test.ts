@@ -135,11 +135,10 @@ test("crossing runs of asterisks: the later ends with the earlier, its own sign 
 });
 
 test("a bracket left open around many pictures is read in time that grows with its length", () => {
-  const text = `[${"![a](b)".repeat(28)}]`;
-  const start = performance.now();
+  // 40 pictures would take minutes if the reading were exponential (2^40 steps); the test's own timeout fails it then.
+  const text = `[${"![a](b)".repeat(40)}]`;
   expect(marks(text)).toBe(text);
-  expect(performance.now() - start).toBeLessThan(500);
-});
+}, 10000);
 
 test("a fence that is closed is one block, its lines after '> ' code; one left open holds no quotation block", () => {
   const fence = "```\necho *a*\n> out.txt\necho b\n```";

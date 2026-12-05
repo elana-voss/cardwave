@@ -5,7 +5,7 @@
 // and `oneAtATime`, which runs a screen's actions and shows why one failed in `noticeBox`; the readings of a list
 // (`latest`, `newest`); `announce`, the notice at the bottom with "Undo", and `copyText`, which says so; `titled`,
 // which names a screen's tab; `crumbs`, a page's path; the small parts (`headButton`, a page head's button whose words a narrow window cuts, `iconButton`, `lineButton`, `segmented`, `savedChoice`, `searchField`, `suggest`,
-// `selectField`, the app's own select, `typingDots`, `pill`, `closeButton`, `item`, `tabs`, `changesBar`, `fileField`, `atMost`,
+// `selectField`, the app's own select, `typingDots`, `pill`, `closeButton`, `sendOrStop`, a message field's Send drawn as Stop, `item`, `tabs`, `changesBar`, `fileField`, `atMost`,
 // `moreOpener`, which shows and hides "More settings" or "Details", and opens for a wrong field), a settings page's `group`; `suggest` with readable names
 // shows each value (a model's ID) only on hover; the window's width (`SMALL`, 600 px or less, `NARROW`, 960 px or less, `WIDE`, 1200 px
 // or more).
@@ -399,7 +399,7 @@ export function selectField(
  * mark another. With `label`, a line shows the value's label with the value in
  * grey under it (`.opt.two`).
  */
-export function suggest(input: HTMLInputElement, from: (typed: string) => string[], inside = false, chosen?: string, label?: (value: string) => string): { node: HTMLElement; list: HTMLElement; open(): void; typed(): string } {
+export function suggest(input: HTMLInputElement, from: (typed: string) => string[], inside = false, chosen?: string, label?: (value: string) => string): { node: HTMLElement; list: HTMLElement; open(): void; shut(): void; typed(): string } {
   const list = el("div", { id: `${input.name}-offered`, className: "kind-list", role: "listbox", hidden: true });
   input.role = "combobox";
   input.ariaAutoComplete = "list";
@@ -476,7 +476,12 @@ export function suggest(input: HTMLInputElement, from: (typed: string) => string
   };
   show(false);
   if (inside) list.classList.add("inside");
-  return { node: el("div", { className: "suggest rel flex f-grow" }, input, !inside && list), list, open: () => show(true), typed: () => (input.value === typed ? typed : "") };
+  // `shut` is for a caller that empties the field by code, which sends no `input` the list hears.
+  const shut = () => {
+    typed = null;
+    show(false);
+  };
+  return { node: el("div", { className: "suggest rel flex f-grow" }, input, !inside && list), list, open: () => show(true), shut, typed: () => (input.value === typed ? typed : "") };
 }
 
 /**
@@ -560,6 +565,14 @@ export function crumbs(...path: (readonly [string, string] | string | Node)[]): 
 }
 
 export const closeButton = (size?: number) => el("button", { type: "button", className: "quiet icon btn btn-quiet btn-icon", ariaLabel: wording("window-close") }, icon("close", size));
+
+/** Draws a message field's Send as Stop while a reply is written, and back; its icon is drawn anew only on a change. */
+export function sendOrStop(button: HTMLButtonElement, stopping: boolean, size?: number): void {
+  const label = stopping ? wording("gen-stop") : wording("composer-send");
+  if (button.ariaLabel === label) return;
+  button.ariaLabel = label;
+  button.replaceChildren(icon(stopping ? "stop" : "send", size));
+}
 
 /** A pill: a small grey button that is light blue while it is `pressed`, which says that it is the choice made, or one of them. */
 export function pill(label: string, pressed: boolean, press: () => void): HTMLButtonElement {

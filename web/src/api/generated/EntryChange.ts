@@ -6,4 +6,8 @@ import type { Trigger } from "./Trigger";
  * What is changed of an entry; what is left out stays as it is. For a new
  * entry it is what the entry begins with.
  */
-export type EntryChange = { name?: string, trigger?: Trigger, keywords?: Array<string>, content?: string, enabled?: boolean, at_depth?: boolean, depth?: number, order?: number, secondary?: Array<string>, logic?: SelectiveLogic, probability?: number, scan_depth?: number, case_sensitive?: boolean, whole_words?: boolean, };
+export type EntryChange = { name?: string, trigger?: Trigger, keywords?: Array<string>, content?: string, enabled?: boolean, at_depth?: boolean, depth?: number, order?: number, secondary?: Array<string>, logic?: SelectiveLogic, probability?: number, scan_depth?: number, case_sensitive?: boolean, whole_words?: boolean, 
+/**
+ * The names of the characters who know it; empty for everyone.
+ */
+known_by?: Array<string>, };

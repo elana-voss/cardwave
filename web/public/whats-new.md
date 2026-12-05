@@ -1,3 +1,16 @@
+# 0.4.2
+
+Lorebook entries can be kept secret from some characters, and an editing model can tighten a character's reply before it shows.
+
+- A lorebook entry's "More settings" has "Known by": only the characters you name there know the entry. Left empty, everyone knows it.
+- "Tighter prose" in Settings › Advanced has the editing model cut what is loose in a character's reply in a roleplay before it shows.
+- "Top K" and "Min P" in Settings › Advanced, for models on This computer.
+- The companion's window shows Stop in place of Send while a reply is written.
+- "Used in this reply" shows the lorebook entries, memories and tools in groups; a long group shows its first three, and "Show all" opens the rest.
+- When Windows still blocks other devices, Account › Sharing says where to allow Cardwave in Windows Firewall.
+- On Linux, a folder that a Coding task's commands wrote in stays closed to other projects' commands after the cache is cleared.
+- Many smaller faults are fixed.
+
 # 0.4.1
 
 Replies start sooner and end as they should, and commands in Coding tasks are sealed off more tightly.

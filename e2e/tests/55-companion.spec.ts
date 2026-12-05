@@ -61,6 +61,22 @@ test("a double-click opens the compact chat with the companion, and its reply ha
   await expect(chat).toBeHidden();
 });
 
+test("the compact chat's Send is Stop while a reply is written, and stops it", async ({ page, request }) => {
+  await companion(request);
+  await open(page);
+  await page.locator("canvas.companion-figure").dblclick();
+  const chat = page.getByRole("dialog", { name: "Chat with your companion" });
+  await expect(chat.locator(".bubble")).toHaveText(["Hello."]);
+  const held = api.hold(["The tide turns", " tonight."]);
+  await chat.getByPlaceholder("Message Gwen").fill("Why tonight?");
+  await chat.getByPlaceholder("Message Gwen").press("Enter");
+  await expect(chat.locator(".bubble").last()).toHaveText("The tide turns");
+  await chat.getByRole("button", { name: "Stop" }).click();
+  await expect(chat.getByRole("button", { name: "Send" })).toBeVisible();
+  held.release();
+  await expect(chat.locator(".bubble").last()).toHaveText("The tide turns");
+});
+
 test("the companion does what it is told through its interface, and its state says so after each step", async ({ page, request, context }) => {
   await companion(request);
   await page.clock.install();

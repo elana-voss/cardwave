@@ -1,22 +1,19 @@
 //! Replies from the model, streamed into a new message and pushed over the
 //! event socket; one at a time per chat, stoppable. A reply: `pick_mode`,
-//! `claim`, `memory::recall`, `build` (tools, then `chats::reply`'s prompt;
-//! none where the server refused tools: `toolless`, kept in
-//! `Http::refusals`; the companion's bubble:
-//! `Building::bubble`); `turn::next` picks the speaker where none is named.
-//! Its rounds, with cache marks where the prompt's steady start ends
-//! (`BuiltPrompt::cache_at`), are in `rounds`, saved and pushed in `stream`;
-//! a round is held to the Reply length unless the model thinks
-//! (`Provider::limited`) or a tool not of the chat is offered. A call to allow
-//! waits in `AppState::asks` for `answer`. `writer::finish` keeps the end: a
-//! reply cut off or not ended is trimmed (`trim::kept`, `ReplyEnd::trims`).
-//! The reply keeps its model (`set_model`), times (`chats::Times`) and the
-//! provider's count of its first round's prompt (`chats::save_reported`),
-//! whose ratio to the estimate fits the chat's next prompts (`chats::window`).
-//! `draft` (`POST /api/chats/{id}/draft`) is the message field's text alone,
-//! asked once, unmarked, trimmed only where the provider said it was cut off; a draft and a continued reply take a `direction`.
-//! A chat model that sees no picture gets each as its description
-//! (`attachments::blind`, asked only of a chat with pictures).
+//! `claim`, `memory::recall`, `build` (tools, the prompt of `chats::reply`;
+//! `toolless` where the server refused tools); `turn::next` picks the speaker.
+//! Its rounds are in `rounds` (held to the Reply length unless the model
+//! thinks, `Provider::limited`), saved and pushed in `stream`; a call to allow
+//! waits in `AppState::asks` for `answer`. Its end is trimmed (`trim::kept`),
+//! passes the hook (`cw_chat::after`, FairCopy: `edit_reply`, raced against the
+//! stop, dropped where the message changed) and is kept by `writer::finish`
+//! (model, times, the provider's count of the prompt). A reply to be edited is
+//! saved as it comes but not pushed; until its end the pages are served its
+//! text as claimed (`AppState::claimed`: empty, or a continue's old text;
+//! `Claim` takes it off however the writer's task ends).
+//! `draft` (`POST /api/chats/{id}/draft`): the message field's text alone,
+//! asked once. A chat model that sees no picture gets its description
+//! (`attachments::blind`).
 //! Trap: the provider's window is settled first (`AppState::settled`).
 
 use std::collections::HashMap;
@@ -27,6 +24,10 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::post;
 use axum::{Extension, Json, Router};
+use cw_chat::after::{
+    self, Notice, Why,
+    fair_copy::{self, FairCopy},
+};
 use cw_chat::assistant;
 use cw_chat::chats::reply;
 use cw_chat::chats::{self, Chat, Message, MessageView, NewMessage, turn};
@@ -150,6 +151,9 @@ struct Job {
     /// (`reply::prompt_for`), which the provider's count goes beside; none for a
     /// continued reply, whose prompt is not the one kept.
     fitted: Option<chats::Fitted>,
+    /// Where the reply passes the hook (`after::edited`): the edit model and
+    /// the user's last message before the reply, or the fault reading them.
+    edit: Option<anyhow::Result<(Provider, String)>>,
 }
 
 /// Starts a reply in the chat and answers with its message, which is empty and
@@ -438,10 +442,13 @@ fn build(db: &Db, claimed: Claimed, building: Building) -> anyhow::Result<(Job, 
         )?;
         chats::set_model(db, user, reply.id, &provider.model, &whose)?;
         let message = chats::view(db, user, reply.id)?;
-        Ok((prompt, fitted, message, toolbox))
+        let on = settings::get(db, user)?.fair_copy;
+        let edit = after::edited(on, card_id, mode.as_deref(), code)
+            .then(|| edit_of(db, user, chat.id, reply.parent_id));
+        Ok((prompt, fitted, message, toolbox, edit))
     })();
     // Without a prompt there is no reply; a continued one keeps what it had.
-    let (prompt, fitted, message, toolbox) =
+    let (prompt, fitted, message, toolbox, edit) =
         made.inspect_err(|_| let_go(db, user, &reply, head_before, &before))?;
     let provider = provider.limited(length);
     Ok((
@@ -458,9 +465,21 @@ fn build(db: &Db, claimed: Claimed, building: Building) -> anyhow::Result<(Job, 
             toolbox,
             others,
             fitted,
+            edit,
         },
         message,
     ))
+}
+
+/// The edit model and the user's last message before the reply (`parent`).
+fn edit_of(
+    db: &Db,
+    user: i64,
+    chat_id: i64,
+    parent: Option<i64>,
+) -> anyhow::Result<(Provider, String)> {
+    let provider = provider::for_edits(db, user)?.ok_or(NotFound("chat model"))?;
+    Ok((provider, after::user_before(db, chat_id, parent)?))
 }
 
 /// The prompt of a reply: the continuation of the one begun where `continuing`, else a
@@ -585,15 +604,23 @@ fn tools_of(
 async fn write_reply(writer: Writer, mut job: Job) {
     let messages = std::mem::take(&mut job.messages);
     let mut content = std::mem::take(&mut job.before);
+    // Pages are served what the message held while a reply to be edited is written.
+    let state = writer.state.clone();
+    if job.edit.is_some() {
+        state.claimed().insert(job.message_id, content.clone());
+    }
+    // Where its end could not run its save, or the task died, the claim goes all the same.
+    let _claim = Claim(state.clone(), job.message_id);
     // A continued reply's own words are trimmed alone.
     let from = content.len();
     let mut made = Vec::new();
     let mut pushed = Pushed::new(&content);
+    pushed.withheld = job.edit.is_some();
     let mut first = chats::FirstRound::default();
     let reply = (&mut pushed, &mut content, &mut made);
     let began = Instant::now();
     let read = rounds::read_reply(&writer, &job, messages, reply, &mut first).await;
-    let (end, failure) = match read {
+    let (end, mut failure) = match read {
         Ok(end) => (end, None),
         Err(failure) => (ReplyEnd::Failed, Some(failure)),
     };
@@ -602,7 +629,35 @@ async fn write_reply(writer: Writer, mut job: Job) {
         first.reported = None;
     }
     let kept = trim::kept(&content, from, end.trims()).into_owned();
-    let added = kept.get(from..).is_some_and(|own| !own.trim().is_empty());
+    // The reply's figures are the chat model's, taken before the hook.
+    let ended = Instant::now();
+    // A reply stopped, failed or of no words is kept as it is; a continue that
+    // added no words is edited whole too (the parent's Decisions).
+    let no_words = failure
+        .as_ref()
+        .and_then(cw_core::coded)
+        .is_some_and(|fail| fail.code == Code::NoText);
+    let due = (failure.is_none() || no_words) && end != ReplyEnd::Stopped;
+    let (kept, notices) = match job.edit.take() {
+        Some(edit) if due && !kept.trim().is_empty() => {
+            // All of it saved, the edit is dropped where the message changed meanwhile.
+            // A failed save leaves less than `content` there, which drops it too.
+            let _ = pushed.flush(&writer, job.message_id, &content).await;
+            let held = (job.message_id, content.as_str());
+            let written = kept.clone();
+            let (edited, notices) = edit_reply(&writer, held, edit, kept).await;
+            // An edited reply is no longer one of no words.
+            if edited != written {
+                failure = None;
+            }
+            (edited, notices)
+        }
+        _ => (kept, Vec::new()),
+    };
+    // New to the user where the final text differs from what the message had before
+    // (all of a new reply's): an edit that rewrote a continue of no words too.
+    let before = content.get(..from).unwrap_or_default();
+    let added = kept.trim() != before.trim();
     let read = Read {
         content: kept,
         added,
@@ -610,10 +665,75 @@ async fn write_reply(writer: Writer, mut job: Job) {
         made,
         pushed,
         began,
+        ended,
         failure,
         first,
+        notices,
     };
     writer::finish(writer, job, read).await;
+}
+
+/// A reply's claim (`AppState::claimed`) on its message, taken off when dropped.
+struct Claim(AppState, i64);
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        self.0.claimed().remove(&self.1);
+    }
+}
+
+/// Passes the reply `kept` through the hook's registrants (FairCopy, with the
+/// edit model and the user's last message of `edit`), unless the user stops it
+/// first, which keeps the reply as written; so does a message deleted or
+/// changed meanwhile (it no longer holds `held`), which drops the edit.
+async fn edit_reply(
+    writer: &Writer,
+    (message_id, held): (i64, &str),
+    edit: anyhow::Result<(Provider, String)>,
+    kept: String,
+) -> (String, Vec<Notice>) {
+    let stopped = writer.stop.notified();
+    let edited = async {
+        let (provider, user_said) = match edit {
+            Ok(edit) => edit,
+            Err(failure) => return (kept.clone(), vec![notice(Why::OwnFault, failure)]),
+        };
+        let provider = match writer.state.settled(provider).await {
+            Ok(provider) => provider,
+            Err(failure) => return (kept.clone(), vec![notice(Why::Failed, failure)]),
+        };
+        let http = writer.state.http.clone();
+        let registrants: Vec<Box<dyn after::Registrant>> =
+            vec![Box::new(FairCopy::new(http, provider, user_said))];
+        after::run(&registrants, kept.clone()).await
+    };
+    let (text, notices) = tokio::select! {
+        biased;
+        _ = stopped => return (kept, Vec::new()),
+        edited = edited => edited,
+    };
+    for notice in &notices {
+        if let Some(failure) = &notice.failure {
+            tracing::warn!("{} left a reply as written: {failure:#}", notice.by);
+        }
+    }
+    let (state, user) = (&writer.state, writer.user);
+    let now = state
+        .work(move |db| Ok(chats::view(db, user, message_id)?.message.content))
+        .await;
+    match now {
+        Ok(now) if now == held => (text, notices),
+        _ => (kept, Vec::new()),
+    }
+}
+
+/// FairCopy's notice that it left the reply as written for `why`.
+fn notice(why: Why, failure: anyhow::Error) -> Notice {
+    Notice {
+        by: fair_copy::NAME,
+        why,
+        failure: Some(failure),
+    }
 }
 
 /// Answers the call of a tool that waits in the chat.
@@ -664,6 +784,7 @@ async fn stop(
                         fresh: message.is_some(),
                         message: message.map(Box::new),
                         error: None,
+                        notices: Vec::new(),
                     },
                 );
             }

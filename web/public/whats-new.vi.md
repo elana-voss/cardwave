@@ -1,3 +1,16 @@
+# 0.4.2
+
+Mục lorebook có thể được giữ bí mật với một số nhân vật, và mô hình biên tập có thể làm gọn câu trả lời của nhân vật trước khi hiện ra.
+
+- "Cài đặt khác" của một mục lorebook có "Ai biết": chỉ những nhân vật bạn nêu tên ở đó mới biết mục này. Để trống thì ai cũng biết.
+- "Câu chữ gọn hơn" trong Cài đặt › Nâng cao khiến mô hình biên tập cắt phần lỏng lẻo trong câu trả lời của nhân vật khi nhập vai trước khi hiện ra.
+- "Top K" và "Min P" trong Cài đặt › Nâng cao, cho các mô hình trên Máy tính này.
+- Cửa sổ của bạn đồng hành hiện Dừng thay cho Gửi trong lúc câu trả lời đang được viết.
+- "Đã dùng ở câu trả lời này" hiện các mục lorebook, ký ức và công cụ theo nhóm; nhóm dài hiện ba mục đầu, và "Hiện tất cả" mở phần còn lại.
+- Khi Windows vẫn chặn các thiết bị khác, Tài khoản › Chia sẻ cho biết nơi cho phép Cardwave trong Tường lửa Windows.
+- Trên Linux, thư mục mà lệnh của một tác vụ lập trình đã ghi vào vẫn đóng với lệnh của các dự án khác sau khi bộ nhớ đệm được xóa.
+- Đã sửa nhiều lỗi nhỏ.
+
 # 0.4.1
 
 Câu trả lời bắt đầu sớm hơn và kết thúc đúng như cần, và lệnh trong tác vụ lập trình được cách ly chặt hơn.

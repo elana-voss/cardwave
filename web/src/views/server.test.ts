@@ -31,28 +31,33 @@ test("a Tailscale address is shown from anywhere, and without one how to get it"
   expect(near.querySelector<HTMLAnchorElement>("p a")?.href).toBe("https://tailscale.com/download");
 });
 
-test("where Windows Firewall blocks other devices, a line says so and its button allows them", async () => {
+test("where Windows Firewall blocks other devices, a line says so and its button allows them; still blocked, where to allow it", async () => {
   const blocked = { on: true, address: "http://192.168.1.20:8477/", anywhere: null, blocked: true };
   const tick = () => new Promise((done) => setTimeout(done));
   vi.mocked(getNetwork).mockResolvedValue(blocked);
   const { node, left } = devicesGroup(() => document.body);
   await tick();
   const allow = [...node.querySelectorAll("button")].find((button) => button.textContent === wording("server-firewall-allow"))!;
-  const says = () => [visible(node, wording("server-firewall-blocks")), visible(node, wording("server-firewall-still")), !allow.hidden];
-  expect(says()).toEqual([true, false, true]);
+  const says = () => [
+    visible(node, wording("server-firewall-blocks")),
+    visible(node, wording("server-firewall-still")),
+    !allow.hidden,
+    visible(node, wording("server-firewall-allow-here")),
+  ];
+  expect(says()).toEqual([true, false, true, false]);
 
   // Declined, the reason stands in the group's red line and the button stays.
   vi.mocked(allowInFirewall).mockRejectedValueOnce(new Error("declined"));
   allow.click();
   await tick();
   expect(node.querySelector(".note")?.textContent).toContain("Declined");
-  expect(says()).toEqual([true, false, true]);
+  expect(says()).toEqual([true, false, true, false]);
 
-  // Still blocked after the permission, the button would do nothing.
+  // Still blocked after the permission, the button would do nothing; a grey line says where to allow Cardwave.
   vi.mocked(allowInFirewall).mockResolvedValueOnce(blocked);
   allow.click();
   await tick();
-  expect(says()).toEqual([false, true, false]);
+  expect(says()).toEqual([false, true, false, true]);
 
   // Let through in Windows, it shows at the window's focus; and a later block offers the button again.
   for (const [now, shows] of [[false, [false, false]], [true, [true, true]]] as const) {

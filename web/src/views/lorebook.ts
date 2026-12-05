@@ -24,6 +24,7 @@ import { icon } from "../icons";
 import { archiveLine, deleteLine, exported, starButton, undoable } from "../library/library-actions";
 import { lorebookAddress, ownLines } from "../card/lore-own";
 import { loreTools } from "../lorebook/lore-tools";
+import { libraryNames } from "../lorebook/known-by";
 import { aboutDialog } from "../lorebook/lorebook-dialog";
 import { address, current, drawEntry, linkOf, saveEntry, under, type Book } from "../lorebook/lorebook-entry";
 import { wording } from "../language/language";
@@ -115,6 +116,7 @@ function editor(of: LoreOf): Editor {
     base,
     at: entryOf(location.hash),
     book: null,
+    characters: [],
     more: false,
     drawn: undefined,
     queue: Promise.resolve(),
@@ -152,11 +154,13 @@ function editor(of: LoreOf): Editor {
  */
 async function reload(b: Editor): Promise<void> {
   const mine = b.readings.ask();
-  const read = await getLorebookEdit(b.of);
+  // The library's characters once, with the first reading (a list that fails stops nothing): "Known by" offers their names.
+  const [read, names] = await Promise.all([getLorebookEdit(b.of), b.book === null ? libraryNames() : undefined]);
   // A later reading was taken already: this one is older.
   if (!b.readings.take(mine)) return;
   const first = b.book === null;
   b.book = read;
+  if (first) b.characters = names ?? null;
   b.name.textContent = read.name;
   titled(b.node, read.name);
   for (const one of [b.about, b.add]) setOff(one, null);

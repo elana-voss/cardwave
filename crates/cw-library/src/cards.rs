@@ -416,11 +416,14 @@ pub fn tag_counts(db: &dyn Storage, user: i64, find: &Find<'_>) -> anyhow::Resul
 }
 
 /// What a name is put in order by: its letters without their case and their
-/// marks, so that "Émile" stands beside "Emil" and not after "Zoe".
+/// marks, so that "Émile" stands beside "Emil" and not after "Zoe"; a final
+/// sigma (ς) is σ, as in Unicode's case folding, so that a name in capitals
+/// is the name in small letters.
 pub fn name_order(name: &str) -> String {
     name.nfd()
         .filter(|letter| !is_combining_mark(*letter))
         .flat_map(char::to_lowercase)
+        .map(|letter| if letter == 'ς' { 'σ' } else { letter })
         .collect()
 }
 
@@ -428,9 +431,8 @@ pub fn name_order(name: &str) -> String {
 /// tool's `plainKey`): its letters alone, without case and marks, those no mark
 /// is taken from as they are written in plain letters, so that "Søren" is "Soren".
 pub fn plain_name(name: &str) -> String {
-    let letters: String = name.nfd().filter(|c| !is_combining_mark(*c)).collect();
     let mut plain = String::new();
-    for letter in letters.to_lowercase().chars() {
+    for letter in name_order(name).chars() {
         match letter {
             'đ' | 'ð' => plain.push('d'),
             'ø' => plain.push('o'),
@@ -681,4 +683,18 @@ pub trait Storage:
         card_id: i64,
         picture: i64,
     ) -> anyhow::Result<Option<Vec<u8>>>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A Greek name in capitals is the same name in small letters: a final
+    /// sigma is σ in both keys, as Unicode's case folding has it.
+    #[test]
+    fn a_final_sigma_is_the_same_letter_in_both_keys() {
+        assert_eq!(plain_name("ΟΔΥΣΣΕΥΣ"), plain_name("Οδυσσεύς"));
+        assert_eq!(name_order("ΟΔΥΣΣΕΥΣ"), name_order("Οδυσσεύς"));
+        assert_eq!(plain_name("Søren Ærø"), "sorenaero");
+    }
 }

@@ -1,32 +1,32 @@
 // The companion's compact chat (board "Companion window"): a box beside the figure with the character's round and
 // name, "Open in Cardwave", the speaker that mutes reading aloud (kept with the settings, `muted`; grey while no
 // voice is set up), More (the figure's menu) and Close, the chat's messages as bubbles (a sent quote above its words, ../chat/quote.ts), and the message field without
-// "+". Its parts: finding the chat (`chatFinder`), the voice (`boxVoice`) and the server's events (`onEvent`). It is
+// "+", its Send drawn as Stop while a reply the server can stop is written (dom.ts `sendOrStop`; Enter never stops). Its parts: finding the chat (`chatFinder`), the voice (`boxVoice`) and the server's events (`onEvent`). It is
 // the newest chat with the companion's card, or a new one started with the card's first character when there is
 // none. A reply streams in by the event socket, as in the chat's screen (views/chat.ts), and what the box does is
 // told as the figure's mood: listening while the user types, thinking until the reply's first words, talking while
 // they come and while the reply it asked for is read aloud in the card's voice, where the voice is set up and not muted (the
-// lips move with it, figure.ts; a reply no voice will read has its letters told as they come, `talks`, for lips.ts);
+// lips move with it, figure.ts; a reply no voice will read has its letters told as they come, `talks`, for lips.ts; an edited one, which streams nothing, whole at its end);
 // a reply that ended is told too (`replied`), for the animator. A reply cut off or broken off says so under its bubble
-// (ending.ts), with no "Continue this reply", which the box has for no reply. A memory pass that failed is told in
-// the status line, as a reply's failure is. The chat is seen (`seen`) while the box shows it: when read and at a reply's end.
+// (ending.ts), with no "Continue this reply", which the box has for no reply. A memory pass that failed, and why an editor left
+// a reply as written, are told in the status line, as a reply's failure is. The chat is seen (`seen`) while the box shows it: when read and at a reply's end.
 //
 // Traps: the box is made before its chat is known (`open` finds it, once, also when opened twice at once); an event of another chat, or one that
 // comes while the chat is read, is let go, as the reply's end brings the whole message; a message sent or deleted in
 // another window has the chat read anew, unless a reply of this box is under way; the events `chat` and `trash` and a failed
 // search have the chat found anew, and the second `hello` (the socket came back) ends a reply whose end was not heard.
-import { avatarUrl, cardChats, changeCompanion, generate, getCard, getChat, getSettings, getVoice, seeChat, sendMessage, startChat } from "../api/client";
+import { avatarUrl, cardChats, changeCompanion, generate, getCard, getChat, getSettings, getVoice, seeChat, sendMessage, startChat, stopReply } from "../api/client";
 import { setOff } from "../off";
 import type { VoiceModel } from "../api/generated/VoiceModel";
 import type { MessageView } from "../api/generated/MessageView";
 import type { ServerEvent } from "../api/generated/ServerEvent";
 import { menuAt, type MenuItem } from "../dialogs";
-import { el, failure, reason } from "../dom";
+import { el, failure, reason, sendOrStop } from "../dom";
 import { icon } from "../icons";
 import { narrated } from "../narration";
 import { sentQuote } from "../chat/quote";
 import type { Mood } from "./body";
-import { failureWords, memoryNotKept } from "../language/errors";
+import { failureWords, memoryNotKept, noticeWords } from "../language/errors";
 import { endingLine } from "../ending";
 import { wording } from "../language/language";
 import { inVoices, readAloud, stopReading } from "../voice/voice";
@@ -75,7 +75,7 @@ function compactBox() {
     status,
     form,
   );
-  return { node, picture, name, full, loud, more, shut, list, status, input, form };
+  return { node, picture, name, full, loud, more, shut, list, status, input, send, form };
 }
 
 /** The newest chat with the card alone (never a chat of several it is in), else a new one with its first character. */
@@ -242,6 +242,8 @@ interface Talk {
   heard: boolean;
   /** A reply's words that came before the answer to `generate` brought its message, by the message's id. */
   early: Map<number, string>;
+  /** The replies' ends heard: a reading that saw one end while on its way reads again, its answer older than the end. */
+  ends: number;
 }
 
 /** What the box's event handling reaches. */
@@ -316,10 +318,16 @@ function replyText(box: Box, event: Extract<ServerEvent, { type: "reply_text" }>
 /** A reply's end: its whole message, read aloud where it was asked for here, or its failure. */
 function replyEnded(box: Box, event: Extract<ServerEvent, { type: "reply_ended" }>): void {
   const { talk } = box;
+  // A reply that came whole (one an editor of the hook had, which streams nothing) is played to the lips whole,
+  // where no voice reads it; they rest when it is played.
+  const whole = !talk.streaming && event.message && !event.error && !(talk.asked && box.voice.reads);
   talk.waiting = talk.streaming = false;
-  box.hooks.talks(null);
+  talk.ends++;
+  box.hooks.talks(whole ? event.message!.content : null);
   talk.early.clear();
   if (event.error) box.status.replaceChildren(failure(failureWords(event.error)));
+  // A reply an editor left as written says why in the status line: a warning as a failure, an information plain.
+  else if (event.notices.length) box.status.replaceChildren(...event.notices.map(noticeWords).map(({ words, warning }) => (warning ? failure(words) : el("span", { className: "meta" }, words))));
   if (talk.asked && !event.error && event.message) box.voice.say(event.message);
   talk.asked = false;
   const ended = event.message;
@@ -334,17 +342,23 @@ function replyEnded(box: Box, event: Extract<ServerEvent, { type: "reply_ended" 
 }
 
 export function compactChat(cardId: number, hooks: Hooks): CompactChat {
-  const talk: Talk = { messages: [], waiting: false, streaming: false, asked: false, heard: false, early: new Map() };
+  const talk: Talk = { messages: [], waiting: false, streaming: false, asked: false, heard: false, early: new Map(), ends: 0 };
   const chat = chatFinder(cardId);
-  const { node, picture, name, full, loud, more, shut, list, status, input, form } = compactBox();
-  const mood = () =>
+  const { node, picture, name, full, loud, more, shut, list, status, input, send, form } = compactBox();
+  // A reply the server can stop: its words coming, or its message there unfinished (not yet between Send and its start).
+  const stoppable = () => talk.streaming || (talk.waiting && talk.messages.at(-1)?.complete === false);
+  const mood = () => {
+    sendOrStop(send, stoppable(), 16);
     hooks.mood(talk.waiting ? "thinking" : talk.streaming || voice.speaking ? "talking" : document.activeElement === input && input.value.trim() ? "listening" : null);
+  };
   const voice = boxVoice(cardId, loud, status, mood);
   const draw = () => drawBubbles(list, talk.messages);
 
   async function read(): Promise<void> {
+    const ends = talk.ends;
     const id = await chat.found();
     const view = await getChat(id);
+    if (talk.ends !== ends) return read();
     const first = [...view.characters].sort((one, other) => one.id - other.id)[0];
     if (first) {
       picture.src = avatarUrl(first);
@@ -352,7 +366,11 @@ export function compactChat(cardId: number, hooks: Hooks): CompactChat {
       input.placeholder = wording("chat-message", { name: first.name });
     }
     talk.messages = view.messages;
+    // An unfinished last message is a reply withheld until its edit is done: the figure waits for it as for one asked.
+    // One asked here and not yet begun is waited for too, its message not yet in the chat.
+    talk.waiting = !talk.streaming && (talk.asked || talk.messages.at(-1)?.complete === false);
     draw();
+    mood();
     seen(box, id);
   }
 
@@ -382,6 +400,12 @@ export function compactChat(cardId: number, hooks: Hooks): CompactChat {
   }
 
   wireField(input, form, mood, sendNow);
+  // Stop stops the reply as the chat screen's does; Enter never does.
+  send.addEventListener("click", (event) => {
+    if (!stoppable() || chat.id === null) return;
+    event.preventDefault();
+    stopReply(chat.id).catch((error: unknown) => status.replaceChildren(failure(reason(error))));
+  });
   full.onclick = () => chat.id !== null && hooks.openFull(chat.id);
   function close(): void {
     stopReading();

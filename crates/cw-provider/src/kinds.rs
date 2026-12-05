@@ -1,6 +1,6 @@
 //! An account's providers (Settings › Providers) and the kind of model each
 //! serves: providers ([`Entry`]: address, key, the user's name) and per kind
-//! (chat, background, images, search, voice) its provider, model and thinking
+//! (chat, background, edits, images, search, voice) its provider, model and thinking
 //! ([`Picked`]). Each kind is at one provider; picking another's model moves it
 //! ([`pick`]). Reply values are the account's (`Storage::sampling`). Search and
 //! voice not at a provider are this computer's downloads ([`unpick`]).
@@ -30,6 +30,9 @@ use crate::{Provider, Sampling, address, check, key, list as known, local, name_
 pub enum Kind {
     Chat,
     Background,
+    /// The model that edits a reply after it is written (`cw_chat::after`);
+    /// none picked: the chat model.
+    Edits,
     Images,
     /// The search model (`embedder`): its vectors asked at `<base>/embeddings`.
     Search,
@@ -42,6 +45,7 @@ impl Kind {
         match self {
             Kind::Chat => "chat",
             Kind::Background => "background",
+            Kind::Edits => "edits",
             Kind::Images => "images",
             Kind::Search => "search",
             Kind::Voice => "voice",
@@ -49,9 +53,10 @@ impl Kind {
     }
 
     /// Every kind, in the order the page shows them.
-    pub const ALL: [Kind; 5] = [
+    pub const ALL: [Kind; 6] = [
         Kind::Chat,
         Kind::Background,
+        Kind::Edits,
         Kind::Images,
         Kind::Search,
         Kind::Voice,
@@ -641,7 +646,7 @@ pub fn listing(db: &dyn Storage, user: i64) -> anyhow::Result<Vec<(Entry, Vec<St
     let mut listing: Vec<(Entry, Vec<String>)> = Vec::new();
     let entries = db.entries(user)?;
     for picked in db.picked(user)? {
-        if !matches!(picked.kind, Kind::Chat | Kind::Background) {
+        if !matches!(picked.kind, Kind::Chat | Kind::Background | Kind::Edits) {
             continue;
         }
         let Some(entry) = entries.iter().find(|entry| entry.id == picked.entry) else {

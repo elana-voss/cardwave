@@ -54,7 +54,7 @@ pub mod window;
 
 pub use account::{
     NOT_SET_UP, SetProvider, Storage, Stored, at_chat, background_beside, chat, chat_for_work,
-    for_work, get, not_set_up, set, stored, worker,
+    for_edits, for_work, get, not_set_up, set, stored, worker,
 };
 pub use asking::{answer, ask, ask_request, ask_with, object};
 pub use http::{Http, SILENCE_LIMIT, client};

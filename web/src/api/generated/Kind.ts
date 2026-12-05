@@ -3,4 +3,4 @@
 /**
  * A kind of model, each at one provider.
  */
-export type Kind = "chat" | "background" | "images" | "search" | "voice";
+export type Kind = "chat" | "background" | "edits" | "images" | "search" | "voice";

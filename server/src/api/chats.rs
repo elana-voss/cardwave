@@ -76,6 +76,7 @@ async fn list(
     User(user): User,
     Query(query): Query<ChatQuery>,
 ) -> ApiResult<Json<Vec<ChatSummary>>> {
+    let claims = state.clone();
     let mut chats = state
         .run(move |db| {
             let find = Find {
@@ -83,7 +84,16 @@ async fn list(
                 show: query.show.unwrap_or_default(),
                 sort: query.sort.unwrap_or_default(),
             };
-            chats::find(db, user, &find)
+            // The claims held while the list is read, as `view::viewed` holds them.
+            let claimed = claims.claimed();
+            let mut chats = chats::find(db, user, &find)?;
+            for one in &mut chats {
+                let head = one.chat.head_id.unwrap_or_default();
+                if AppState::as_claimed(&claimed, head, &mut one.excerpt) {
+                    one.excerpt = cw_ccv4::display::excerpt(&one.excerpt);
+                }
+            }
+            Ok(chats)
         })
         .await?;
     let writing: Vec<i64> = state

@@ -1,10 +1,13 @@
 //! The sandbox on Linux (`sandbox_linux.rs`): a command reaches its folder and
 //! no other, a team's the internet but not this computer, the server's programs
-//! and node with a folder of its own but nothing by what a command wrote; its
-//! signals to a group are the kernel's, and it ends at its time, at its caps of processes and memory and with the server. Built on
-//! Linux alone; needs the user's systemd manager, as the sandbox does. Tests of
-//! the server ending, its manager refusing or another session bus run this
-//! binary again as the server (the last two by `as_server`).
+//! and node with a folder of its own but nothing by what a command wrote, also
+//! after a cleared cache or a move; its signals to a group are the kernel's,
+//! and it ends at its time, at its caps of processes and memory and with the
+//! server. Built on Linux alone; needs the user's systemd manager, as the
+//! sandbox does. Each test gives its commands a data folder of its own (the
+//! marks). Tests of the server ending, its manager refusing, another session
+//! bus or a cleared cache run this binary again as the server (the last three
+//! by `as_server`).
 
 #![cfg(target_os = "linux")]
 
@@ -23,11 +26,12 @@ const COMMAND_START: Duration = Duration::from_secs(120);
 fn a_command_on_linux_reaches_its_folder_and_no_other() {
     let inside = Folder::new("inside");
     let outside = Folder::new("outside");
+    let data = Folder::new("inside-data");
     let secret = outside.0.join("secret.txt");
     std::fs::write(&secret, "the secret").unwrap();
     let time = Duration::from_secs(20);
     let run = |folder: &Folder, command: &str| {
-        cw_sandbox::run(&folder.0, command, time, &AtomicBool::new(false)).unwrap()
+        cw_sandbox::run(&folder.0, &data.0, command, time, &AtomicBool::new(false)).unwrap()
     };
 
     let ran = run(&inside, "echo made > made.txt && cat made.txt");
@@ -204,7 +208,10 @@ fn a_teams_command_on_linux_has_the_servers_programs_and_a_folder_of_its_own() {
     });
     assert!(!reached.output.contains("[]"), "{}", reached.output);
     assert_eq!(reached.code, Some(0), "{}", reached.output);
-    let bare = run(cw_sandbox::Reach::default());
+    let bare = run(cw_sandbox::Reach {
+        data: data.0.clone(),
+        ..cw_sandbox::Reach::default()
+    });
     assert!(bare.output.contains("[]"), "{}", bare.output);
     assert_ne!(bare.code, Some(0), "{}", bare.output);
     if let Some(last) = last {
@@ -257,6 +264,7 @@ fn a_teams_command_on_linux_runs_node_and_npm_where_they_are_installed_and_reads
 #[test]
 fn a_command_on_linux_that_runs_too_long_is_ended() {
     let inside = Folder::new("long");
+    let data = Folder::new("long-data");
     // A child that would outlive the shell, also in a session of its own, is ended with it.
     let sleep = "sleep 1093 & setsid sleep 1094 & while :; do :; done";
     let left = || {
@@ -269,6 +277,7 @@ fn a_command_on_linux_that_runs_too_long_is_ended() {
     let began = std::time::Instant::now();
     let ran = cw_sandbox::run(
         &inside.0,
+        &data.0,
         sleep,
         Duration::from_secs(2),
         &AtomicBool::new(false),
@@ -285,7 +294,8 @@ fn a_command_on_linux_that_runs_too_long_is_ended() {
         stop.store(true, std::sync::atomic::Ordering::Relaxed);
     });
     let began = std::time::Instant::now();
-    let ran = cw_sandbox::run(&inside.0, sleep, Duration::from_secs(60), &stopped).unwrap();
+    let ran =
+        cw_sandbox::run(&inside.0, &data.0, sleep, Duration::from_secs(60), &stopped).unwrap();
     assert_eq!(ran.code, None, "{}", ran.output);
     assert!(began.elapsed() < Duration::from_secs(10));
 }
@@ -295,9 +305,11 @@ fn a_command_on_linux_that_runs_too_long_is_ended() {
 #[test]
 fn a_command_on_linux_cannot_start_more_processes_than_its_cap() {
     let inside = Folder::new("processes");
+    let data = Folder::new("processes-data");
     let command = "n=0; while [ $n -lt 1024 ]; do sleep 60 >/dev/null 2>&1 & n=$((n+1)); echo $n; done; echo all started";
     let ran = cw_sandbox::run(
         &inside.0,
+        &data.0,
         command,
         Duration::from_secs(60),
         &AtomicBool::new(false),
@@ -323,10 +335,12 @@ fn a_command_on_linux_cannot_start_more_processes_than_its_cap() {
 #[test]
 fn a_command_on_linux_holds_its_memory_with_all_it_starts() {
     let inside = Folder::new("memory");
+    let data = Folder::new("memory-data");
     let take = "head -c 600000000 /dev/zero | tail -c 600000000 >/dev/null";
     let command = format!("{take} && echo one & {take} && echo two & wait");
     let ran = cw_sandbox::run(
         &inside.0,
+        &data.0,
         &command,
         Duration::from_secs(60),
         &AtomicBool::new(false),
@@ -346,9 +360,10 @@ fn a_command_on_linux_holds_its_memory_with_all_it_starts() {
 #[test]
 fn a_command_on_linux_goes_on_after_timeout_and_ends_what_is_under_it() {
     let inside = Folder::new("timeout");
+    let data = Folder::new("timeout-data");
     let run = |command: &str, seconds| {
         let time = Duration::from_secs(seconds);
-        cw_sandbox::run(&inside.0, command, time, &AtomicBool::new(false)).unwrap()
+        cw_sandbox::run(&inside.0, &data.0, command, time, &AtomicBool::new(false)).unwrap()
     };
     let ran = run("timeout 1 sleep 100; echo after $?", 20);
     assert_eq!(
@@ -426,12 +441,13 @@ fn a_command_on_linux_signals_a_group_that_ended_or_that_forks() {
         return;
     }
     let inside = Folder::new("forks");
+    let data = Folder::new("forks-data");
     let run = |name: &str, script: &str| {
         std::fs::write(inside.0.join(name), script).unwrap();
         let time = Duration::from_secs(30);
         let stopped = AtomicBool::new(false);
         let command = format!("python3 {name}");
-        let ran = cw_sandbox::run(&inside.0, &command, time, &stopped).unwrap();
+        let ran = cw_sandbox::run(&inside.0, &data.0, &command, time, &stopped).unwrap();
         ran.output.trim().to_string()
     };
     let ended = run(
@@ -477,8 +493,12 @@ fn a_command_on_linux_under_timeout_ends_with_the_server() {
     const NAME: &str = "a_command_on_linux_under_timeout_ends_with_the_server";
     if let Some(folder) = std::env::var_os("CW_SERVER_ENDS") {
         // Ignored: this process is killed while it runs.
+        // The parent's `<folder>-data`.
+        let data =
+            std::path::PathBuf::from(format!("{}-data", std::path::Path::new(&folder).display()));
         let _ = cw_sandbox::run(
             std::path::Path::new(&folder),
+            &data,
             "timeout 900 sh -c 'sleep 1104 & echo started > started; wait'",
             Duration::from_secs(60),
             &AtomicBool::new(false),
@@ -486,6 +506,7 @@ fn a_command_on_linux_under_timeout_ends_with_the_server() {
         return;
     }
     let folder = Folder::new("timeout-server-ends");
+    let _data = Folder::new("timeout-server-ends-data");
     let mut server = std::process::Command::new(std::env::current_exe().unwrap())
         .args([NAME, "--exact", "--test-threads=1"])
         .env("CW_SERVER_ENDS", &folder.0)
@@ -520,10 +541,20 @@ fn a_command_on_linux_under_timeout_ends_with_the_server() {
 #[test]
 fn a_command_on_linux_in_a_folder_that_is_gone_says_so() {
     let folder = Folder::new("gone");
+    let data = Folder::new("gone-data");
     let gone = folder.0.join("gone");
     let time = Duration::from_secs(20);
-    let error = cw_sandbox::run(&gone, "echo ran", time, &AtomicBool::new(false))
+    let error = cw_sandbox::run(&gone, &data.0, "echo ran", time, &AtomicBool::new(false))
         .expect_err("the command ran in no folder");
+    // Nor without a data folder to mark its own in.
+    let unmarked = cw_sandbox::run(
+        &folder.0,
+        &gone,
+        "echo ran > ran.txt",
+        time,
+        &AtomicBool::new(false),
+    );
+    assert!(unmarked.is_err() && !folder.0.join("ran.txt").exists());
     let code = cw_core::coded(&error).map(|fail| fail.code);
     assert_eq!(code, Some(cw_core::Code::NotReadable), "{error:#}");
 }
@@ -676,6 +707,76 @@ fn a_teams_command_on_linux_is_let_into_nothing_by_what_a_command_wrote() {
     assert!(status.success(), "what a command wrote lets another in");
 }
 
+/// What a command wrote in `other` stays refused on the server's `PATH` after
+/// the user cleared the cache (`CW_GONE=cache`) or moved `other` within its
+/// file system (`moved`): the mark is kept in the data folder. Run again as
+/// the server with `XDG_CACHE_HOME` in the test's folder.
+#[test]
+fn a_teams_command_on_linux_is_let_into_nothing_written_after_a_cleared_cache_or_a_move() {
+    const NAME: &str =
+        "a_teams_command_on_linux_is_let_into_nothing_written_after_a_cleared_cache_or_a_move";
+    if let Some(root) = std::env::var_os("CW_MARKS") {
+        let root = std::path::PathBuf::from(root);
+        let run = |folder: &str, command: &str| {
+            let reach = cw_sandbox::Reach {
+                network: false,
+                programs: true,
+                data: root.join("data"),
+            };
+            let time = Duration::from_secs(20);
+            let stopped = AtomicBool::new(false);
+            let ran =
+                cw_sandbox::run_with(&root.join(folder), command, time, &stopped, reach).unwrap();
+            ran.output.trim().to_string()
+        };
+        let docs = root.join("docs");
+        // The chat's command (`run`), which marks its folder too.
+        let made = format!(
+            "mkdir bin && printf '#!/bin/sh\necho own' > bin/own-other \
+             && chmod +x bin/own-other && ln -s '{}' venv && echo made",
+            docs.display()
+        );
+        let time = Duration::from_secs(20);
+        let (other, data) = (root.join("other"), root.join("data"));
+        let made = cw_sandbox::run(&other, &data, &made, time, &AtomicBool::new(false));
+        assert_eq!(made.unwrap().output.trim(), "made");
+        match std::env::var("CW_GONE").unwrap().as_str() {
+            "cache" => std::fs::remove_dir_all(root.join("cache/cardwave/commands")).unwrap(),
+            _ => std::fs::rename(root.join("other"), root.join("moved")).unwrap(),
+        }
+        assert_ne!(run("work", "own-other"), "own", "its program ran");
+        let secret = format!("cat '{}'", docs.join("data.txt").display());
+        assert_ne!(run("work", &secret), "secret", "the secret was read");
+        return;
+    }
+    use std::os::unix::fs::PermissionsExt;
+    for gone in ["cache", "moved"] {
+        let root = Folder::new(&format!("marks-{gone}"));
+        for folder in ["work", "other", "data", "cache"] {
+            std::fs::create_dir_all(root.0.join(folder)).unwrap();
+        }
+        let secret = root.0.join("docs/data.txt");
+        std::fs::create_dir_all(secret.parent().unwrap()).unwrap();
+        std::fs::write(&secret, "secret").unwrap();
+        std::fs::set_permissions(&secret, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let on_path = ["other/bin", "other/venv", "moved/bin", "moved/venv"];
+        let path = on_path.map(|folder| root.0.join(folder).display().to_string());
+        let path = format!("{}:/usr/bin:/bin", path.join(":"));
+        let cache = root.0.join("cache");
+        let variables = [
+            ("CW_MARKS", root.0.as_os_str()),
+            ("CW_GONE", gone.as_ref()),
+            ("PATH", path.as_ref()),
+            ("XDG_CACHE_HOME", cache.as_os_str()),
+        ];
+        let status = as_server(NAME, &variables);
+        assert!(
+            status.success(),
+            "what a command wrote lets another in ({gone})"
+        );
+    }
+}
+
 /// The server killed, a command's children end with it. The test runs itself
 /// again as the server, with the folder named by `CW_SERVER_ENDS`.
 #[test]
@@ -684,8 +785,12 @@ fn a_command_on_linux_ends_with_the_server() {
     if let Some(folder) = std::env::var_os("CW_SERVER_ENDS") {
         let command = "sleep 1095 & echo $! > started; wait";
         // Ignored: this process is killed while it runs.
+        // The parent's `<folder>-data`.
+        let data =
+            std::path::PathBuf::from(format!("{}-data", std::path::Path::new(&folder).display()));
         let _ = cw_sandbox::run(
             std::path::Path::new(&folder),
+            &data,
             command,
             Duration::from_secs(60),
             &AtomicBool::new(false),
@@ -693,6 +798,7 @@ fn a_command_on_linux_ends_with_the_server() {
         return;
     }
     let folder = Folder::new("server-ends");
+    let _data = Folder::new("server-ends-data");
     let mut server = std::process::Command::new(std::env::current_exe().unwrap())
         .args([NAME, "--exact", "--test-threads=1"])
         .env("CW_SERVER_ENDS", &folder.0)
@@ -732,9 +838,11 @@ fn a_command_on_linux_ends_with_the_server() {
 fn a_command_on_linux_whose_scope_is_refused_is_refused() {
     const NAME: &str = "a_command_on_linux_whose_scope_is_refused_is_refused";
     let folder = Folder::new("no-scope");
+    let data = Folder::new("no-scope-data");
     if std::env::var_os("CW_NO_SCOPE").is_some() {
         let ran = cw_sandbox::run(
             &folder.0,
+            &data.0,
             "echo ran > ran.txt",
             Duration::from_secs(20),
             &AtomicBool::new(false),
@@ -757,9 +865,16 @@ fn a_command_on_linux_whose_scope_is_refused_is_refused() {
 fn a_command_on_linux_without_its_sandbox_fails_as_commands_unsafe() {
     const NAME: &str = "a_command_on_linux_without_its_sandbox_fails_as_commands_unsafe";
     let folder = Folder::new("no-scope-code");
+    let data = Folder::new("no-scope-code-data");
     if std::env::var_os("CW_NO_SCOPE").is_some() {
         let time = Duration::from_secs(20);
-        let ran = cw_sandbox::run(&folder.0, "echo ran", time, &AtomicBool::new(false));
+        let ran = cw_sandbox::run(
+            &folder.0,
+            &data.0,
+            "echo ran",
+            time,
+            &AtomicBool::new(false),
+        );
         let error = ran.expect_err("the command ran without its scope");
         let code = cw_core::coded(&error).map(|fail| fail.code);
         assert_eq!(code, Some(cw_core::Code::CommandsUnsafe), "{error:#}");
@@ -781,8 +896,15 @@ fn a_command_on_linux_runs_beside_another_session_bus() {
     const NAME: &str = "a_command_on_linux_runs_beside_another_session_bus";
     if std::env::var_os("CW_OTHER_BUS").is_some() {
         let folder = Folder::new("other-bus");
+        let data = Folder::new("other-bus-data");
         let time = Duration::from_secs(20);
-        let ran = cw_sandbox::run(&folder.0, "echo ran", time, &AtomicBool::new(false));
+        let ran = cw_sandbox::run(
+            &folder.0,
+            &data.0,
+            "echo ran",
+            time,
+            &AtomicBool::new(false),
+        );
         let ran = ran.unwrap();
         assert_eq!(
             (ran.code, ran.output.trim()),

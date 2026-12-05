@@ -14,6 +14,9 @@
 //!
 //! The team's commands reach more (`Reach`): the `PATH` folders holding
 //! programs (`grantable`), a folder of their own, for installs the internet.
+//! Every command is given Cardwave's data folder: on Linux each folder a
+//! command ran in is marked there, and what such a folder holds stays off
+//! the team's `PATH`.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -109,7 +112,9 @@ pub struct Reach {
     /// own for what they keep (its `HOME` on Linux; `LOCALAPPDATA`, `APPDATA`,
     /// `TEMP` and the like on Windows).
     pub programs: bool,
-    /// Cardwave's data folder, which no folder let in holds or is in.
+    /// Cardwave's data folder, which no folder let in holds or is in; on
+    /// Linux it keeps the marks of the folders commands ran in, without
+    /// which no command runs.
     pub data: PathBuf,
 }
 
@@ -155,14 +160,20 @@ fn allowed(folder: &Path, data: &Path) -> bool {
 }
 
 /// Runs `command` with [`SHELL`] in `folder`, for at most `time` and until
-/// `stopped` is set. Blocks.
+/// `stopped` is set, Cardwave's data folder being `data` (on Linux the
+/// folder's mark is kept there). Blocks.
 pub fn run(
     folder: &Path,
+    data: &Path,
     command: &str,
     time: Duration,
     stopped: &AtomicBool,
 ) -> anyhow::Result<Ran> {
-    run_with(folder, command, time, stopped, Reach::default())
+    let reach = Reach {
+        data: data.to_path_buf(),
+        ..Reach::default()
+    };
+    run_with(folder, command, time, stopped, reach)
 }
 
 /// [`run`], reaching what `reach` says too. A refused `dir` or `vol` says how
@@ -260,6 +271,31 @@ pub(crate) fn keep(mut reader: impl Read, kept: &Mutex<Vec<u8>>) {
         let mut kept = cw_core::lock(kept);
         let room = OUTPUT_LIMIT - kept.len();
         kept.extend_from_slice(&piece[..count.min(room)]);
+    }
+}
+
+/// The first `bytes` of `text`'s SHA-256, in hex: the name a folder is found
+/// again by (a container's, a copy's, a command's own folder), so it never changes.
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+fn path_hash(text: impl AsRef<[u8]>, bytes: usize) -> String {
+    use sha2::{Digest, Sha256};
+    cw_core::hex(&Sha256::digest(text)[..bytes])
+}
+
+#[cfg(test)]
+mod names {
+    /// The names made of a path stay what they were: a container and a copy
+    /// already made are found again by them.
+    #[test]
+    fn a_paths_hash_stays_as_it_was() {
+        let names = [
+            super::path_hash(r"c:\tools\node", 8),
+            super::path_hash("/home/user/project", 16),
+        ];
+        assert_eq!(
+            names,
+            ["6fe7c34ca8c31598", "9dad1e4e08b0b11cbcd860257e8bdfa6"]
+        );
     }
 }
 

@@ -25,10 +25,16 @@ pub const PLAIN_PROMPT: &str = "You are a helpful, honest assistant. It is now {
 /// a drive's root, or one that holds Cardwave's data folder `data` or is in
 /// it (the owner, 2026-10-15).
 pub fn folder_checked(folder: &str, data: &Path) -> anyhow::Result<()> {
-    let path = folder_there(folder, Code::DriveRootForModel)?;
+    real_folder_checked(&folder_there(folder, Code::DriveRootForModel)?, data)
+}
+
+/// [`folder_checked`] of a folder's real path `path`, taken as it is, not
+/// resolved again (as read from an open handle of the folder).
+pub fn real_folder_checked(path: &Path, data: &Path) -> anyhow::Result<()> {
+    ensure!(path.parent().is_some(), Fail::new(Code::DriveRootForModel));
     let data = data.canonicalize()?;
     ensure!(
-        !data.starts_with(&path) && !path.starts_with(&data),
+        !data.starts_with(path) && !path.starts_with(&data),
         Fail::new(Code::DataFolder)
     );
     Ok(())
@@ -101,6 +107,9 @@ pub struct Settings {
     pub setup_downloads: Vec<SetupDownload>,
     /// The user's own CSS, put after the app's stylesheet: empty for none.
     pub own_css: String,
+    /// Whether each new reply of a character in a roleplay is edited for its
+    /// prose after it is written (FairCopy, `cw_chat::after`); off at first.
+    pub fair_copy: bool,
 }
 
 impl Default for Settings {
@@ -125,6 +134,7 @@ impl Default for Settings {
             app_language: None,
             setup_downloads: Vec::new(),
             own_css: String::new(),
+            fair_copy: false,
         }
     }
 }
@@ -477,6 +487,9 @@ pub struct ChangeSettings {
     /// The user's own CSS, in place of the one kept.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub own_css: Option<String>,
+    /// Whether each new reply of a character in a roleplay is edited (FairCopy).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fair_copy: Option<bool>,
 }
 
 /// What the settings need of the database, which `cw_store::settings` gives.

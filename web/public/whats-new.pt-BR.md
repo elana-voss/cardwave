@@ -1,3 +1,16 @@
+# 0.4.2
+
+As entradas do lorebook podem ser mantidas em segredo de alguns personagens, e um modelo de edição pode enxugar a resposta de um personagem antes de ela aparecer.
+
+- "Mais configurações" de uma entrada do lorebook tem "Conhecida por": só os personagens que você nomear ali conhecem a entrada. Se ficar vazio, todos a conhecem.
+- "Prosa mais enxuta" em Configurações › Avançado faz o modelo de edição cortar o que está solto na resposta de um personagem em um roleplay antes de ela aparecer.
+- "Top K" e "Min P" em Configurações › Avançado, para modelos em Este computador.
+- A janela do companheiro mostra Parar no lugar de Enviar enquanto uma resposta é escrita.
+- "Usado nesta resposta" mostra as entradas do lorebook, memórias e ferramentas em grupos; um grupo longo mostra os três primeiros, e "Mostrar tudo" abre o resto.
+- Quando o Windows ainda bloqueia outros dispositivos, Conta › Compartilhamento diz onde permitir o Cardwave no Firewall do Windows.
+- No Linux, uma pasta em que os comandos de uma tarefa de programação escreveram continua fechada para os comandos de outros projetos depois que o cache é limpo.
+- Muitas falhas menores foram corrigidas.
+
 # 0.4.1
 
 As respostas começam mais cedo e terminam como devem, e os comandos das tarefas de programação ficam mais isolados.
