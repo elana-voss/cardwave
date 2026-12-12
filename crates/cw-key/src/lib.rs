@@ -1,17 +1,17 @@
-//! The database key and where it is kept.
-//!
-//! The key is 32 random bytes made on first run. Where it is kept is a [`Place`]:
-//! `CARDWAVE_DB_KEY` (64 hex digits) gives it from outside, for servers, CI and
-//! tests, and the app keeps it nowhere; otherwise it lives in the operating
+//! The database key and where it is kept: 32 random bytes made on first run,
+//! kept in a [`Place`]: `CARDWAVE_DB_KEY` (64 hex digits) gives it from
+//! outside (servers, CI, tests) and nothing is kept; else the operating
 //! system's credential store (Windows Credential Manager, Linux's Secret
-//! Service), one entry per data folder under the service
-//! `cardwave` (`SERVICE`; a test's own is another, so that no test touches the
-//! installed app's entry), so it is never on disk beside the database; on a
-//! Linux where no Secret Service answers, a file only the user can read
-//! (`store/file.rs`). While a
-//! password is on (`password.rs`), the store holds nothing: `keep` and `forget`
-//! put it back and take it out. Every random value of the server is drawn
-//! here ([`random`], [`random_hex`]), the one crate naming `getrandom`.
+//! Service), one entry per data folder under `SERVICE` (a test's is another,
+//! so no test touches the installed app's), never on disk beside the database;
+//! on a Linux with no Secret Service, a file only the user can read
+//! (`store/file.rs`). While a password is on (`password.rs`) the store holds
+//! nothing: `keep` and `forget` put it back and take it out.
+//!
+//! Every random value of the server is drawn here ([`random`], [`random_hex`]),
+//! the one crate naming `getrandom`; `seal` (AES-256-GCM, a key sealed by
+//! another) and `sign` (ML-DSA-87, a release's installers signed for the
+//! updater) are the two naming `aws-lc-rs`.
 
 use std::fmt;
 use std::path::Path;
@@ -147,6 +147,8 @@ impl Place {
     }
 }
 
+pub mod seal;
+pub mod sign;
 mod store;
 
 #[cfg(test)]

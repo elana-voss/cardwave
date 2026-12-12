@@ -32,3 +32,6 @@ cw-provider.workspace = true
 cw-search.workspace = true
 cw-voice.workspace = true
 cw-faces.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

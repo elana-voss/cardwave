@@ -10,7 +10,7 @@ import type { InterviewMove as Move } from "../api/generated/InterviewMove";
 import type { InterviewText } from "../api/generated/InterviewText";
 import type { Style } from "../api/generated/Style";
 import { hasText, sameText, textWords } from "../language/interview";
-import { comma } from "../format";
+import { capital, comma } from "../format";
 import { wording } from "../language/language";
 
 export type Draft = { picks: InterviewText[]; free: string; more: boolean };
@@ -71,7 +71,7 @@ export const answerMove = (draft: Draft): Move => ({ answer: { picks: draft.pick
 export const answers = (move: Move): boolean => move === "skip" || move === "dont_know" || (typeof move === "object" && "answer" in move);
 
 /** A choice as its pill says it: the engine's words are lower case, as its prompts take them. */
-export const pillWords = (choice: string): string => choice.charAt(0).toUpperCase() + choice.slice(1);
+export const pillWords = (choice: string): string => capital(choice);
 
 /** Picks in a sentence: "Late at night, after a hard day"; only the first has a capital, and "I" always. */
 function sentence(picks: InterviewText[], free: string): string {

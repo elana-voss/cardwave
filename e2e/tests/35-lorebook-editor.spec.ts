@@ -1,6 +1,6 @@
 import type { APIRequestContext, Locator, Page, Request } from "@playwright/test";
 import { ccv4File } from "../card";
-import { button, expect, test } from "../test";
+import { button, expect, hintOf, test, toast, toastText } from "../test";
 
 // A lorebook's editor, one screen for a lorebook of the library and a card's own: an entry's parts are saved as
 // they are left, with no Save (its name written where it stands, Content a text block with its versions); a new
@@ -103,7 +103,6 @@ const used = (page: Page) => page.getByRole("group", { name: "Used when" });
 const pressed = (group: Locator) => group.locator('button[aria-pressed="true"]');
 /** The keywords of the field named `name`, as its pills say them. */
 const pills = (page: Page, name = "Keywords") => page.locator(".entry-form .fld", { has: page.getByLabel(name, { exact: true }) }).locator(".key");
-const toast = (page: Page) => page.locator("#toast span");
 /** Whether the address names the entry `reference` of the lorebook `id`, or none. */
 const at = (id: number, reference = "") => new RegExp(`#/library/lorebooks/${id}${reference && `/${reference.replace(".", "\\.")}`}$`);
 
@@ -200,9 +199,9 @@ test("an entry's parts are saved as they are left, and its line follows", async 
   await page.getByLabel("Entry name").press("Escape");
   await page.getByRole("button", { name: "Entry menu" }).click();
   await page.getByRole("menuitem", { name: "Delete entry" }).click();
-  await expect(toast(page)).toHaveText("Entry “The Ford” deleted.");
+  await expect(toastText(page)).toHaveText("Entry “The Ford” deleted.");
   await expect(panel(page).locator(".panel-label")).toHaveText("Entries · 4");
-  await page.locator("#toast").getByRole("button", { name: "Undo" }).click();
+  await toast(page).getByRole("button", { name: "Undo" }).click();
   await expect(panel(page).locator(".panel-label")).toHaveText("Entries · 5");
   await expect(title(page)).toHaveText("The Ford");
 });
@@ -235,7 +234,7 @@ test("“New entry” opens a new entry, kept as the lorebook's last once it has
   await named.press("Enter");
   await expect(named).toHaveValue("The Mill");
   await named.press("Enter");
-  await expect(toast(page)).toHaveText("Entry added.");
+  await expect(toastText(page)).toHaveText("Entry added.");
   expect(changes.map((change) => [change.method(), change.postDataJSON()])).toEqual([
     ["POST", { name: "The Mill" }],
     ["POST", { name: "The Mill" }],
@@ -284,7 +283,7 @@ test("the header's AI tools change every entry, each change kept or undone, “K
   await expect(page.getByRole("menuitem")).toHaveText(["Write missing keywords", "Fix grammar in every entry", "Translate the lorebook…"]);
   // Every entry here has keywords, or needs none.
   await page.getByRole("menuitem", { name: "Write missing keywords" }).click();
-  await expect(toast(page)).toHaveText("Every entry has keywords.");
+  await expect(toastText(page)).toHaveText("Every entry has keywords.");
   expect(asked).toHaveLength(0);
 
   await tools.click();
@@ -364,9 +363,38 @@ test("“Lorebook settings” changes the name, the description, the scan depth 
   await page.locator(".lorebook header").getByRole("button", { name: "Favourite" }).click();
   await page.locator(".lorebook header").getByRole("button", { name: "Lorebook menu" }).click();
   await page.getByRole("menuitem", { name: "Archive" }).click();
-  await expect(toast(page)).toContainText("archived");
+  await expect(toastText(page)).toContainText("archived");
   const listed = await (await request.get("/api/lorebooks?show=archived")).json();
   expect(listed.find((one: { id: number; card?: unknown }) => one.id === id && !one.card)).toMatchObject({ favorite: true, archived: true });
+});
+
+test("“Lorebook settings” with a scan depth or token limit below 0, or not whole, shows the range in red under the field and saves nothing", async ({ page, request }) => {
+  const id = await make(request, "Ranges");
+  const before = await kept(request, id);
+  await open(page, id);
+  await button(page, "Lorebook settings").click();
+  const dialog = page.getByRole("dialog", { name: "Lorebook settings" });
+  await dialog.getByRole("button", { name: "More settings" }).click();
+  for (const name of ["Messages searched", "Token limit"]) {
+    const field = dialog.getByLabel(name);
+    for (const typed of ["-1", "2.5"]) {
+      await field.fill(typed);
+      await dialog.getByRole("button", { name: "Save" }).click();
+      // In red: the field marked wrong, and the hint under it, shown, says the range.
+      await expect(field).toHaveAttribute("aria-invalid", "true");
+      await expect(hintOf(field)).toBeVisible();
+      await expect(hintOf(field)).toHaveText("A whole number from 0");
+      await expect(field).toHaveAccessibleDescription("A whole number from 0");
+    }
+    await field.fill("6");
+    await field.blur();
+    await expect(field).toHaveAttribute("aria-invalid", "false");
+    await expect(field).not.toHaveAccessibleDescription("A whole number from 0");
+  }
+  expect(await kept(request, id)).toEqual(before);
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  expect(await kept(request, id)).toMatchObject({ scan_depth: 6, token_budget: 6 });
 });
 
 /** A card whose character brings the lorebook `harbour`, of two entries. */
@@ -428,10 +456,10 @@ test("a card's own lorebook is edited in the card, without star, Archive or Dele
   await header.getByRole("button", { name: "Lorebook menu" }).click();
   await page.getByRole("menuitem", { name: /Move to library/ }).click();
   await expect(page).toHaveURL(/#\/library\/lorebooks\/\d+$/);
-  await expect(toast(page)).toHaveText("Moved to the library.");
+  await expect(toastText(page)).toHaveText("Moved to the library.");
   await expect(page.locator(".crumbs")).toHaveText(/Lorebooks\s*\/\s*Harbour/);
   await expect(content(page)).toHaveText("The lamp turns every twelve seconds.");
-  await page.locator("#toast").getByRole("button", { name: "Undo" }).click();
+  await toast(page).getByRole("button", { name: "Undo" }).click();
   await expect(page).toHaveURL(new RegExp(`#/library/${card}/lorebook\\.harbour$`));
   await expect(page.locator(".crumbs")).toContainText("this character's own");
   await expect(content(page)).toHaveText("The lamp turns every twelve seconds.");

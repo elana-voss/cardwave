@@ -1,5 +1,5 @@
 import type { APIRequestContext } from "@playwright/test";
-import { expect, test } from "../test";
+import { expect, messages, send, test, toast } from "../test";
 import { chatWith } from "../stored";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
 
@@ -58,9 +58,8 @@ test("the side panel sets the chat's reply length and Let the AI write tools", a
   await expect(length).toBeDisabled();
   await expect(step).toHaveText("Long");
   api.next(["Ready."]);
-  await page.getByLabel("Message", { exact: true }).fill("Can you count words?");
-  await page.getByRole("button", { name: "Send" }).click();
-  await expect(page.locator("article.message").last()).toContainText("Ready.");
+  await send(page, "Can you count words?", "button");
+  await expect(messages(page).last()).toContainText("Ready.");
   // A chat without a character may ask the model for its title after the reply: the reply's call is the one with tools.
   const offered = api.asked.findLast((call) => call.body.tools)!.body.tools.map((tool: { function: { name: string } }) => tool.function.name);
   expect(offered).toContain("make_tool");
@@ -70,9 +69,8 @@ test("while the model thinks, its newest sentence shows under the name until the
   const id = await chat(request);
   await page.goto(`/#/chats/${id}`);
   const held = api.hold(["<think>She weighs the storm. The lamp is", " low.</think>", "The tide turns tonight."]);
-  await page.getByLabel("Message", { exact: true }).fill("Why tonight?");
-  await page.getByRole("button", { name: "Send" }).click();
-  const reply = page.locator("article.message").last();
+  await send(page, "Why tonight?", "button");
+  const reply = messages(page).last();
   await expect(reply.locator(".think")).toHaveText("She weighs the storm.");
   await expect(reply.locator(".bubble")).toBeHidden();
   await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
@@ -81,8 +79,8 @@ test("while the model thinks, its newest sentence shows under the name until the
   held.release();
   await expect(reply.locator(".text")).toHaveText("The tide turns tonight.");
   await expect(reply.locator(".think")).toHaveCount(0);
-  const messages = (await (await request.get(`/api/chats/${id}`)).json()).messages;
-  expect(messages.at(-1).content).toBe("The tide turns tonight.");
+  const stored = (await (await request.get(`/api/chats/${id}`)).json()).messages;
+  expect(stored.at(-1).content).toBe("The tide turns tonight.");
 });
 
 /** The edit's answer as the editing model gives it. */
@@ -95,9 +93,8 @@ test("with Tighten the prose on, a reply shows only once edited, also on a page 
   const before = api.asked.length;
   api.next(["The tide turns tonight, it turns."]);
   const held = api.hold(['{"reply": ', '"The tide turns tonight."}']);
-  await page.getByLabel("Message", { exact: true }).fill("Why tonight?");
-  await page.getByRole("button", { name: "Send" }).click();
-  const reply = page.locator("article.message").last();
+  await send(page, "Why tonight?", "button");
+  const reply = messages(page).last();
   await expect(reply.locator(".typing")).toBeVisible();
   await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
   await expect.poll(() => api.asked.length).toBe(before + 2);
@@ -112,16 +109,14 @@ test("with Tighten the prose on, a reply shows only once edited, also on a page 
   // Nothing to change: the reply as written, and an information at the window's foot.
   api.next(["The lamp is low."]);
   api.next([edited("The lamp is low.")]);
-  await page.getByLabel("Message", { exact: true }).fill("And the lamp?");
-  await page.getByRole("button", { name: "Send" }).click();
+  await send(page, "And the lamp?", "button");
   await expect(reply.locator(".text")).toHaveText("The lamp is low.");
-  await expect(page.locator("#toast")).toHaveText("The reply stays as written: the editing model found nothing to change.");
+  await expect(toast(page)).toHaveText("The reply stays as written: the editing model found nothing to change.");
 
   // The edit failed: the reply as written, and the failure's warning over the message field.
   api.next(["The keeper sleeps."]);
   api.fail(429, "Rate limit");
-  await page.getByLabel("Message", { exact: true }).fill("Who keeps it?");
-  await page.getByRole("button", { name: "Send" }).click();
+  await send(page, "Who keeps it?", "button");
   await expect(reply.locator(".text")).toHaveText("The keeper sleeps.");
   await expect(page.getByText("The reply stays as written: the editing model could not tighten it.")).toBeVisible();
 });
@@ -133,15 +128,14 @@ test("Stop while a reply is edited keeps it as written", async ({ page, request 
   const before = api.asked.length;
   api.next(["The tide turns tonight, it turns."]);
   const held = api.hold(['{"reply": ', '"The tide turns tonight."}']);
-  await page.getByLabel("Message", { exact: true }).fill("Why tonight?");
-  await page.getByRole("button", { name: "Send" }).click();
+  await send(page, "Why tonight?", "button");
   await expect.poll(() => api.asked.length).toBe(before + 2);
   await page.getByRole("button", { name: "Stop" }).click();
-  const reply = page.locator("article.message").last();
+  const reply = messages(page).last();
   await expect(reply.locator(".text")).toHaveText("The tide turns tonight, it turns.");
   held.release();
-  const messages = (await (await request.get(`/api/chats/${id}`)).json()).messages;
-  expect(messages.at(-1).content).toBe("The tide turns tonight, it turns.");
+  const stored = (await (await request.get(`/api/chats/${id}`)).json()).messages;
+  expect(stored.at(-1).content).toBe("The tide turns tonight, it turns.");
 });
 
 test("a continued reply keeps its old text while its new words are edited, its thinking hidden", async ({ page, request }) => {
@@ -149,9 +143,8 @@ test("a continued reply keeps its old text while its new words are edited, its t
   expect((await request.patch("/api/settings", { data: { fair_copy: false } })).ok()).toBe(true);
   await page.goto(`/#/chats/${id}`);
   api.next(["The tide."]);
-  await page.getByLabel("Message", { exact: true }).fill("Why tonight?");
-  await page.getByRole("button", { name: "Send" }).click();
-  const reply = page.locator("article.message").last();
+  await send(page, "Why tonight?", "button");
+  const reply = messages(page).last();
   await expect(reply.locator(".text")).toHaveText("The tide.");
   expect((await request.patch("/api/settings", { data: { fair_copy: true } })).ok()).toBe(true);
   await page.reload();

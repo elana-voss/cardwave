@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
-import { expect, goHeard, test } from "../test";
+import { expect, goHeard, messages, test } from "../test";
 import { cardFile } from "../card";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
 import { still, stopClock } from "../pictures";
@@ -125,7 +125,7 @@ async function shoot(page: Page, name: string, on?: Locator): Promise<void> {
 /** The chat with Nyra, once the server's first word and all it read are in and every picture has come. */
 async function openChat(page: Page): Promise<void> {
   await goHeard(page, `/#/chats/${chat}`);
-  await expect(page.locator(".message")).toHaveCount(TURNS.length + 1);
+  await expect(messages(page)).toHaveCount(TURNS.length + 1);
   await expect.poll(() => page.locator("img").evaluateAll((all: HTMLImageElement[]) => all.filter((one) => one.getBoundingClientRect().width > 0).every((one) => one.complete && one.naturalWidth > 0))).toBe(true);
 }
 

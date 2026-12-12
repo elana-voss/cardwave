@@ -1,26 +1,18 @@
-//! The sandbox on Linux, by the kernel's own means: a command runs by
-//! `/bin/sh -c` in its folder, in a process group of its own, held by
+//! The sandbox on Linux, by the kernel's own means ([`run`]): a command runs
+//! by `/bin/sh -c` in its folder, in a process group of its own, held by
 //! Landlock (`landlock.rs`: the folder, the system's programs and libraries
 //! read only, a folder of its own) and a seccomp filter (`seccomp.rs`: no
 //! network, no other process), whose connects and signals the server judges
-//! (`supervisor.rs`). Its environment is a few of the system's variables.
-//! Before it runs, its first process is put into a scope of the user's
-//! systemd manager, which holds it and all it starts together to 1 GiB and
-//! 512 processes (`scope.rs`); without Landlock or that manager no command runs,
-//! and a scope refused kills the waiting process: its fork's copy of the socket
-//! would keep it waiting for ever.
-//! At its end, its time or a stop its whole cgroup is killed, whatever groups
-//! its processes made, and its first group (all there is on a kernel without
-//! `cgroup.kill`) before its first process is reaped, so the group's id is not
-//! taken by another meanwhile; where the server itself ends, its keeper
-//! process kills both.
-//! What a command could have written on the server's `PATH` lets a team's
-//! command into nothing (`programs.rs`): every command's folder is marked in
-//! the data folder (`Reach.data`) before it runs; without one it runs not.
-//! Its folder is opened once (`Opened`) and all is taken from that handle.
+//! (`supervisor.rs`), in a scope of the user's systemd manager (`scope.rs`:
+//! 1 GiB and 512 processes). Its environment is a few of the system's
+//! variables. What a command could have written on the server's `PATH` lets
+//! a team's command into nothing (`programs.rs`): every command's folder is
+//! marked in the data folder (`Reach.data`) before it runs; without one it
+//! runs not. Its folder is opened once (`Opened`), all taken from that handle.
+//!
 //! Trap: between fork and exec (`pre_exec`) nothing may allocate or lock:
 //! the ruleset, the filter and the socket the filter's descriptor comes back
-//! by are all made before.
+//! by are all made before. How it starts and ends: [`run`].
 
 mod address;
 mod caller;
@@ -75,6 +67,14 @@ pub(super) fn available() -> bool {
     landlock::available() && scope::available()
 }
 
+/// Before it runs, its first process is put into the systemd scope, which
+/// holds it and all it starts together; without Landlock or that manager no
+/// command runs, and a scope refused kills the waiting process: its fork's copy
+/// of the socket would keep it waiting for ever. At its end, its time or a
+/// stop its whole cgroup is killed, whatever groups its processes made, and its
+/// first group (all there is on a kernel without `cgroup.kill`) before its first
+/// process is reaped, so the group's id is not taken by another meanwhile;
+/// where the server itself ends, its keeper process kills both.
 pub(super) fn run(
     folder: &Path,
     command: &str,
@@ -87,7 +87,8 @@ pub(super) fn run(
         return Err(fail.with("what", "folder_in_task").into());
     }
     let opened = open(folder)?;
-    run_opened(&opened, command, time, stopped, reach)
+    let own_folders = own_folders().context("no cache folder for the command")?;
+    run_opened(&opened, command, time, stopped, reach, &own_folders)
 }
 
 /// The command's folder, opened once (`O_PATH`): its check, its marks, its
@@ -106,12 +107,15 @@ fn open(folder: &Path) -> anyhow::Result<Opened> {
     Ok(Opened(handle))
 }
 
+/// Runs `command` in the folder `opened`; `own_folders` holds each folder's
+/// own folder (see [`own_folder`]).
 fn run_opened(
     opened: &Opened,
     command: &str,
     time: Duration,
     stopped: &AtomicBool,
     reach: Reach,
+    own_folders: &Path,
 ) -> anyhow::Result<Ran> {
     let inode = opened
         .0
@@ -129,7 +133,7 @@ fn run_opened(
     // data folder (an unreadable data folder refuses it).
     cw_library::settings::real_folder_checked(folder, &reach.data)?;
     mark(folder, &opened.0, &reach.data)?;
-    let own = own_folder(folder)?;
+    let own = own_folder(own_folders, folder)?;
     let mut rules = Ruleset::new()?;
     rules.allow_handle(&opened.0, landlock::every_right())?;
     rules.allow(&own, landlock::every_right())?;
@@ -148,7 +152,7 @@ fn run_opened(
     std::fs::create_dir_all(&tmp).context("no temporary folder for the command")?;
     environment.push(("TMPDIR".into(), tmp.into()));
     if reach.programs {
-        let granted = programs(&reach.data);
+        let granted = programs(&reach.data, own_folders);
         for granted in granted.iter().filter(|granted| !granted.written) {
             rules.allow(&granted.folder, READ_EXEC)?;
             for needed in &granted.needs {
@@ -603,12 +607,11 @@ fn wait(
 }
 
 /// The command's own folder, for its temporary files and, for a team's,
-/// what its programs keep: `cardwave/commands/<the folder's hash>` in the
-/// user's cache folder, only the user's, of the real path `folder`.
-fn own_folder(folder: &Path) -> anyhow::Result<PathBuf> {
-    let own = own_folders()
-        .context("no cache folder for the command")?
-        .join(own_name(folder));
+/// what its programs keep: `<the folder's hash>` in `own_folders` (the
+/// user's `cardwave/commands` cache folder), only the user's, of the real
+/// path `folder`.
+fn own_folder(own_folders: &Path, folder: &Path) -> anyhow::Result<PathBuf> {
+    let own = own_folders.join(own_name(folder));
     std::fs::create_dir_all(&own).context("no folder of the command's own")?;
     std::fs::set_permissions(&own, std::fs::Permissions::from_mode(0o700))
         .context("the command's own folder cannot be kept to the user")?;

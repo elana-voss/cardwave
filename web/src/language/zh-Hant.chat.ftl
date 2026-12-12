@@ -113,6 +113,127 @@ panel-in-trash = （在垃圾桶中）
 panel-remove-from-this-chat = 從這個聊天移除
 panel-chat-details = 聊天詳細資訊
 panel-in-trash-locked = 在垃圾桶中：還原聊天後才能更改。
+nodes-part = 故事導演
+nodes-dial = 強度
+nodes-dial-off = 關閉
+nodes-dial-gentle = 溫和
+nodes-dial-balanced = 均衡
+nodes-dial-bold = 大膽
+nodes-dial-total-chaos = 徹底混亂
+nodes-rhythm = 執行頻率
+nodes-rhythm-every1 = 每次回覆
+nodes-rhythm-every2 = 每 2 次回覆
+nodes-rhythm-every3 = 每 3 次回覆
+nodes-rhythm-every5 = 每 5 次回覆
+nodes-show = 顯示它做了什麼
+nodes-none = 還沒有故事導演的狀態：下一次回覆會建立它。
+nodes-turn = 第 { $turn } 回合
+nodes-goal = 目標：{ $goal }
+nodes-phase = 階段：{ $phase }
+nodes-scene = 場景：{ $place }，{ $time }；在場：{ $present }
+nodes-characters = 角色
+nodes-pool = 節點池
+nodes-node = { $kind } · 機率 { $chance } · 等待 { $wait } · 持續 { $lifetime } · 靜默至 { $quiet }
+nodes-holds = 目前成立
+nodes-holds-not = 不成立
+nodes-record = 該回合
+nodes-roll = 擲骰，可能性 { $likelihood }（基礎率 { $rate }，壓力 { $pressure }）: { $won ->
+    [yes] 成功
+    [no] 失敗
+   *[other] { $won }
+}
+nodes-roll-second = 第二次擲骰，可能性 { $likelihood }: { $won ->
+    [yes] 成功
+    [no] 失敗
+   *[other] { $won }
+}
+nodes-ready = 就緒: { $nodes }
+nodes-ready-none = 就緒: 無
+nodes-drawn = 抽中: { $node }
+nodes-drawn-none = 抽中: 無
+nodes-fired = 已觸發: { $nodes }
+nodes-effects = { $node } 改變了：{ $changes }
+nodes-effects-none = { $node } 沒有改變任何東西
+nodes-effect-know = 知道 { $topic }：{ $value }（確定度 { $sure }）
+nodes-effect-flag = 標記 { $name }：{ $value }
+nodes-effect-event = 事件記錄：{ $line }
+nodes-effect-goal = 目標：{ $goal }
+nodes-effect-phase = 階段：{ $phase }
+nodes-effect-scene = 場景改變
+nodes-phase-ended = 階段結束了
+nodes-scene-ended = 場景變了
+nodes-follow-ups = 加入的後續: { $nodes }
+nodes-pushed-out = 被擠出: { $nodes }
+nodes-not-applied = 未套用：{ $changes }
+nodes-dropped-no-character = { $character } 不在聊天中
+nodes-dropped-locked = { $emotion } 已鎖定
+nodes-dropped-flags-full = 標記 { $name }：沒有空位放新標記
+nodes-block = 傳送的區塊
+nodes-block-none = 未傳送
+nodes-answer = 導演的回答
+nodes-not-due = 本回合未輪到
+nodes-setup-run = 設定執行
+nodes-outcome = { $outcome ->
+    [ran] 已執行
+    [failed] 失敗：呼叫失敗
+    [timed_out] 失敗：逾時
+    [unreadable] 失敗：無法讀取回答
+    [cut] 失敗：回答被截斷
+    [played_again] 重新播放：保留的回答
+   *[other] { $outcome }
+}
+nodes-unread = 無法讀取的原因：{ $why ->
+    [no_object] 不含 JSON 物件
+    [not_json] 其物件不是有效的 JSON
+   *[other] { $why }
+}
+nodes-verdict = { $verdict ->
+    [mended] 已修正
+    [refused] 已拒絕
+    [dropped] 已捨棄
+    [cut] 已截短
+   *[other] { $verdict }
+}
+nodes-why = { $code ->
+    [not_a_part] 沒有回答含有此部分
+    [not_a_list] 不是列表
+    [not_a_text] 不是文字
+    [not_true_or_false] 既非真也非假
+    [not_an_object] 不是物件
+    [unreadable] 其格式無法讀取
+    [not_a_phase] 不是階段
+    [not_a_time_of_day] 不是時段
+    [not_in_pool] 節點池中沒有此名稱的節點
+    [no_text] 沒有文字
+    [condition_not_a_text] 其條件不是文字
+    [not_a_value] 不是節點可改變的值
+    [not_a_flag] 不是聊天或角色的標記
+    [unknown_name] 指向任何條件都無法讀取的內容
+    [no_character] 指向不在聊天中的角色
+    [bad_name] 名稱過長，或含有字母、數字和底線以外的符號
+    [condition_unreadable] 其條件無法讀取
+    [usual_taken] 無法讀取：採用了常用值
+    [limited] 設為最近的界限，或按規則提高
+    [unknown_word] 不是該部分的詞：採用了常用值
+    [name_missing_or_taken] 名稱缺失或已被佔用：已給定名稱
+    [scene_change_at_gentle] 場景轉換，在「{ nodes-dial-gentle }」下省去
+    [over_follow_ups] 超出一個節點可帶的後續上限
+    [follow_up_of_follow_up] 後續的後續之下的後續
+    [wrong_type] 類型錯誤的效果
+   *[other] { $code }
+}
+nodes-left = { $why ->
+    [over_count] 超出允許的節點數
+    [over_drop] 超出可移除名稱的上限
+    [not_asked] 本次執行未要求
+    [quoted] 含有引號
+    [line_too_soon] 前兩回合之一已顯示過台詞
+    [repeated] 要移除的名稱重複給出
+   *[other] { $why }
+}
+nodes-no-answer = 未儲存
+nodes-start-over = 重新開始
+nodes-start-over-ask = 清除此聊天所有分支中的故事導演狀態？此操作無法復原。
 panel-as-an-assistant = 作為助理時的個性
 panel-kept-with-the-character = 隨角色保存，用於與這個角色的每個聊天。
 panel-memory = 記憶
@@ -122,8 +243,6 @@ panel-in-speaking-order = 按發言順序
 panel-options-for = { $name } 的選項
 panel-user = { card-user-stand-in }
 panel-new-persona = 新增使用者角色……
-panel-from-settings = { $inUse }（來自設定）
-panel-default-the-characters-own = 預設（角色自己的）
 panel-not-used-this-model = 未使用：這個模型自己決定回覆長度
 panel-not-used-while-a = AI 使用工具時不使用
 panel-very-short = 很短
@@ -195,6 +314,7 @@ split-this-card-is-in = 這個角色在垃圾桶中。
 ## stats (chat/stats.ts)
 
 stats-chat-history = 之前的訊息
+stats-story-director = 故事導演
 stats-reply-statistics = 關於這則回覆
 stats-context-used = AI 能讀取的內容已用了多少
 stats-sent-to-the-ai = 傳送給 AI · { $count } 個 token
@@ -453,7 +573,7 @@ make-voice-the-recording-is-too = 錄音太短：至少要 { $SHORTEST } 秒。
 make-voice-cardwave-cant-read-choose = Cardwave 無法讀取「{ $name }」。請選擇 WAV 或 MP3 檔案。
 make-voice-recording = 錄音
 make-voice-a-short-recording-of = 一段一個人清楚說話的短錄音：10 到 { $LONGEST } 秒。WAV 或 MP3。
-make-voice-use-only-a-voice = 只使用你有權使用的聲音：你自己的，或擁有者同意使用的。
+make-voice-consent = 只使用你自己的聲音，或明確同意被複製聲音的人的聲音。
 make-voice-give-the-voice-a = 為這個語音取個名字。
 
 ## voice-setup (voice/voice-setup.ts)
@@ -577,6 +697,11 @@ models-on-this-computer = { $name } · 這台電腦{ $reading }
 voice-setup-voice-download = 朗讀回覆 · { $name }（{ $about }） · 下載 { $size }
 voice-setup-downloading = 正在下載 { $percent }%
 panel-persona-default = 用於新聊天
+panel-prompt-about = 給 AI 的內容及其順序
+panel-prompt-cards = { $name }（卡片的）
+panel-prompt-default-cards = 預設（卡片的）
+panel-prompt-each-own = 各角色自己的
 panel-who-you-are-in-this-chat = 你在這個聊天中的身分
 panel-use-in-this-chat = 在這個聊天中使用
 panel-click-a-reply = 點擊一則回覆，查看它用了什麼。
+chat-translate-offer = 此角色使用{ $name }。要翻譯角色卡嗎？

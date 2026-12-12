@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { APIRequestContext, Page } from "@playwright/test";
-import { button, chooseView, expect, test, viewLine } from "../test";
+import { button, chooseView, expect, menuItem, test, toast, viewLine } from "../test";
 import { cardFile, ccv4File, readCard, type CardParts } from "../card";
 import { setSettings, chatWith } from "../stored";
 
@@ -12,10 +12,8 @@ import { setSettings, chatWith } from "../stored";
 // there, past the page.
 test.describe.configure({ mode: "serial" });
 
-const item = (page: Page, name: string) => page.getByRole("menuitem", { name, exact: true });
 const search = (page: Page) => page.getByLabel("Search characters");
 const row = (page: Page, title: string) => page.locator(".card-row", { hasText: title });
-const toast = (page: Page) => page.locator("#toast");
 
 /** A card with two characters. */
 const PIER = `
@@ -99,7 +97,7 @@ async function saved(page: Page, start: () => Promise<void>): Promise<{ name: st
 async function exportFromRow(page: Page, title: string): Promise<void> {
   await row(page, title).hover();
   await row(page, title).getByRole("button", { name: "More" }).click();
-  await item(page, "Export as card file").click();
+  await menuItem(page, "Export as card file").click();
 }
 
 // The library's views.

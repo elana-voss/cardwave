@@ -167,4 +167,10 @@ pub enum PageEvent {
         chat_id: i64,
         goal: String,
     },
+    /// The story director (NODES) kept a turn's state on this reply: a page
+    /// that shows what it does reads it anew.
+    NodesKept {
+        chat_id: i64,
+        message_id: i64,
+    },
 }

@@ -1,26 +1,22 @@
 //! A running server for the tests that go over HTTP.
 //!
-//! `start()` is a server of its own per test, with `get`, `post`, `patch`,
-//! `put`, `call`, `upload`, `add_card` and `chat_with` (a card imported, a
-//! chat started), and `set_provider`/`set_images` as first run stores them; `listen` opens the event socket, `listen_as` as a page that calls
-//! itself by a mark (`call_as`). Variants: `start_asking` (the provider search
-//! asks the test's server, `https://host/path` as `/host/path`, and fetches
-//! models.dev's list there), `start_searching`/`start_voicing` (the search
-//! model or voice is a stand-in), `start_offering` (This computer offers the
-//! test's models to download, else none), `start_storing` (the key in the credential
-//! store under the test's own service), `start_behind` (a firewall). The home network listens on loopback.
-//! A test opens the database a second time (`db()`; `plant` runs a change
-//! on it) to plant what the API cannot; it names no SQLite crate, which this
-//! module re-exports as `params`, `Connection`, `SqlResult`. `Device` is a browser
-//! that keeps its cookie, at the home network's address (`phone`) or the
-//! server's; `device` signs one in to a new account. `restore` sends a backup back. `until` polls a probe
-//! until it holds, failing after `WAIT`; `client` is the only HTTP client of
-//! the tests, its requests bounded, as is the server's stop.
+//! `start()` is a server of its own per test, with `get`, `newest` (a chat's
+//! newest message), `post`, `patch`, `put`, `call`, `upload`, `add_card`,
+//! `chat_with` (a card imported, a chat started), `set_provider`/`set_images` as
+//! first run stores them; `listen` opens the event socket, `listen_as` as a page
+//! calling itself by a mark (`call_as`). Variants: `start_asking` (the provider
+//! search asks the test's server, `https://host/path` as `/host/path`, models.dev
+//! too), `start_searching`/`start_voicing` (stand-in search model or voice),
+//! `start_offering` (This computer offers the test's models), `start_storing`
+//! (the key in the credential store under the test's own service), `start_behind`
+//! (a firewall); the home network listens on loopback. `db()` opens the database
+//! again to plant what the API cannot (`plant`; re-exports `params`,
+//! `Connection`, `SqlResult`). `Device` is a browser keeping its cookie (`phone`
+//! at the home network's address); `device`, `restore`, `until` (`WAIT`), `client`.
 
 use std::future::Future;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use cardwave_server::{Network, Options, bind_local, router, serve};
@@ -75,8 +71,6 @@ pub fn client_with(builder: reqwest::ClientBuilder) -> reqwest::Client {
     builder.timeout(WAIT * 6).build().unwrap()
 }
 
-static NEXT: AtomicUsize = AtomicUsize::new(0);
-
 /// A running server on a free port; on drop it is stopped and its scratch data
 /// folder removed.
 pub struct Server {
@@ -102,6 +96,8 @@ pub struct Server {
     offered: Vec<Offered>,
     /// The home network's firewall: by default none.
     firewall: Option<Arc<dyn Firewall>>,
+    /// How long a reply waits for the story director: by default the app's.
+    director_limit: Duration,
     stop: Option<oneshot::Sender<()>>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
@@ -156,6 +152,14 @@ pub async fn start_behind(firewall: Arc<dyn Firewall>) -> Server {
     listening(server).await
 }
 
+/// [`start`], with a reply waiting at most `limit` for the story director.
+pub async fn start_directing(limit: Duration) -> Server {
+    let key = Place::Given(DbKey::generate().unwrap());
+    let mut server = built(scratch(), key, None, None, None, Vec::new(), None);
+    server.director_limit = limit;
+    listening(server).await
+}
+
 /// [`start`], with dictation downloading and hearing as `dictation` says.
 pub async fn start_dictating(dictation: dictation::Setup) -> Server {
     let key = Place::Given(DbKey::generate().unwrap());
@@ -188,19 +192,13 @@ async fn start_with(places: Option<String>, search: Option<Setup>) -> Server {
     run(scratch(), key, places, search).await
 }
 
-/// A new, empty data folder of the test's own. Windows hands a process id out
-/// again, and a folder an earlier run left behind holds a database of another
-/// key, so a name taken is skipped.
+/// A new, empty data folder of the test's own, which the `Server` removes on drop.
 fn scratch() -> PathBuf {
-    loop {
-        let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!("cardwave-test-{}-{n}", std::process::id()));
-        match std::fs::create_dir(&dir) {
-            Ok(()) => return dir,
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(e) => panic!("cannot make {}: {e}", dir.display()),
-        }
-    }
+    tempfile::Builder::new()
+        .prefix("cardwave-test-")
+        .tempdir()
+        .unwrap()
+        .keep()
 }
 
 /// Runs a server on the data folder `dir`, on its own thread so that dropping
@@ -241,6 +239,7 @@ fn built(
         dictation,
         offered,
         firewall: None,
+        director_limit: Duration::from_secs(cw_nodes::consts::DIRECTOR_SECONDS),
         stop: None,
         thread: None,
     }
@@ -334,6 +333,7 @@ impl Server {
                 ..Network::loopback()
             },
             watch_every: std::time::Duration::from_millis(50),
+            director_limit: self.director_limit,
             documents: Some(self.dir.join("Documents")),
             account_name: "local".into(),
         }
@@ -444,6 +444,12 @@ impl Server {
 
     pub async fn get(&self, path: &str) -> (u16, Value) {
         self.call(Method::GET, path, None).await
+    }
+
+    /// The newest message of the chat at `chat` (its path), as the chat shows it.
+    pub async fn newest(&self, chat: &str) -> Value {
+        let (_, view) = self.get(chat).await;
+        view["messages"].as_array().unwrap().last().unwrap().clone()
     }
 
     pub async fn post(&self, path: &str, body: Value) -> (u16, Value) {

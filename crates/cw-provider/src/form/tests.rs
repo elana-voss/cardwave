@@ -182,6 +182,24 @@ async fn the_pretend_models_cut_off_answer_comes_whole_at_a_higher_limit() {
 }
 
 #[tokio::test]
+async fn the_pretend_model_fills_each_list_with_two_items_that_differ() {
+    let http = client().unwrap();
+    let people = object([("name", text()), ("kind", one_of(&["a", "b"]))]);
+    let ask_for = Question {
+        schema: object([("choices", list(text())), ("cast", list(people))]),
+        ..question("Hi.", LIMIT)
+    };
+    let got = ask(&http, &provider(pretend::ADDRESS, false), &ask_for)
+        .await
+        .unwrap();
+    for field in ["choices", "cast"] {
+        let items = got[field].as_array().unwrap();
+        assert!(items.len() == 2 && items[0] != items[1], "{got}");
+    }
+    assert_eq!(got["cast"][1]["kind"], "a");
+}
+
+#[tokio::test]
 async fn a_refusal_fails_at_once_as_the_models() {
     let http = client().unwrap();
     let user = format!("Hi. {}", pretend::DECLINE);
@@ -246,6 +264,67 @@ async fn a_provider_rejecting_the_format_is_told_the_fields_in_the_prompt() {
     let plain = provider(pretend::ADDRESS, false);
     let got = ask(&http, &plain, &question(&user, LIMIT)).await.unwrap();
     assert_eq!(got["name"], "pretend");
+}
+
+#[tokio::test]
+async fn once_asks_for_the_tokens_used_and_gives_them_beside_the_text() {
+    let choice = json!({ "message": { "content": FITTING }, "finish_reason": "stop" });
+    let usage = json!({ "prompt_tokens": 120, "completion_tokens": 30 });
+    let server = scripted(vec![(200, json!({ "choices": [choice], "usage": usage }))]).await;
+    let http = client().unwrap();
+    let schema = schema();
+    let shape = Shape {
+        name: "rank_kinds",
+        schema: &schema,
+    };
+    let prompt = [Message::user("Hi.")];
+    let plain = provider(&address(&server), false);
+    let (text, ending) = once(&http, &plain, &prompt, shape).await.unwrap();
+    assert_eq!(text, FITTING);
+    let used = ending.usage.expect("the server's usage");
+    assert_eq!((used.input, used.output), (120, 30));
+    let bodies = asked(&server).await;
+    assert_eq!(bodies[0]["stream_options"]["include_usage"], true);
+}
+
+#[tokio::test]
+async fn once_gives_an_answer_cut_by_its_limit_as_cut_off() {
+    let choice = json!({ "message": { "content": "{\"name\":" }, "finish_reason": "length" });
+    let server = scripted(vec![(200, json!({ "choices": [choice] }))]).await;
+    let http = client().unwrap();
+    let schema = schema();
+    let shape = Shape {
+        name: "rank_kinds",
+        schema: &schema,
+    };
+    let prompt = [Message::user("Hi.")];
+    let plain = provider(&address(&server), false);
+    let (_, ending) = once(&http, &plain, &prompt, shape).await.unwrap();
+    assert_eq!(ending.finish, Finish::CutOff);
+}
+
+#[tokio::test]
+async fn once_asked_again_without_the_shape_fails_a_refusal_as_the_models() {
+    let rejection = (
+        400,
+        json!({ "error": { "message": "response_format is not supported" } }),
+    );
+    let refusal = (
+        400,
+        json!({ "error": { "message": "no", "code": "content_policy_violation" } }),
+    );
+    let server = scripted(vec![rejection, refusal]).await;
+    let http = client().unwrap();
+    let schema = schema();
+    let shape = Shape {
+        name: "rank_kinds",
+        schema: &schema,
+    };
+    let prompt = [Message::user("Hi.")];
+    let plain = provider(&address(&server), false);
+    let failure = once(&http, &plain, &prompt, shape).await.unwrap_err();
+    assert_eq!(code(&failure), Code::ModelDeclined);
+    assert_eq!(asked(&server).await.len(), 2);
 }
 
 #[tokio::test]

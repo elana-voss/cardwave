@@ -113,6 +113,127 @@ panel-in-trash = { " " }(trong Thùng rác)
 panel-remove-from-this-chat = Gỡ khỏi cuộc trò chuyện này
 panel-chat-details = Chi tiết cuộc trò chuyện
 panel-in-trash-locked = Trong Thùng rác: hãy khôi phục cuộc trò chuyện để thay đổi.
+nodes-part = Đạo diễn câu chuyện
+nodes-dial = Mức độ
+nodes-dial-off = Tắt
+nodes-dial-gentle = Nhẹ nhàng
+nodes-dial-balanced = Cân bằng
+nodes-dial-bold = Táo bạo
+nodes-dial-total-chaos = Hỗn loạn hoàn toàn
+nodes-rhythm = Tần suất chạy
+nodes-rhythm-every1 = Mỗi câu trả lời
+nodes-rhythm-every2 = Mỗi 2 câu trả lời
+nodes-rhythm-every3 = Mỗi 3 câu trả lời
+nodes-rhythm-every5 = Mỗi 5 câu trả lời
+nodes-show = Hiện những gì nó làm
+nodes-none = Chưa có trạng thái đạo diễn: câu trả lời tiếp theo sẽ tạo nó.
+nodes-turn = Lượt { $turn }
+nodes-goal = Mục tiêu: { $goal }
+nodes-phase = Giai đoạn: { $phase }
+nodes-scene = Cảnh: { $place }, { $time }; có mặt: { $present }
+nodes-characters = Nhân vật
+nodes-pool = Kho
+nodes-node = { $kind } · khả năng { $chance } · chờ { $wait } · kéo dài { $lifetime } · im đến { $quiet }
+nodes-holds = đang thỏa
+nodes-holds-not = không thỏa
+nodes-record = Lượt đó
+nodes-roll = Lượt gieo với khả năng { $likelihood } (tỉ lệ { $rate }, áp lực { $pressure }): { $won ->
+    [yes] thắng
+    [no] thua
+   *[other] { $won }
+}
+nodes-roll-second = Lượt gieo thứ hai với khả năng { $likelihood }: { $won ->
+    [yes] thắng
+    [no] thua
+   *[other] { $won }
+}
+nodes-ready = Sẵn sàng: { $nodes }
+nodes-ready-none = Sẵn sàng: không có
+nodes-drawn = Được chọn: { $node }
+nodes-drawn-none = Được chọn: không có
+nodes-fired = Đã kích hoạt: { $nodes }
+nodes-effects = { $node } đã đổi: { $changes }
+nodes-effects-none = { $node } không đổi gì
+nodes-effect-know = biết { $topic }: { $value } (chắc chắn { $sure })
+nodes-effect-flag = cờ { $name }: { $value }
+nodes-effect-event = nhật ký sự kiện: { $line }
+nodes-effect-goal = mục tiêu: { $goal }
+nodes-effect-phase = giai đoạn: { $phase }
+nodes-effect-scene = cảnh đổi
+nodes-phase-ended = Giai đoạn đã kết thúc
+nodes-scene-ended = Cảnh đã đổi
+nodes-follow-ups = Phần tiếp theo được thêm: { $nodes }
+nodes-pushed-out = Bị đẩy ra: { $nodes }
+nodes-not-applied = Không áp dụng: { $changes }
+nodes-dropped-no-character = { $character } không có trong cuộc trò chuyện
+nodes-dropped-locked = { $emotion } đang bị khóa
+nodes-dropped-flags-full = cờ { $name }: không còn chỗ cho cờ mới
+nodes-block = Khối như đã gửi
+nodes-block-none = Không gửi khối nào
+nodes-answer = Câu trả lời của đạo diễn
+nodes-not-due = Lượt này chưa đến phiên
+nodes-setup-run = Lần chạy thiết lập
+nodes-outcome = { $outcome ->
+    [ran] Đã chạy
+    [failed] Thất bại: lệnh gọi thất bại
+    [timed_out] Thất bại: hết thời gian
+    [unreadable] Thất bại: không đọc được câu trả lời
+    [cut] Thất bại: câu trả lời bị cắt
+    [played_again] Phát lại: câu trả lời đã giữ
+   *[other] { $outcome }
+}
+nodes-unread = Vì sao không đọc được: { $why ->
+    [no_object] không có đối tượng JSON
+    [not_json] đối tượng không phải JSON hợp lệ
+   *[other] { $why }
+}
+nodes-verdict = { $verdict ->
+    [mended] đã sửa
+    [refused] bị từ chối
+    [dropped] bị bỏ
+    [cut] bị cắt
+   *[other] { $verdict }
+}
+nodes-why = { $code ->
+    [not_a_part] không câu trả lời nào có phần này
+    [not_a_list] không phải danh sách
+    [not_a_text] không phải văn bản
+    [not_true_or_false] không đúng cũng không sai
+    [not_an_object] không phải đối tượng
+    [unreadable] không đọc được dạng của nó
+    [not_a_phase] không phải giai đoạn
+    [not_a_time_of_day] không phải thời điểm trong ngày
+    [not_in_pool] kho không có nút nào tên này
+    [no_text] không có văn bản
+    [condition_not_a_text] điều kiện không phải văn bản
+    [not_a_value] không phải giá trị mà nút có thể đổi
+    [not_a_flag] không phải cờ của cuộc trò chuyện hay nhân vật
+    [unknown_name] nêu thứ mà không điều kiện nào đọc được
+    [no_character] nêu nhân vật không có trong cuộc trò chuyện
+    [bad_name] tên quá dài hoặc có ký hiệu ngoài chữ cái, chữ số và dấu gạch dưới
+    [condition_unreadable] không đọc được điều kiện
+    [usual_taken] không đọc được: lấy giá trị thường dùng
+    [limited] đặt về giới hạn gần nhất, hoặc nâng theo một quy tắc
+    [unknown_word] một từ không thuộc phần này: lấy giá trị thường dùng
+    [name_missing_or_taken] thiếu tên hoặc tên đã có: đã đặt một tên
+    [scene_change_at_gentle] đổi cảnh, bị bỏ ở mức { nodes-dial-gentle }
+    [over_follow_ups] vượt quá số phần tiếp theo tối đa của một nút
+    [follow_up_of_follow_up] phần tiếp theo bên dưới phần tiếp theo của một phần tiếp theo
+    [wrong_type] hiệu ứng sai kiểu
+   *[other] { $code }
+}
+nodes-left = { $why ->
+    [over_count] vượt quá số nút cho phép
+    [over_drop] vượt quá số tên được bỏ tối đa
+    [not_asked] lần chạy này không yêu cầu
+    [quoted] có dấu ngoặc kép
+    [line_too_soon] một câu thoại đã được hiện ở một trong hai lượt trước
+    [repeated] tên cần bỏ được nêu lại
+   *[other] { $why }
+}
+nodes-no-answer = Không có gì được lưu
+nodes-start-over = Bắt đầu lại
+nodes-start-over-ask = Xóa trạng thái đạo diễn ở mọi nhánh của cuộc trò chuyện này? Không thể hoàn tác.
 panel-as-an-assistant = Tính cách khi làm trợ lý
 panel-kept-with-the-character = Được giữ cùng nhân vật, cho mọi cuộc trò chuyện với nhân vật này.
 panel-memory = Ký ức
@@ -122,8 +243,6 @@ panel-in-speaking-order = Theo thứ tự nói
 panel-options-for = Tùy chọn cho { $name }
 panel-user = { card-user-stand-in }
 panel-new-persona = Persona mới…
-panel-from-settings = { $inUse } (từ Cài đặt)
-panel-default-the-characters-own = Mặc định (của nhân vật)
 panel-not-used-this-model = Không dùng: mô hình này tự quyết độ dài câu trả lời
 panel-not-used-while-a = Không dùng khi AI đang dùng công cụ
 panel-very-short = Rất ngắn
@@ -195,6 +314,7 @@ split-this-card-is-in = Nhân vật này đang ở trong Thùng rác.
 ## stats (chat/stats.ts)
 
 stats-chat-history = Các tin nhắn trước
+stats-story-director = Đạo diễn câu chuyện
 stats-reply-statistics = Về câu trả lời này
 stats-context-used = Đã dùng bao nhiêu trong lượng AI có thể đọc
 stats-sent-to-the-ai = Đã gửi cho AI · { $count } token
@@ -453,7 +573,7 @@ make-voice-the-recording-is-too = Bản ghi âm quá ngắn: cần ít nhất { 
 make-voice-cardwave-cant-read-choose = Cardwave không đọc được “{ $name }”. Hãy chọn tệp WAV hoặc MP3.
 make-voice-recording = Bản ghi âm
 make-voice-a-short-recording-of = Một bản ghi âm ngắn của một người nói rõ ràng: từ 10 đến { $LONGEST } giây. WAV hoặc MP3.
-make-voice-use-only-a-voice = Chỉ dùng giọng nói mà bạn có quyền dùng: giọng của chính bạn, hoặc giọng mà chủ nhân đã đồng ý.
+make-voice-consent = Chỉ dùng giọng của chính bạn, hoặc giọng của người đã đồng ý rõ ràng cho sao chép giọng mình.
 make-voice-give-the-voice-a = Hãy đặt tên cho giọng nói.
 
 ## voice-setup (voice/voice-setup.ts)
@@ -577,6 +697,11 @@ models-on-this-computer = { $name } · Máy tính này{ $reading }
 voice-setup-voice-download = Đọc to câu trả lời · { $name } ({ $about }) · tải { $size }
 voice-setup-downloading = Đang tải { $percent }%
 panel-persona-default = Dùng cho cuộc trò chuyện mới
+panel-prompt-about = AI được đưa gì, và theo thứ tự nào
+panel-prompt-cards = { $name } (của thẻ)
+panel-prompt-default-cards = Mặc định (của thẻ)
+panel-prompt-each-own = Của riêng từng nhân vật
 panel-who-you-are-in-this-chat = Bạn là ai trong cuộc trò chuyện này
 panel-use-in-this-chat = Dùng trong cuộc trò chuyện này
 panel-click-a-reply = Nhấp vào một câu trả lời để xem nó đã dùng gì.
+chat-translate-offer = Nhân vật này bằng { $name }. Dịch thẻ?

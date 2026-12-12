@@ -1,7 +1,11 @@
 //! The memory tests' stand-in provider (`Fake`): a reply is "Hello."; the
 //! memory's helper (a question beginning `OPENING`) is answered as the test
 //! says (`finds`), or fails where it says so (`failing`), and both are noted;
-//! and the steps of a chat those tests take.
+//! the chat's title, asked aside, is "A chat" and not noted as a reply; the
+//! story director's request is answered as `common::director` says and not
+//! noted either; and the steps of a chat those tests take.
+//! Trap: `replies` holds replies' questions only, so `reply` answers its own
+//! reply's prompt; a request told apart by none of these counts as a reply's.
 
 use std::sync::{Arc, Mutex};
 
@@ -13,6 +17,8 @@ use cw_chat::memory::hybrid::OPENING;
 use serde_json::{Value, json};
 use tokio::time::{Instant, sleep};
 
+use super::director::director_asked;
+use super::model::TITLE;
 use super::server::{Server, Socket, WAIT, event};
 
 /// A helper's answer that finds nothing.
@@ -53,7 +59,13 @@ impl Fake {
                     .to_string();
                 let text = {
                     let mut noted = log.lock().unwrap();
-                    if !first.starts_with(OPENING) {
+                    if first.starts_with(TITLE) {
+                        // The chat's title, asked aside: no reply's question.
+                        "A chat".to_string()
+                    } else if let Some(answer) = director_asked(&body) {
+                        // The story director, asked before a reply: no reply's question.
+                        answer.to_string()
+                    } else if !first.starts_with(OPENING) {
                         noted.replies.push(messages);
                         "Hello.".to_string()
                     } else if noted.refusing > 0 {

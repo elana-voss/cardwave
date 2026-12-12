@@ -24,6 +24,7 @@ page-chats = Chats
 page-characters = Charaktere
 page-lorebooks = Lorebooks
 page-personas = Personas
+page-prompts = Prompts
 page-memories = Erinnerungen
 page-documents = Dokumente
 page-generator = Charaktergenerator
@@ -43,8 +44,8 @@ page-coding-task = Programmieraufgabe
 page-chat = Chat
 page-new-card = Neuer Charakter
 page-lorebook = Lorebook
+page-prompt = Prompt
 page-card = Charakter
-page-prompt-preset = Prompt-Preset
 page-first-run = Cardwave einrichten
 
 ## The places pages are under
@@ -80,8 +81,10 @@ create-from-picks = Charaktergenerator
 create-together = Gemeinsam einen Charakter erstellen
 create-new-persona = Neue Persona
 create-new-lorebook = Neues Lorebook
+create-new-prompt = Neuer Prompt
 create-import-card = Karte importieren
 create-import-lorebook = Lorebook importieren
+create-import-prompts = SillyTavern-Presets importieren
 create-new = Neu
 create-import = Importieren
 
@@ -196,6 +199,9 @@ settings-data = Daten
 settings-version = Version { $version } · Lizenzen
 settings-licences = Lizenzen
 settings-advanced-about = Hilfsmodell, Bibliothek, Werkzeuge für die KI, Export, Chat ohne Charakter, Sampling, Presets, dein eigenes CSS
+settings-experimental = Experimentell
+settings-story-director = Story-Regie
+settings-story-director-about = Lenkt die Geschichte in Chats mit einer Figur im Hintergrund; noch in Erprobung
 settings-setup-about = Anbieter, Modelle und Stimme, Schritt für Schritt
 settings-providers-about = Adressen und Schlüssel der Dienste, die die Modelle ausführen
 settings-this-computer = dieser Computer
@@ -357,7 +363,7 @@ common-save = Speichern
 common-cancel = Abbrechen
 common-name = Name
 
-## Model presets and prompt presets (settings/presets.ts, settings/prompt-presets.ts)
+## Model presets (settings/presets.ts)
 
 preset-what = Ein Preset speichert ein Chatmodell mit seinen Sampling-Werten. Verwenden wechselt zu ihm.
 preset-temperature = Temperatur { $value }
@@ -373,19 +379,6 @@ preset-replace-hint = Das Chatmodell, sein Anbieter und das Sampling auf dieser 
 preset-keeps-hint = Es behält das Chatmodell unter Einstellungen › Modelle, seinen Anbieter und das Sampling auf dieser Seite.
 preset-name = Name
 preset-edit = Preset bearbeiten
-prompt-presets = Prompt-Presets
-prompt-system = Systemprompt
-prompt-note = { $depth ->
-    [one] Notiz, 1 Nachricht zurück
-   *[other] Notiz, { $depth } Nachrichten zurück
-}
-prompt-system-note = { $depth ->
-    [one] Systemprompt · Notiz, 1 Nachricht zurück
-   *[other] Systemprompt · Notiz, { $depth } Nachrichten zurück
-}
-prompt-as-card = Wie der Charakter es sagt
-prompt-default = Standard
-prompt-default-name = „{ $name }“ ist der eigene Prompt des Charakters.
 
 ## Tools (settings/tools.ts, chat/tool-ask.ts)
 
@@ -412,6 +405,10 @@ tools-pictures-first = Richte zuerst das Bildmodell ein
 tools-app = Deine Charaktere, Chats und Einstellungen nutzen und ändern; jede Änderung wird vorher erfragt
 tools-dice = Lässt die KI würfeln; Cardwave würfelt, damit das Ergebnis fair ist.
 tools-names = Gibt der KI für jede neue Figur einen passenden Namen aus einer großen Liste, damit sich Namen nicht wiederholen.
+tools-send-tags = Die Tags des Namens an die KI senden
+tools-send-tags-says = An, bekommt die KI auch die Tags des Namens (Epoche, Rolle, Ausstrahlung und andere), die die Erzählung färben können; aus, nur den Namen und sein Geschlecht.
+tools-per-reply = Namen pro Antwort
+tools-per-reply-says = Die meisten Namen, die das Werkzeug in einer Antwort gibt; darüber hinaus beschreibt die KI die übrigen Leute ohne Namen.
 tools-excluded = Ausgeschlossene Namen
 tools-excluded-says = Vor- und Nachnamen, die die KI nie bekommt. Einer pro Zeile oder durch Kommas oder Semikolons getrennt; Großschreibung und Akzente spielen keine Rolle.
 tools-excluded-example = Chloe, Tiffany, Leo
@@ -453,6 +450,11 @@ update-ok = OK
 update-download = Herunterladen
 update-install = Aktualisieren und neu starten
 update-installing = Cardwave { $version } wird heruntergeladen…
+update-breaks = Cardwave { $version } kann deine Bibliothek, Chats und Einstellungen aus dieser Version nicht öffnen. Um sie zu behalten, installiere zuerst Cardwave { $floor }, öffne es einmal und aktualisiere dann.
+update-anyway = Trotzdem aktualisieren
+update-anyway-ask = Cardwave { $version } startet mit deinen Daten nicht. Sie bleiben unverändert auf diesem Computer.
+update-breaks-notice = Cardwave { $version } ist verfügbar, kann deine Daten aber nicht öffnen.
+update-changed = Inzwischen ist eine neuere Version erschienen. Suche erneut nach Updates.
 update-auto = Automatisch suchen
 update-auto-about = Beim Start und einmal am Tag nach einer neuen Version suchen
 notify-switch = Benachrichtigungen
@@ -823,6 +825,7 @@ about-version-built = Version { $version } · { $built }
 about-copy = Kopieren
 about-copy-version = Version kopieren
 about-copied = Version kopiert.
+about-experimental-appeared = „Experimentell“ steht jetzt am Ende der Einstellungen.
 about-models = Modelle
 about-figures = Figuren und Animationen
 about-voices = Stimmen
@@ -837,18 +840,9 @@ about-or = oder
 about-and = und
 about-with = mit
 
-## Prompt preset (views/prompt-preset.ts)
+## Lorebook entry's depth (lorebook/lorebook-entry.ts)
 
-prompt-new = Neues Prompt-Preset
-promptpage-system = Systemprompt
-prompt-system-about = Tritt an die Stelle des Systemprompts der Karte. Leer lassen, um den der Karte zu behalten.
-promptpage-note = Notiz
-prompt-note-about = Die KI liest sie vor jeder Antwort; du siehst sie im Chat nicht. Sie steht so viele Nachrichten zurück wie unten eingestellt.
 prompt-depth = Nachrichten zurück
-prompt-intro = Anweisungen für die KI. Wähle das Preset in der Seitenleiste eines Chats, um sie dort zu nutzen.
-prompt-depth-about = 1 setzt sie direkt vor die neueste Nachricht, 4 vier Nachrichten zurück.
-prompt-saved = Preset „{ $name }“ gespeichert.
-prompt-gone = Diese Prompt-Vorlage wurde gelöscht. Geh zurück und wähle eine andere.
 
 ## Profile (views/profile.ts)
 
@@ -878,6 +872,8 @@ server-firewall-still = Windows blockiert andere Geräte weiterhin.
 server-firewall-allow-here = Erlaube Cardwave in den Einstellungen der Windows-Firewall, für private Netzwerke.
 server-switch-on-about = Handys und andere Computer in diesem Netzwerk können Cardwave dann öffnen. Jedes Konto meldet sich mit seinem Passwort an.
 server-switch-on = Einschalten
+server-unencrypted = Andere Geräte erreichen Cardwave unverschlüsselt. Jeder andere im selben Netzwerk, auch im WLAN eines Cafés oder Hotels, kann das Passwort und deine Chats mitlesen. Tailscale verschlüsselt die Verbindung und ist der sicherere Weg.
+server-unencrypted-anywhere = Das gilt für die Adresse; „Von überall“ läuft über Tailscale.
 server-network-about = Handys und andere Computer öffnen Cardwave in einem Browser
 server-other-devices = Andere Geräte
 server-inside = Nur Geräte in diesem Netzwerk erreichen es, außer du richtest deinen Router dafür ein, andere hereinzulassen.

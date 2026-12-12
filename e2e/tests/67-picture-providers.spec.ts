@@ -8,7 +8,7 @@ import { setProvider, setImages } from "../stored";
 // Settings › Providers with a ComfyUI: its box has the indented line "Workflow", whose field offers ComfyUI's
 // default workflow and the ones saved in it; picking one has the background model find where the words go
 // (the line says "Testing the workflow…" meanwhile), then says "Pictures by “name”.", and the default one
-// is picked back the same way. How a workflow is read and a picture made by it is server/tests/comfy.rs's.
+// is picked back the same way. How a workflow is read and a picture made by it is server/tests/server/comfy.rs's.
 //
 // `comfyui` is a stand-in ComfyUI answering by path with the server tests' saved workflow and nodes
 // (server/tests/comfy/); `api` is the chat provider, so the background model, which names the first field.

@@ -31,6 +31,20 @@ test("a Tailscale address is shown from anywhere, and without one how to get it"
   expect(near.querySelector<HTMLAnchorElement>("p a")?.href).toBe("https://tailscale.com/download");
 });
 
+test("while the switch is on a red line says other devices reach Cardwave unencrypted, and it is gone while off", async () => {
+  const warning = (group: HTMLElement) => group.querySelector<HTMLElement>(".banner.warning")!;
+  const near = await shown(null);
+  expect(warning(near).hidden).toBe(false);
+  expect(warning(near).textContent).toBe(wording("server-unencrypted"));
+  const far = await shown("http://100.101.102.103:8477/");
+  expect(warning(far).textContent).toContain(wording("server-unencrypted-anywhere"));
+  vi.mocked(getNetwork).mockResolvedValue({ on: false, address: null, anywhere: null, blocked: false });
+  const { node, left } = devicesGroup(() => document.body);
+  await new Promise((done) => setTimeout(done));
+  left();
+  expect(warning(node).hidden).toBe(true);
+});
+
 test("where Windows Firewall blocks other devices, a line says so and its button allows them; still blocked, where to allow it", async () => {
   const blocked = { on: true, address: "http://192.168.1.20:8477/", anywhere: null, blocked: true };
   const tick = () => new Promise((done) => setTimeout(done));

@@ -19,3 +19,9 @@ _LINK_ = "/ignore:4099 /ignore:4199 /DELAYLOAD:vulkan-1.dll delayimp.lib"
 # At most 4 jobs at a time, so a build leaves room for other work on the computer (4 of the 8 cores: the owner,
 # 2026-11-21, after a trial of 6 from 2026-11-17).
 jobs = 4
+
+[target.'cfg(target_os = "linux")']
+# A test program (its name ends in `-` and 16 hex digits) keeps its caches, the commands' own folders among them,
+# in `test-cache` beside it in the build's folder, never in the user's: never the owner's own data. Not in `[env]`,
+# which also reaches `cargo run`; a program `cargo run` starts has no such name and runs unchanged.
+runner = ['sh', '-c', 'case "${0##*/}" in *-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) XDG_CACHE_HOME="${0%/*}/test-cache"; export XDG_CACHE_HOME ;; esac; exec "$0" "$@"']

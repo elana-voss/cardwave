@@ -29,6 +29,7 @@ page-chats = Trò chuyện
 page-characters = Nhân vật
 page-lorebooks = Sổ bối cảnh
 page-personas = Persona
+page-prompts = Prompt
 page-memories = Ký ức
 page-documents = Tài liệu
 page-generator = Trình tạo nhân vật
@@ -48,8 +49,8 @@ page-coding-task = Nhiệm vụ lập trình
 page-chat = Trò chuyện
 page-new-card = Nhân vật mới
 page-lorebook = Sổ bối cảnh
+page-prompt = Prompt
 page-card = Nhân vật
-page-prompt-preset = Cấu hình lời nhắc
 page-first-run = Thiết lập Cardwave
 
 ## The places pages are under
@@ -85,8 +86,10 @@ create-from-picks = Trình tạo nhân vật
 create-together = Cùng nhau tạo nhân vật
 create-new-persona = Persona mới
 create-new-lorebook = Sổ bối cảnh mới
+create-new-prompt = Prompt mới
 create-import-card = Nhập thẻ
 create-import-lorebook = Nhập sổ bối cảnh
+create-import-prompts = Nhập preset SillyTavern
 create-new = Mới
 create-import = Nhập
 
@@ -201,6 +204,9 @@ settings-data = Dữ liệu
 settings-version = Phiên bản { $version } · giấy phép
 settings-licences = Giấy phép
 settings-advanced-about = Mô hình phụ trợ, thư viện, công cụ cho AI, xuất, trò chuyện không có nhân vật, lấy mẫu, cấu hình mẫu, CSS của riêng bạn
+settings-experimental = Thử nghiệm
+settings-story-director = Đạo diễn câu chuyện
+settings-story-director-about = Dẫn dắt câu chuyện từ phía sau trong các cuộc trò chuyện với nhân vật; vẫn đang thử nghiệm
 settings-setup-about = Nhà cung cấp, mô hình và giọng nói, từng bước một
 settings-providers-about = Địa chỉ và khóa của các dịch vụ chạy mô hình
 settings-this-computer = máy tính này
@@ -361,7 +367,7 @@ common-save = Lưu
 common-cancel = Hủy
 common-name = Tên
 
-## Model presets and prompt presets (settings/presets.ts, settings/prompt-presets.ts)
+## Model presets (settings/presets.ts)
 
 preset-what = Cấu hình mẫu lưu một mô hình trò chuyện cùng các giá trị lấy mẫu của nó. Dùng sẽ chuyển sang cấu hình đó.
 preset-temperature = nhiệt độ { $value }
@@ -377,17 +383,6 @@ preset-replace-hint = Mô hình trò chuyện, nhà cung cấp của nó và l�
 preset-keeps-hint = Cấu hình mẫu giữ mô hình trò chuyện trong Cài đặt › Mô hình, nhà cung cấp của nó và giá trị lấy mẫu trên trang này.
 preset-name = Tên
 preset-edit = Sửa cấu hình mẫu
-prompt-presets = Cấu hình lời nhắc
-prompt-system = Lời nhắc hệ thống
-prompt-note = { $depth ->
-   *[other] Ghi chú, cách { $depth } tin nhắn
-}
-prompt-system-note = { $depth ->
-   *[other] Lời nhắc hệ thống · ghi chú, cách { $depth } tin nhắn
-}
-prompt-as-card = Theo nhân vật
-prompt-default = Mặc định
-prompt-default-name = “{ $name }” là lời nhắc riêng của nhân vật.
 
 ## Tools (settings/tools.ts, chat/tool-ask.ts)
 
@@ -412,6 +407,10 @@ tools-pictures-first = Hãy thiết lập mô hình hình ảnh trước
 tools-app = Dùng và thay đổi nhân vật, cuộc trò chuyện và cài đặt của bạn; mỗi thay đổi đều được hỏi trước
 tools-dice = Cho AI tung xúc xắc; Cardwave tung nên kết quả công bằng.
 tools-names = Cho AI một cái tên phù hợp cho mỗi nhân vật mới từ một danh sách lớn, để tên không bị lặp lại.
+tools-send-tags = Gửi thẻ của tên cho AI
+tools-send-tags-says = Bật: AI nhận thêm các thẻ của tên (thời đại, vai trò, sức hút và các thẻ khác), có thể tô màu cho lời kể; tắt: chỉ tên và giới tính của tên.
+tools-per-reply = Số tên mỗi câu trả lời
+tools-per-reply-says = Số tên nhiều nhất mà công cụ đưa ra trong một câu trả lời; vượt quá đó, AI mô tả những người khác mà không có tên.
 tools-excluded = Tên bị loại trừ
 tools-excluded-says = Tên và họ không bao giờ được đưa cho AI. Mỗi dòng một tên, hoặc cách nhau bằng dấu phẩy hay dấu chấm phẩy; không phân biệt chữ hoa và dấu.
 tools-excluded-example = Chloe, Tiffany, Leo
@@ -453,6 +452,11 @@ update-ok = OK
 update-download = Tải xuống
 update-install = Cập nhật và khởi động lại
 update-installing = Đang tải Cardwave { $version }…
+update-breaks = Cardwave { $version } không mở được thư viện, cuộc trò chuyện và cài đặt của bạn từ phiên bản này. Để giữ chúng, hãy cài Cardwave { $floor } trước, mở nó một lần, rồi cập nhật.
+update-anyway = Vẫn cập nhật
+update-anyway-ask = Cardwave { $version } sẽ không khởi động với dữ liệu của bạn. Dữ liệu vẫn ở trên máy này, không bị thay đổi.
+update-breaks-notice = Đã có Cardwave { $version }, nhưng nó không mở được dữ liệu của bạn.
+update-changed = Trong lúc đó đã có phiên bản mới hơn. Hãy kiểm tra cập nhật lại.
 update-auto = Tự động kiểm tra
 update-auto-about = Tìm phiên bản mới khi khởi động và mỗi ngày một lần
 notify-switch = Thông báo
@@ -809,6 +813,7 @@ about-version-built = Phiên bản { $version } · { $built }
 about-copy = Sao chép
 about-copy-version = Sao chép phiên bản
 about-copied = Đã sao chép phiên bản.
+about-experimental-appeared = Mục Thử nghiệm giờ nằm ở cuối Cài đặt.
 about-models = Mô hình
 about-figures = Hình 3D và hoạt ảnh
 about-voices = Giọng nói
@@ -823,18 +828,9 @@ about-or = hoặc
 about-and = và
 about-with = với
 
-## Prompt preset (views/prompt-preset.ts)
+## Lorebook entry's depth (lorebook/lorebook-entry.ts)
 
-prompt-new = Cấu hình lời nhắc mới
-promptpage-system = Lời nhắc hệ thống
-prompt-system-about = Thay cho lời nhắc hệ thống của thẻ. Để trống để giữ lời nhắc của thẻ.
-promptpage-note = Ghi chú
-prompt-note-about = AI đọc nó trước mỗi câu trả lời; bạn không thấy nó trong cuộc trò chuyện. Nó nằm lùi bấy nhiêu tin nhắn như đặt bên dưới.
 prompt-depth = Cách bao nhiêu tin nhắn
-prompt-intro = Chỉ dẫn cho AI. Chọn cấu hình này trong bảng bên của một cuộc trò chuyện để dùng ở đó.
-prompt-depth-about = 1 đặt nó ngay trước tin nhắn mới nhất, 4 lùi bốn tin nhắn.
-prompt-saved = Đã lưu cấu hình lời nhắc “{ $name }”.
-prompt-gone = Mẫu prompt này đã bị xoá. Hãy quay lại và chọn mẫu khác.
 
 ## Profile (views/profile.ts)
 
@@ -864,6 +860,8 @@ server-firewall-still = Windows vẫn đang chặn các thiết bị khác.
 server-firewall-allow-here = Hãy cho phép Cardwave trong cài đặt Tường lửa Windows, cho mạng riêng tư.
 server-switch-on-about = Khi đó điện thoại và các máy tính khác trong mạng này có thể mở Cardwave. Mỗi tài khoản đăng nhập bằng mật khẩu riêng.
 server-switch-on = Bật
+server-unencrypted = Các thiết bị khác truy cập Cardwave mà không được mã hóa. Bất kỳ ai khác trong cùng mạng, kể cả Wi-Fi của quán cà phê hay khách sạn, đều có thể đọc mật khẩu và các cuộc trò chuyện của bạn. Tailscale mã hóa kết nối và là cách an toàn hơn.
+server-unencrypted-anywhere = Điều này áp dụng cho Địa chỉ; “Từ bất cứ đâu” đi qua Tailscale.
 server-network-about = Điện thoại và các máy tính khác mở Cardwave trong trình duyệt
 server-other-devices = Thiết bị khác
 server-inside = Chỉ thiết bị trong mạng này truy cập được, trừ khi bạn đặt bộ định tuyến cho người khác vào.

@@ -237,6 +237,8 @@ pub trait Storage {
     fn chat_model(&self, user: i64, model: &str) -> anyhow::Result<Option<Provider>>;
     /// Marks the kind's model as one that thinks, while it is still `model`.
     fn saw_thinking(&self, user: i64, kind: Kind, model: &str) -> anyhow::Result<()>;
+    /// Marks `model` at the chat kind's provider as one that takes only the strict role order.
+    fn needs_strict_roles(&self, user: i64, model: &str) -> anyhow::Result<()>;
     /// Marks whether the provider no longer offers the kind's model, while it is still `model`.
     fn set_gone(&self, user: i64, kind: Kind, model: &str, gone: bool) -> anyhow::Result<()>;
     fn sampling(&self, user: i64) -> anyhow::Result<Sampling>;
@@ -328,6 +330,13 @@ pub fn all(db: &dyn Storage, user: i64) -> anyhow::Result<ProvidersView> {
 /// (`Provider::limited`). Another model picked begins unseen.
 pub fn saw_thinking(db: &dyn Storage, user: i64, kind: Kind, model: &str) -> anyhow::Result<()> {
     db.saw_thinking(user, kind, model)
+}
+
+/// Keeps that the chat kind's provider refused `model`'s order of roles as
+/// built, so that it is sent the strict order (`Provider::strict_roles`) also
+/// after a restart. Kept per model: another model at that provider is asked anew.
+pub fn needs_strict_roles(db: &dyn Storage, user: i64, model: &str) -> anyhow::Result<()> {
+    db.needs_strict_roles(user, model)
 }
 
 /// Keeps whether the provider said it no longer offers the kind's model `model`

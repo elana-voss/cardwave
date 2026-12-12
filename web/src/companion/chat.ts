@@ -1,20 +1,18 @@
 // The companion's compact chat (board "Companion window"): a box beside the figure with the character's round and
-// name, "Open in Cardwave", the speaker that mutes reading aloud (kept with the settings, `muted`; grey while no
-// voice is set up), More (the figure's menu) and Close, the chat's messages as bubbles (a sent quote above its words, ../chat/quote.ts), and the message field without
-// "+", its Send drawn as Stop while a reply the server can stop is written (dom.ts `sendOrStop`; Enter never stops). Its parts: finding the chat (`chatFinder`), the voice (`boxVoice`) and the server's events (`onEvent`). It is
-// the newest chat with the companion's card, or a new one started with the card's first character when there is
-// none. A reply streams in by the event socket, as in the chat's screen (views/chat.ts), and what the box does is
-// told as the figure's mood: listening while the user types, thinking until the reply's first words, talking while
-// they come and while the reply it asked for is read aloud in the card's voice, where the voice is set up and not muted (the
-// lips move with it, figure.ts; a reply no voice will read has its letters told as they come, `talks`, for lips.ts; an edited one, which streams nothing, whole at its end);
-// a reply that ended is told too (`replied`), for the animator. A reply cut off or broken off says so under its bubble
-// (ending.ts), with no "Continue this reply", which the box has for no reply. A memory pass that failed, and why an editor left
-// a reply as written, are told in the status line, as a reply's failure is. The chat is seen (`seen`) while the box shows it: when read and at a reply's end.
-//
-// Traps: the box is made before its chat is known (`open` finds it, once, also when opened twice at once); an event of another chat, or one that
-// comes while the chat is read, is let go, as the reply's end brings the whole message; a message sent or deleted in
-// another window has the chat read anew, unless a reply of this box is under way; the events `chat` and `trash` and a failed
-// search have the chat found anew, and the second `hello` (the socket came back) ends a reply whose end was not heard.
+// name, "Open in Cardwave", the speaker that mutes reading aloud (kept with the settings, `muted`; grey while no voice
+// is set up), More (the figure's menu) and Close, the chat's messages as bubbles (a sent quote above its words,
+// ../chat/quote.ts), and the message field without "+", its Send drawn as Stop while a reply the server can stop is
+// written (dom.ts `sendOrStop`; Enter never stops). Its parts: finding the chat (`chatFinder`), the voice (`boxVoice`)
+// and the server's events (`onEvent`). It is the newest chat with the companion's card, or a new one started with the
+// card's first character when there is none. A reply streams in by the event socket, as in the chat's screen
+// (views/chat.ts), and what the box does is told as the figure's mood: listening while the user types, thinking until
+// the reply's first words, talking while they come and while the reply it asked for is read aloud in the card's voice,
+// where the voice is set up and not muted (the lips move with it, figure.ts; a reply no voice will read has its
+// letters told as they come, `talks`, for lips.ts; an edited one, which streams nothing, whole at its end); a reply
+// that ended is told too (`replied`), for the animator. A reply cut off or broken off says so under its bubble
+// (ending.ts), with no "Continue this reply", which the box has for no reply. A memory pass that failed, and why an
+// editor left a reply as written, are told in the status line, as a reply's failure is. The chat is seen (`seen`)
+// while the box shows it: when read and at a reply's end.
 import { avatarUrl, cardChats, changeCompanion, generate, getCard, getChat, getSettings, getVoice, seeChat, sendMessage, startChat, stopReply } from "../api/client";
 import { setOff } from "../off";
 import type { VoiceModel } from "../api/generated/VoiceModel";
@@ -341,6 +339,40 @@ function replyEnded(box: Box, event: Extract<ServerEvent, { type: "reply_ended" 
   if (!event.error && box.chat.id !== null) box.hooks.replied(box.chat.id);
 }
 
+/** Sends what `input` holds, unless empty or a reply is on its way, and asks for the reply to it. */
+async function sendFrom(box: Box, input: HTMLTextAreaElement): Promise<void> {
+  const { talk, chat, status } = box;
+  const content = input.value.trim();
+  if (!content || talk.waiting || talk.streaming) return;
+  stopReading();
+  status.replaceChildren();
+  talk.asked = talk.waiting = true;
+  box.mood();
+  try {
+    const id = await chat.found();
+    const sent = await sendMessage(id, { content });
+    input.value = "";
+    talk.messages.push(sent);
+    box.draw();
+    const reply = await generate(id, {});
+    // Its first words may have come before this answer, and its end too.
+    if (!talk.messages.some((one) => one.id === reply.id)) talk.messages.push({ ...reply, content: talk.early.get(reply.id) ?? reply.content });
+    talk.early.delete(reply.id);
+    box.draw();
+  } catch (error) {
+    talk.asked = talk.waiting = talk.streaming = false;
+    status.replaceChildren(failure(reason(error)));
+  }
+  box.mood();
+}
+
+/**
+ * Traps: the box is made before its chat is known (`open` finds it, once, also when opened twice at once); an event of
+ * another chat, or one that comes while the chat is read, is let go, as the reply's end brings the whole message; a
+ * message sent or deleted in another window has the chat read anew, unless a reply of this box is under way; the
+ * events `chat` and `trash` and a failed search have the chat found anew, and the second `hello` (the socket came
+ * back) ends a reply whose end was not heard.
+ */
 export function compactChat(cardId: number, hooks: Hooks): CompactChat {
   const talk: Talk = { messages: [], waiting: false, streaming: false, asked: false, heard: false, early: new Map(), ends: 0 };
   const chat = chatFinder(cardId);
@@ -374,32 +406,7 @@ export function compactChat(cardId: number, hooks: Hooks): CompactChat {
     seen(box, id);
   }
 
-  async function sendNow(): Promise<void> {
-    const content = input.value.trim();
-    if (!content || talk.waiting || talk.streaming) return;
-    stopReading();
-    status.replaceChildren();
-    talk.asked = talk.waiting = true;
-    mood();
-    try {
-      const id = await chat.found();
-      const sent = await sendMessage(id, { content });
-      input.value = "";
-      talk.messages.push(sent);
-      draw();
-      const reply = await generate(id, {});
-      // Its first words may have come before this answer, and its end too.
-      if (!talk.messages.some((one) => one.id === reply.id)) talk.messages.push({ ...reply, content: talk.early.get(reply.id) ?? reply.content });
-      talk.early.delete(reply.id);
-      draw();
-    } catch (error) {
-      talk.asked = talk.waiting = talk.streaming = false;
-      status.replaceChildren(failure(reason(error)));
-    }
-    mood();
-  }
-
-  wireField(input, form, mood, sendNow);
+  wireField(input, form, mood, () => sendFrom(box, input));
   // Stop stops the reply as the chat screen's does; Enter never does.
   send.addEventListener("click", (event) => {
     if (!stoppable() || chat.id === null) return;

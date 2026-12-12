@@ -101,7 +101,7 @@ export function modelsGroup(options: { title: string; kinds: [Kind, string][]; l
     view = now;
     draw();
     onList?.(now);
-  });
+  }, undefined, true); // `beside`: a `lead` line may share the notice.
   // Until the server has said what is stored the lines say nothing; where it does not say, the group says why.
   draw();
   void read();

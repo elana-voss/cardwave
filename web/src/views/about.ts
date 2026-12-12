@@ -9,15 +9,17 @@
 // row (its name is the button that reaches over the line, `.row-link`) opens the panel from the right with its
 // license texts; the libraries are searched by name as typed. The voices are the shipped ones (`/api/voice/shipped`, also where Voice is at a provider), each with
 // its set, license and whom CC BY asks to be named, in the app's language (`voiceText`); the rest is the file tools/licenses.py writes, which comes with
-// the UI: nothing is fetched from elsewhere.
+// the UI: nothing is fetched from elsewhere. Five clicks within three seconds on a version line, the head's or one of
+// What's new, make Settings' Experimental section appear for good (five-clicks.ts, docs/nodes-spec.md section 13).
 import { language, wording } from "../language/language";
-import { getLicenses, getShippedVoices, getStatus, getWhatsNew, type Library, type Licensed, type Licenses } from "../api/client";
+import { changeExperimental, getLicenses, getShippedVoices, getStatus, getWhatsNew, type Library, type Licensed, type Licenses } from "../api/client";
 import type { VoiceChoice } from "../api/generated/VoiceChoice";
 import { announce, copyText, crumbs, el, failure, group, reason, searchField, type View } from "../dom";
 import { sheet } from "../dialogs";
 import { clause, day } from "../format";
 import { desktop } from "../desktop";
 import logo from "../logo.png";
+import { clicksWithin } from "../settings/five-clicks";
 import { inline } from "../narration";
 
 /** A license's SPDX expression as the page says it: "MIT or Apache-2.0". */
@@ -82,9 +84,20 @@ export function community(): HTMLAnchorElement {
   return el("a", { className: "reach", href: "https://discord.gg/C62KZVg6J", target: "_blank", rel: "noopener noreferrer" }, wording("about-community"));
 }
 
+/** A version line's click: five within three seconds make the account's Experimental section appear, said aloud, as nothing else on this page changes. */
+function fiveClicks(): () => void {
+  const appear = () =>
+    void changeExperimental({ appeared: true })
+      .then(() => announce(wording("about-experimental-appeared")))
+      .catch((error) => announce(reason(error)));
+  return clicksWithin(5, 3000, appear);
+}
+
 export function aboutView(): View {
   const node = el("section", { className: "main g-24 about" });
-  const said = el("span", { className: "meta" });
+  // One count for both version lines, the head's and What's new's.
+  const counted = fiveClicks();
+  const said = el("span", { className: "meta", onclick: counted });
   // "Copy" stands beside the version once the status has come (none beside a failure), a sibling of `said`, whose content is replaced.
   const version = el("div", { className: "flex ai-c g-8" }, said);
   const groups = el("div", { className: "page-col" });
@@ -126,7 +139,7 @@ export function aboutView(): View {
   // What each version brought, in its place before the licenses' groups, which come after it.
   const news = el("div", { className: "group" });
   const versionLine = (one: Version) =>
-    el("div", { className: "item" }, el("div", { className: "item-text" }, el("span", { className: "item-label" }, wording("about-version", { version: one.version })), el("div", { className: "meta about-notes" }, ...one.notes)));
+    el("div", { className: "item" }, el("div", { className: "item-text" }, el("span", { className: "item-label", onclick: counted }, wording("about-version", { version: one.version })), el("div", { className: "meta about-notes" }, ...one.notes)));
   groups.append(group(wording("about-whats-new"), null, news));
 
   const libraries = (all: Licenses) => {

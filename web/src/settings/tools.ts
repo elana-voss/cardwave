@@ -9,8 +9,9 @@
 // without a folder, nor Image generation without an image model. Cardwave is the app's own tools, each change
 // asked first, without the switch for the chat. Dice, off at first, the dice the model rolls in every chat (the owner,
 // 2026-10-23), then Names for new characters, also off at first (Claude, 161), the last switches; while it is on,
-// "Excluded names" under it (Claude, 210), a text whose field outlives `draw` and stays in its place, so a switch
-// pressed or the settings read anew while it is typed into takes neither text nor focus.
+// under it the switch "Send the name's tags to the AI", then "Names per reply" and "Excluded names" (Claude, 231 and
+// 210), whose fields outlive `draw` and stay in their place, so a switch pressed or the settings read anew while one
+// is typed into takes neither text nor focus.
 import { wording } from "../language/language";
 import { setFieldOff } from "../off";
 import { changeSettings, getImages, getSettings, listWrittenTools } from "../api/client";
@@ -22,9 +23,9 @@ import { shape, teamLabel } from "../chat/coding";
 import { el, failure, group, item, link, noticeBox, oneAtATime, reason, switchBox } from "../dom";
 import { folderDialog } from "../dialogs";
 import { LABELS } from "../setting-labels";
-import { textLine } from "./text-line";
+import { textLine, wholeLine } from "./text-line";
 
-type Switch = "web" | "files" | "ask_writes" | "commands" | "ask_commands" | "pictures" | "app" | "dice" | "names";
+type Switch = "web" | "files" | "ask_writes" | "commands" | "ask_commands" | "pictures" | "app" | "dice" | "names" | "send_tags";
 
 /** What the link to the tools the model wrote says: how many there are, and whether a new one asks first. */
 export function writtenSays(count: number, ask: boolean): string {
@@ -58,6 +59,7 @@ export function toolLines(tools: Tools, local: boolean, image: boolean, part: To
   lines.push({ key: "app", label: LABELS.advanced.app, says: wording("tools-app"), off: false });
   lines.push({ key: "dice", label: LABELS.advanced.dice, says: wording("tools-dice"), off: false });
   lines.push({ key: "names", label: LABELS.advanced.names, says: wording("tools-names"), off: false });
+  if (tools.names) lines.push({ key: "send_tags", label: wording("tools-send-tags"), says: wording("tools-send-tags-says"), off: false });
   return lines;
 }
 
@@ -69,12 +71,21 @@ export function toolsGroup(home: () => HTMLElement, part: ToolsPart): { node: HT
   const notice = noticeBox();
   const attempt = oneAtATime(notice);
   const box = el("div", { className: "group" });
+  const perReply = wholeLine(
+    { label: wording("tools-per-reply"), says: wording("tools-per-reply-says") },
+    { least: 1, most: 10 },
+    (settings) => String(settings.tools.names_per_reply),
+    (text) => ({ tools: { names_per_reply: text } }),
+    notice,
+  );
   const excluded = textLine(
     { label: wording("tools-excluded"), says: wording("tools-excluded-says"), placeholder: wording("tools-excluded-example") },
     (settings) => settings.tools.excluded_names,
     (text) => ({ tools: { excluded_names: text } }),
     notice,
   );
+  // The lines under Names, added and removed as one.
+  const nameLines = [perReply.node, excluded.node];
   let tools: Tools | null = null;
   let coding: CodingTeam | null = null;
   let local = false;
@@ -111,10 +122,11 @@ export function toolsGroup(home: () => HTMLElement, part: ToolsPart): { node: HT
     }
     if (part === "web") return box.replaceChildren(...lines);
     const { workers, audit } = shape(coding!, coding!.team);
-    for (const child of [...box.children]) if (child !== excluded.node) child.remove();
-    if (!tools.names) excluded.node.remove();
-    else if (!excluded.node.parentNode) {
-      box.append(excluded.node);
+    for (const child of [...box.children]) if (!nameLines.includes(child as HTMLElement)) child.remove();
+    if (!tools.names) {
+      for (const line of nameLines) line.remove();
+    } else if (nameLines.some((line) => !line.parentNode)) {
+      box.append(...nameLines);
       excluded.grow();
     }
     box.prepend(...lines.slice(0, switches.length));
@@ -125,11 +137,17 @@ export function toolsGroup(home: () => HTMLElement, part: ToolsPart): { node: HT
       local ? link("#/settings/tools/coding", LABELS.advanced.coding, teamLabel(coding!.team, workers, audit)) : "",
     );
   }
+  const left = () => {
+    perReply.save();
+    excluded.save();
+  };
   const read = () => {
+    const takePerReply = perReply.reading();
     const take = excluded.reading();
     Promise.all([getSettings(), getImages(), account(), listWrittenTools()]).then(
       ([settings, model, me, made]) => {
         tools = settings.tools;
+        takePerReply(settings);
         take(settings);
         coding = settings.coding;
         image = model !== null;
@@ -141,5 +159,5 @@ export function toolsGroup(home: () => HTMLElement, part: ToolsPart): { node: HT
     );
   };
   read();
-  return { node: group(part === "web" ? wording("tools-title") : wording("tools-for-ai"), null, notice, box), read, left: excluded.save };
+  return { node: group(part === "web" ? wording("tools-title") : wording("tools-for-ai"), null, notice, box), read, left };
 }

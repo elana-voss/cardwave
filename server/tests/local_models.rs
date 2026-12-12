@@ -1,19 +1,23 @@
 //! This computer's models (`provider::local`): a folder's GGUF files as chat
 //! models, run by a stand-in that answers as `llama-server` does. What runs
-//! them is the process's, so these tests run one at a time (`ONE`).
+//! them is the process's (`cw_provider::local::set_up`, which every server start
+//! sets), so this file is a program of its own and its tests run one at a time
+//! (`ONE`).
 
+// Uses a part of common; the program `server` the rest.
+#[allow(dead_code)]
 mod common;
 
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
+use crate::common::server::{Server, device, event, start_searching};
 use axum::Router;
 use axum::body::Body;
 use axum::http::header;
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
-use common::server::{Server, device, event, start_searching};
 use cw_modelfiles::ModelFile;
 use cw_prompt::{PromptMessage, Role};
 use cw_provider::embedder::{Runner, Setup};
@@ -276,9 +280,8 @@ async fn a_reply_waiting_on_its_tool_does_not_hold_its_model() {
         .await;
     let pick = json!({ "provider_id": view["providers"][0]["id"], "model": "Qwen3-4B.gguf" });
     assert_eq!(server.put("/api/kinds/chat", pick).await.0, 200);
-    let tools = std::env::temp_dir().join(format!("cardwave-local-tools-{}", std::process::id()));
-    std::fs::create_dir_all(&tools).unwrap();
-    let on = json!({ "tools": { "files": true, "folder": tools } });
+    let tools = common::Folder::new("local-tools");
+    let on = json!({ "tools": { "files": true, "folder": tools.0 } });
     assert_eq!(server.patch("/api/settings", on).await.0, 200);
     let (_, chat) = server.post("/api/chats", json!({ "characters": [] })).await;
     let chat = format!("/api/chats/{}", chat["chat"]["id"]);
@@ -305,5 +308,4 @@ async fn a_reply_waiting_on_its_tool_does_not_hold_its_model() {
     let denied = server.post(&answering, json!({ "allow": false })).await;
     assert_eq!(denied.0, 204);
     while event(&mut socket).await["type"] != "reply_ended" {}
-    let _ = std::fs::remove_dir_all(&tools);
 }

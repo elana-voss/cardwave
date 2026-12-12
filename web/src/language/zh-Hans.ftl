@@ -33,6 +33,7 @@ page-chats = 聊天
 page-characters = 角色
 page-lorebooks = 世界书
 page-personas = 人设
+page-prompts = 提示词
 page-memories = 记忆
 page-documents = 文档
 page-generator = 角色生成器
@@ -52,8 +53,8 @@ page-coding-task = 编程任务
 page-chat = 聊天
 page-new-card = 新建角色
 page-lorebook = 世界书
+page-prompt = 提示词
 page-card = 角色
-page-prompt-preset = 提示词预设
 page-first-run = 设置 Cardwave
 
 ## The places pages are under
@@ -89,8 +90,10 @@ create-from-picks = 角色生成器
 create-together = 一起创建角色
 create-new-persona = 新建人设
 create-new-lorebook = 新建世界书
+create-new-prompt = 新建提示词
 create-import-card = 导入角色卡
 create-import-lorebook = 导入世界书
+create-import-prompts = 导入 SillyTavern 预设
 create-new = 新建
 create-import = 导入
 
@@ -205,6 +208,9 @@ settings-data = 数据
 settings-version = 版本 { $version } · 许可证
 settings-licences = 许可证
 settings-advanced-about = 辅助模型、资料库、AI 的工具、导出、不带角色的聊天、采样、预设、自定义 CSS
+settings-experimental = 实验性功能
+settings-story-director = 故事导演
+settings-story-director-about = 在与角色的聊天中于幕后引导故事；仍在试验中
 settings-setup-about = 服务商、模型和语音，一步一步来
 settings-providers-about = 运行模型的服务的地址和密钥
 settings-this-computer = 这台电脑
@@ -365,7 +371,7 @@ common-save = 保存
 common-cancel = 取消
 common-name = 名字
 
-## Model presets and prompt presets (settings/presets.ts, settings/prompt-presets.ts)
+## Model presets (settings/presets.ts)
 
 preset-what = 预设保存一个聊天模型及其采样值。“使用”会切换到它。
 preset-temperature = 温度 { $value }
@@ -381,17 +387,6 @@ preset-replace-hint = 聊天模型、它的提供方和本页的采样。关闭�
 preset-keeps-hint = 它保存“设置 › 模型”中的聊天模型、它的服务商和本页的采样。
 preset-name = 名字
 preset-edit = 编辑预设
-prompt-presets = 提示词预设
-prompt-system = 系统提示词
-prompt-note = { $depth ->
-   *[other] 注释，往前 { $depth } 条消息
-}
-prompt-system-note = { $depth ->
-   *[other] 系统提示词 · 注释，往前 { $depth } 条消息
-}
-prompt-as-card = 按角色所写
-prompt-default = 默认
-prompt-default-name = “{ $name }”是角色自己的提示词。
 
 ## Tools (settings/tools.ts, chat/tool-ask.ts)
 
@@ -416,6 +411,10 @@ tools-pictures-first = 请先设置图像模型
 tools-app = 使用和更改你的角色、聊天和设置；每次更改都先询问
 tools-dice = 让 AI 掷骰子；由 Cardwave 来掷，结果公平。
 tools-names = 从一份大名单中为每个新角色给 AI 一个合适的名字，名字不会重复。
+tools-send-tags = 把名字的标签发给 AI
+tools-send-tags-says = 开启时，AI 还会收到名字带有的标签（时代、角色、魅力等），可能影响叙述的色彩；关闭时，只有名字和它的性别。
+tools-per-reply = 每次回复的名字数
+tools-per-reply-says = 工具在一次回复中最多给出的名字数；超过后，AI 会不用名字描述其他人。
 tools-excluded = 排除的名字
 tools-excluded-says = 绝不会给 AI 的名字和姓氏。每行一个，或用逗号或分号隔开；不区分大小写和重音符号。
 tools-excluded-example = Chloe, Tiffany, Leo
@@ -457,6 +456,11 @@ update-ok = 好
 update-download = 下载
 update-install = 更新并重启
 update-installing = 正在下载 Cardwave { $version }……
+update-breaks = Cardwave { $version } 无法打开此版本的资料库、聊天和设置。要保留它们，请先安装 Cardwave { $floor }，打开一次，然后再更新。
+update-anyway = 仍然更新
+update-anyway-ask = Cardwave { $version } 无法使用你的数据启动。数据会原样保留在这台电脑上。
+update-breaks-notice = Cardwave { $version } 已可用，但无法打开你的数据。
+update-changed = 在此期间有了更新的版本。请再次检查更新。
 update-auto = 自动检查
 update-auto-about = 启动时和每天一次查找新版本
 notify-switch = 通知
@@ -813,6 +817,7 @@ about-version-built = 版本 { $version } · { $built }
 about-copy = 复制
 about-copy-version = 复制版本
 about-copied = 已复制版本。
+about-experimental-appeared = “实验性功能”现在位于设置的末尾。
 about-models = 模型
 about-figures = 形象和动画
 about-voices = 语音
@@ -827,18 +832,9 @@ about-or = 或
 about-and = 和
 about-with = 附带
 
-## Prompt preset (views/prompt-preset.ts)
+## Lorebook entry's depth (lorebook/lorebook-entry.ts)
 
-prompt-new = 新建提示词预设
-promptpage-system = 系统提示词
-prompt-system-about = 取代角色卡的系统提示词。留空则保留角色卡的。
-promptpage-note = 注释
-prompt-note-about = AI 在每次回复前都会读它；你在聊天中看不到它。它放在下面设定的往前几条消息处。
 prompt-depth = 往前的消息数
-prompt-intro = 给 AI 的指示。在聊天的侧边栏中选择此预设，即可在那里使用。
-prompt-depth-about = 1 表示放在最新消息之前，4 表示往前四条消息。
-prompt-saved = 已保存预设“{ $name }”。
-prompt-gone = 此提示词预设已删除。请返回并另选一个。
 
 ## Profile (views/profile.ts)
 
@@ -868,6 +864,8 @@ server-firewall-still = Windows 仍在阻止其他设备。
 server-firewall-allow-here = 请在 Windows 防火墙的设置中允许 Cardwave 用于专用网络。
 server-switch-on-about = 这样，这个网络中的手机和其他电脑就能打开 Cardwave。每个账户用自己的密码登录。
 server-switch-on = 打开
+server-unencrypted = 其他设备访问 Cardwave 时没有加密。同一网络中的任何人（包括咖啡馆或酒店的 Wi-Fi）都能读到密码和你的聊天。Tailscale 会加密连接，是更安全的方式。
+server-unencrypted-anywhere = 这适用于地址；“任何地方”经由 Tailscale。
 server-network-about = 手机和其他电脑在浏览器中打开 Cardwave
 server-other-devices = 其他设备
 server-inside = 只有这个网络中的设备能访问，除非你在路由器上设置允许外部访问。

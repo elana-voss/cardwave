@@ -2,6 +2,7 @@
 //! resolved once (`greeted`), and what the storage starts it with (`Opening`).
 
 use anyhow::ensure;
+use cw_ccv4::Document;
 use cw_core::{Code, Fail};
 use cw_library::{cards, personas, settings};
 use cw_prompt::Variables;
@@ -30,15 +31,8 @@ pub fn create(db: &dyn Storage, user: i64, new: &NewChat<'_>) -> anyhow::Result<
     if new.characters.is_empty() {
         return db.start_plain_chat(user);
     }
-    let user_name = match new.persona_id {
-        Some(id) => personas::usable(db, user, id)?.name,
-        None => settings::user_stand_in(db, user)?.to_string(),
-    };
     let mut title = String::new();
     let mut greetings = Vec::new();
-    // The greetings are the card's in the language the AI writes in, where it has it.
-    let language = settings::get(db, user)?.language;
-    let shown_in = settings::app_language(db, user)?;
     let mut names = Vec::new();
     for (index, &(version_id, character)) in new.characters.iter().enumerate() {
         let document = cards::document(db, user, version_id)?;
@@ -53,20 +47,8 @@ pub fn create(db: &dyn Storage, user: i64, new: &NewChat<'_>) -> anyhow::Result<
         names.push(listed_name(&document, character));
         if index == 0 {
             title = document.character_label(character);
-            let shown = document.in_language(character, &language);
-            let char_name = document.character_name(shown);
-            for greeting in &document.greetings(shown, new.characters.len() > 1) {
-                let (text, variables) = greeted(greeting, &char_name, &user_name, &shown_in);
-                let state = (!variables.is_empty())
-                    .then(|| Snapshot {
-                        opening: variables.clone(),
-                        variables,
-                        ..Default::default()
-                    })
-                    .map(|snapshot| serde_json::to_string(&snapshot))
-                    .transpose()?;
-                greetings.push((text, state));
-            }
+            let group = new.characters.len() > 1;
+            greetings = greetings_of(db, user, &document, character, group, new.persona_id)?;
         }
     }
     db.start_chat(
@@ -78,6 +60,42 @@ pub fn create(db: &dyn Storage, user: i64, new: &NewChat<'_>) -> anyhow::Result<
             greetings: &greetings,
         },
     )?
+}
+
+/// The greetings a chat starts with, of the character `character` of
+/// `document` (its group greetings first in a chat of several, `group`), in
+/// the language the AI writes in where the card has it, each with the state
+/// its macros left, said to the persona `persona_id` (else the stand-in).
+pub(super) fn greetings_of(
+    db: &dyn Storage,
+    user: i64,
+    document: &Document,
+    character: &str,
+    group: bool,
+    persona_id: Option<i64>,
+) -> anyhow::Result<Vec<(String, Option<String>)>> {
+    let user_name = match persona_id {
+        Some(id) => personas::usable(db, user, id)?.name,
+        None => settings::user_stand_in(db, user)?.to_string(),
+    };
+    let language = settings::get(db, user)?.language;
+    let shown_in = settings::app_language(db, user)?;
+    let shown = document.in_language(character, &language);
+    let char_name = document.character_name(shown);
+    let mut greetings = Vec::new();
+    for greeting in &document.greetings(shown, group) {
+        let (text, variables) = greeted(greeting, &char_name, &user_name, &shown_in);
+        let state = (!variables.is_empty())
+            .then(|| Snapshot {
+                opening: variables.clone(),
+                variables,
+                ..Default::default()
+            })
+            .map(|snapshot| serde_json::to_string(&snapshot))
+            .transpose()?;
+        greetings.push((text, state));
+    }
+    Ok(greetings)
 }
 
 /// A greeting as the user reads it, its macros resolved once (a date in the

@@ -7,8 +7,8 @@ use cw_key::{FILE_NAME, Place};
 
 #[test]
 fn a_database_whose_key_the_secret_service_does_not_hand_out_is_told_so() {
-    let scratch = std::env::temp_dir().join(format!("cw-key-unreachable-{}", std::process::id()));
-    let (config, data) = (scratch.join("config"), scratch.join("data"));
+    let scratch = tempfile::tempdir().unwrap();
+    let (config, data) = (scratch.path().join("config"), scratch.path().join("data"));
     // SAFETY: this program's one test, so no other thread reads the environment.
     unsafe {
         std::env::set_var("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/bus");
@@ -24,5 +24,4 @@ fn a_database_whose_key_the_secret_service_does_not_hand_out_is_told_so() {
         "cannot read the database key from the credential store"
     );
     assert!(!config.exists());
-    std::fs::remove_dir_all(&scratch).unwrap();
 }

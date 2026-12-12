@@ -1,18 +1,14 @@
 //! The body of a request in Anthropic's Messages form ([`body`]), which
 //! Anthropic's own API is asked in (`own.toml`'s `own_api = "anthropic"`): a
 //! pure function of the provider, the prompt and what else is asked, as
-//! `request::body` is for the OpenAI form. The leading system messages become
-//! `system`; a later one becomes text in the user turn it stands beside, so
-//! the cached start is the same on every reply. Pictures go as `image` blocks,
-//! the model's signed or redacted thinking goes back before its words, tool
-//! calls as `tool_use` and their answers as `tool_result`. A cache mark is set
-//! on the marked message's last block that is neither thinking nor empty.
-//! The step of thinking comes from `own.toml`'s rows (`steps::sent`), shaped
-//! by what Anthropic's list says of the model ([`thinking`]: adaptive where it
-//! takes it, Off as `between_tools` where it refuses `disabled`); no sampling is
+//! `request::body` is for the OpenAI form; what goes where: [`body`]. The step
+//! of thinking comes from `own.toml`'s rows (`steps::sent`), shaped by what
+//! Anthropic's list says of the model ([`thinking`]: adaptive where it takes
+//! it, Off as `between_tools` where it refuses `disabled`); no sampling is
 //! sent (the owner's decision). `max_tokens` is required: the reply's limit,
 //! else the model's own output limit; a request with neither fails. An error
 //! told after the stream's 200 is told as its type's status ([`reported`]).
+//!
 //! Traps: Anthropic merges turns of one role in a row, but a user turn's
 //! `tool_result` blocks must come before its text, which [`turns`] keeps.
 
@@ -21,6 +17,7 @@ use cw_core::{Code, Fail};
 use serde_json::{Value, json};
 
 use crate::messages::{Message, ThinkingBlock, Turn};
+use crate::order::{self, Place};
 use crate::{Call, Provider, Request, Tool, steps};
 
 mod stream;
@@ -66,6 +63,13 @@ fn status_of(kind: &str) -> Option<u16> {
 const LEAST_BUDGET: u64 = 1024;
 
 /// The JSON body sent to `/messages` for `prompt`, streamed.
+///
+/// The leading system messages become `system`; a later one becomes text in the
+/// user turn it stands beside (the shared converter's places, `order`), so the
+/// cached start is the same on every reply. Pictures go as `image` blocks, the
+/// model's signed or redacted thinking goes back before its words, tool calls
+/// as `tool_use` and their answers as `tool_result`. A cache mark is set on the
+/// marked message's last block that is neither thinking nor empty.
 pub(crate) fn body(
     provider: &Provider,
     prompt: &[Message],
@@ -158,10 +162,7 @@ fn thinking(provider: &Provider) -> (Vec<(String, Value)>, Option<u64>) {
 fn limits(provider: &Provider, budget: Option<u64>) -> anyhow::Result<(u64, Option<u64>)> {
     let output = provider.output_limit.map(u64::from);
     let most = match (provider.reply_limit, output) {
-        (Some(reply), output) => {
-            let wanted = u64::from(reply) + budget.unwrap_or(0);
-            output.map_or(wanted, |output| wanted.min(output))
-        }
+        (Some(reply), _) => provider.within_output(u64::from(reply) + budget.unwrap_or(0)),
         (None, Some(output)) => output,
         (None, None) => bail!(
             Fail::said(
@@ -182,34 +183,36 @@ fn tool(tool: &Tool) -> Value {
     json!({ "name": tool.name, "description": tool.description, "input_schema": tool.parameters })
 }
 
-/// The `system` blocks and the `messages` of `prompt`, with a cache mark on
-/// each message at `marks`; a prompt of system messages alone sends its last
-/// as the one user turn. A prompt opening on the model's turn (a card's
-/// greeting) sends it first: the Messages reference names no first role.
+/// The `system` blocks and the `messages` of `prompt` in the strict order
+/// (`order::places`), with a cache mark on each message at `marks`. A prompt
+/// opening on the model's turn (a card's greeting) sends it first: the
+/// Messages reference names no first role.
 fn turns(prompt: &[Message], marks: &[usize]) -> anyhow::Result<(Vec<Value>, Vec<Value>)> {
-    let leading = prompt
-        .iter()
-        .take_while(|message| matches!(message, Message::System(_)))
-        .count();
     let mut system = Vec::new();
     let mut messages: Vec<Value> = Vec::new();
-    for (index, message) in prompt.iter().enumerate() {
-        let (role, mut blocks) = match message {
-            Message::System(text) => ("user", text_block(text)),
+    for (index, (message, place)) in prompt.iter().zip(order::places(prompt)).enumerate() {
+        let mut blocks = match message {
+            Message::System(text) => text_block(text),
             Message::User { text, pictures } => {
                 let pictures = pictures.iter().map(|url| picture(url));
                 let blocks = text_block(text).into_iter().map(Ok).chain(pictures);
-                ("user", blocks.collect::<anyhow::Result<_>>()?)
+                blocks.collect::<anyhow::Result<_>>()?
             }
-            Message::Assistant(turn) => ("assistant", assistant(turn)),
-            Message::Tool { call_id, text } => ("user", vec![tool_result(call_id, text)]),
+            Message::Assistant(turn) => assistant(turn),
+            Message::Tool { call_id, text } => vec![tool_result(call_id, text)],
         };
         if marks.contains(&index) {
             mark(&mut blocks);
         }
-        if index < leading {
-            system.extend(blocks);
-        } else if blocks.is_empty() {
+        let role = match place {
+            Place::System => {
+                system.extend(blocks);
+                continue;
+            }
+            Place::Assistant => "assistant",
+            Place::User | Place::Tool => "user",
+        };
+        if blocks.is_empty() {
             continue;
         } else if let Some(last) = messages.last_mut().filter(|last| last["role"] == role) {
             add(last, blocks);
@@ -218,12 +221,7 @@ fn turns(prompt: &[Message], marks: &[usize]) -> anyhow::Result<(Vec<Value>, Vec
         }
     }
     if messages.is_empty() {
-        // Only system messages (a reply in a chat with no message yet): the
-        // last is the user turn, as Anthropic refuses an empty `messages`.
-        let Some(last) = system.pop() else {
-            bail!("the prompt holds no text");
-        };
-        messages.push(json!({ "role": "user", "content": [last] }));
+        bail!("the prompt holds no text");
     }
     Ok((system, messages))
 }

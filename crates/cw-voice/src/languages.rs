@@ -1,67 +1,74 @@
-//! The languages the voice reads besides English, each a model of its own from
-//! the same export as English's (`KevinAHM/pocket-tts-onnx`, `MODEL_AT`), in
-//! its folder `onnx/<source>`, downloaded when the user picks it on Settings ›
-//! Voices and kept in the voice's folder under its `id`. French is only there
-//! as the larger model (24 layers, about 390 MB); the others are about 165 MB.
-//! A language is told by its code as the setting "Language the AI writes in"
-//! keeps it (`languages.rs`). The voices' recordings serve every language.
+//! The model of each language the voice reads: Kyutai's Pocket TTS files (CC BY 4.0) as the owner's public
+//! copy on Hugging Face holds them (`COPY`, at the revision `COPY_AT`; `tools/pocket_copy.py` makes it and
+//! writes the lines of `files`). English is the small model `english_18m_2026-10` (about 112 MB), part of
+//! the base download; the others, Kyutai's standard models (about 219 MB each), download when the user picks
+//! one on Settings › Voices. A language is told by its code as "Language the AI writes in" keeps it.
+//! `config` is the name of Kyutai's config (`cw_pocket::Pocket::load`). Each model is kept in the voice's
+//! folder under `dir`, its id and the start of its model's SHA-256, so that a file of an older model of the
+//! same name is never taken as there (only a file's presence is checked) and the older one is found
+//! (`Setup::tidy`). The voices' recordings serve
+//! every language.
 
-/// A language the voice can read in, and the files of its model: name, size
-/// in bytes and SHA-256, as the export's listing gives them.
+/// The owner's copy of Kyutai's files.
+pub(crate) const COPY: &str = "large-file-storage/cardwave-pocket-tts";
+/// The revision of `COPY` the files are taken from.
+pub(crate) const COPY_AT: &str = "92fa4f313d90e3d00bbd9360c9ec33c51ba4a050";
+
+/// A language the voice can read in, and the files of its model: its path in `COPY`, size in bytes and
+/// SHA-256, as `tools/pocket_copy.py` writes them; the model first.
+#[derive(Debug)]
 pub struct Language {
     pub id: &'static str,
     pub name: &'static str,
     pub code: &'static str,
-    pub source: &'static str,
+    pub config: &'static str,
     pub files: &'static [(&'static str, u64, &'static str)],
 }
 
+impl Language {
+    /// Its folder in the voice's: its id and the start of its model's SHA-256.
+    pub fn dir(&self) -> String {
+        format!("{}-{}", self.id, &self.files[0].2[..8])
+    }
+}
+
+/// English, the base download.
+pub const ENGLISH: Language = Language {
+    id: "english",
+    name: "English",
+    code: "en",
+    config: "english_18m_2026-10",
+    files: &[
+        (
+            "languages/english_18m_2026-10/model.safetensors",
+            111_728_528,
+            "0232b521bda3a94068855bc0d8d8b5c93f9058fbdfb2778678f08dda1009ce76",
+        ),
+        (
+            "languages/english_18m_2026-10/tokenizer.model",
+            59_339,
+            "d461765ae179566678c93091c5fa6f2984c31bbe990bf1aa62d92c64d91bc3f6",
+        ),
+    ],
+};
+
+/// The languages besides English, each downloaded when picked.
 pub const LANGUAGES: &[Language] = &[
     Language {
         id: "german",
         name: "German",
         code: "de",
-        source: "german",
+        config: "german",
         files: &[
             (
-                "bundle.json",
-                24_362,
-                "7f032e4df0db3a02e24871dfa496e2b7ffa095dd98640bfcf12c04b8671ac60e",
+                "languages/german/model.safetensors",
+                219_029_196,
+                "3b6702b36f4387735031226cc012f7b90a7a13e6bee4d3b0ce3929736e5e150a",
             ),
             (
-                "tokenizer.model",
-                59_837,
-                "389079b9c67cd17ff1c565d53bc695df390b4ca8abf2300947e659585edd9d2a",
-            ),
-            (
-                "bos_before_voice.npy",
-                4_224,
-                "8c866aec4bcd5f0e6ca788f4b24eacba799b02262905e9f5d6f967409872f8df",
-            ),
-            (
-                "text_conditioner.onnx",
-                16_388_344,
-                "a004c74047bc1c4208f6ca150c6337fb541ab03e154493f456d43baa0fd469f1",
-            ),
-            (
-                "mimi_encoder.onnx",
-                39_768_446,
-                "71a00b2c6270af5f99389609bcd3d4682bf692fccb8f0ff9b21c3d2e473a204b",
-            ),
-            (
-                "flow_lm_main_int8.onnx",
-                76_341_079,
-                "3d5e9cd303ecd26fc75b91e2766bce6de3d274d397d3ee9a392f6299366681ef",
-            ),
-            (
-                "flow_lm_flow_int8.onnx",
-                9_962_530,
-                "2b0eb8381c49672ac1050c50221db02033b5dc6c346ab45c67bd05344257f06c",
-            ),
-            (
-                "mimi_decoder_int8.onnx",
-                22_684_077,
-                "3fe868810d66fa0c26bb3ae0d5ee65cae83028c0fe83398bcf3d96478f68083b",
+                "languages/german/tokenizer.json",
+                245_966,
+                "2d77849811e3d1b6ae80e5b11b203f57e1847901104d8a0573b34f46f8dddb53",
             ),
         ],
     },
@@ -69,47 +76,17 @@ pub const LANGUAGES: &[Language] = &[
         id: "italian",
         name: "Italian",
         code: "it",
-        source: "italian",
+        config: "italian",
         files: &[
             (
-                "bundle.json",
-                24_365,
-                "c779c25fd836c9b85a3fc570474774777176757bd6bec0b5bffbbe599644a9f9",
+                "languages/italian/model.safetensors",
+                219_029_196,
+                "11c226c14deb3e403d6a3fb5a52cb5cffdce85b93ba782344cea430370e2d4ab",
             ),
             (
-                "tokenizer.model",
-                60_078,
-                "6583b974a11b90e14d8a4c8e9c43f06c3861b9ede6e5023a4c27ab5a3a7d4c39",
-            ),
-            (
-                "bos_before_voice.npy",
-                4_224,
-                "212357ca66b450e7dc2ae6cb11f1efd08b49c59e25196a6979c37962fef6cd82",
-            ),
-            (
-                "text_conditioner.onnx",
-                16_388_344,
-                "692369f5ac340006fa44252155da77fe6c8a60a859848297777e0caea534068e",
-            ),
-            (
-                "mimi_encoder.onnx",
-                39_768_446,
-                "8936e1f95baedb898941fc7a259d7ab8c031aeaf6d3746ecac3cf7b280a9adda",
-            ),
-            (
-                "flow_lm_main_int8.onnx",
-                76_341_079,
-                "f43ce4d823471095a7bd6d9dcfcceb46145ea96b0f2b85b7d668f15816965055",
-            ),
-            (
-                "flow_lm_flow_int8.onnx",
-                9_962_530,
-                "21b2bec2f9ae4323fc545a0c7ffb274bdfa925a699fd304ed03aba53e4ca9129",
-            ),
-            (
-                "mimi_decoder_int8.onnx",
-                22_684_077,
-                "f120bc5cddca9514c511f128786f5d9e6e6893b067faae5e30f5b2bd5643aa03",
+                "languages/italian/tokenizer.json",
+                246_586,
+                "4bc1c0d4d54f9480183e94c94cfabf74fd89b0912537d4ef607d1982c4a381ec",
             ),
         ],
     },
@@ -117,47 +94,17 @@ pub const LANGUAGES: &[Language] = &[
         id: "portuguese",
         name: "Portuguese",
         code: "pt",
-        source: "portuguese",
+        config: "portuguese",
         files: &[
             (
-                "bundle.json",
-                24_371,
-                "389ab9d942f044a6a71d04e86ba89b100dee21ed91ca9d099b19ac45b122d242",
+                "languages/portuguese/model.safetensors",
+                219_029_196,
+                "32ddeaeb06f8e824d85c030d31625e08b0e6b6e2283d20024dcc18786065dbd4",
             ),
             (
-                "tokenizer.model",
-                60_995,
-                "3aa51309c55f114771c156aaeb86f6fc325991364aa3c38af74aecf1cbd0fade",
-            ),
-            (
-                "bos_before_voice.npy",
-                4_224,
-                "9396378d581d63554cc30f2861e5d5b825650ff3dd3594a9ddc73d18df0973f1",
-            ),
-            (
-                "text_conditioner.onnx",
-                16_388_344,
-                "693523a9b8e8853a7130676fd0e8189939255411700f0207664715226a26c409",
-            ),
-            (
-                "mimi_encoder.onnx",
-                39_768_446,
-                "189d737f150a3d72be0818235c2b42f921cb1ad39107d11bb2e7f605fbdc7bc5",
-            ),
-            (
-                "flow_lm_main_int8.onnx",
-                76_341_079,
-                "119e5ce926cadc273508565143c86a7a9cd86450fa99cad6a37a79ba50f9db02",
-            ),
-            (
-                "flow_lm_flow_int8.onnx",
-                9_962_530,
-                "53c50fc75f892687920c316513715bfbefbdb3b7642786e287c7971df53edb26",
-            ),
-            (
-                "mimi_decoder_int8.onnx",
-                22_684_077,
-                "691f89f074585c828914cecd5396e30e0e2a14dbfa4890bd1b5806d303daeb4e",
+                "languages/portuguese/tokenizer.json",
+                247_014,
+                "b33e269f7f042a763080d71ba087d74d2f6759674b238a723c028e436b1a25ab",
             ),
         ],
     },
@@ -165,47 +112,17 @@ pub const LANGUAGES: &[Language] = &[
         id: "spanish",
         name: "Spanish",
         code: "es",
-        source: "spanish",
+        config: "spanish",
         files: &[
             (
-                "bundle.json",
-                24_365,
-                "c9f18b5fc326c2a99f645588b79ef27ef3c9c6c3066f8df73bccb7f7c1f855b3",
+                "languages/spanish/model.safetensors",
+                219_029_196,
+                "ca87ef1aadc9280a97358a5250d8a508e15b5c10d502e8e1c1d4afd4d784de96",
             ),
             (
-                "tokenizer.model",
-                60_895,
-                "aac2b96478e3e3068712bd5c45dc196f84b7341ea72587c33a2094957f0c1b0c",
-            ),
-            (
-                "bos_before_voice.npy",
-                4_224,
-                "2c77a716ac206316d6656bdb4cf09e8a2fc9fa7a7f6cde4cceadc3fd7bb1d2a1",
-            ),
-            (
-                "text_conditioner.onnx",
-                16_388_344,
-                "836ad5231fffe6d8fd23c8340d6d91676f466cd35057afd06b7db6ab69baae11",
-            ),
-            (
-                "mimi_encoder.onnx",
-                39_768_446,
-                "6702fb117c58ff1f486f0b5153cafa41bca3811f08c560cc857ba445dd98a614",
-            ),
-            (
-                "flow_lm_main_int8.onnx",
-                76_341_079,
-                "9b020318976e0437bcc78ad0f4a49bf1de6e6e2193c6b0380398038601f9a270",
-            ),
-            (
-                "flow_lm_flow_int8.onnx",
-                9_962_530,
-                "4cc630a8fc1d28e3b432349e492f5f81696aab88b1067b5282b15427fde19efe",
-            ),
-            (
-                "mimi_decoder_int8.onnx",
-                22_684_077,
-                "309efd11b65c58cd176e554d09241f3e2c9aaabd8cbf74b8f01bdd3ec8f7d8e5",
+                "languages/spanish/tokenizer.json",
+                246_610,
+                "9ade09bbdc64ab2b59952b90773fa0890b780ece4fd5aef0d36a00c6ad5f0531",
             ),
         ],
     },
@@ -213,48 +130,32 @@ pub const LANGUAGES: &[Language] = &[
         id: "french",
         name: "French",
         code: "fr",
-        source: "french_24l",
+        config: "french",
         files: &[
             (
-                "bundle.json",
-                42_235,
-                "8a5fe6c59985e3ccb5a6ccb1ffb2e84ac08488c5bfa704053618851436741427",
+                "languages/french/model.safetensors",
+                219_029_196,
+                "08404fdbce73127ef0c2189dc173cc07d8f721389ecc2e2482053479a6ce114c",
             ),
             (
-                "tokenizer.model",
-                60_173,
-                "521c85bdb2da10618f4be52021ed1cb2a7a6299b040708487f133193f7b305e2",
-            ),
-            (
-                "bos_before_voice.npy",
-                4_224,
-                "5759269802d691d49481b8e06d6a5649da85ea01135e270bd7641e3b091c7237",
-            ),
-            (
-                "text_conditioner.onnx",
-                16_388_344,
-                "89d1b6ac55e618e42d2bd840438ce918bffb14960475ef091847ca39be641e65",
-            ),
-            (
-                "mimi_encoder.onnx",
-                39_768_446,
-                "790a82fb8041e1035ec8097c6a277c834664a1f6619397d62f3bb46f71d2bfd4",
-            ),
-            (
-                "flow_lm_main_int8.onnx",
-                305_144_125,
-                "6130a6b98fae175147d82752263e250fb7b8483c1ef5373753ad335c16f4a129",
-            ),
-            (
-                "flow_lm_flow_int8.onnx",
-                9_962_530,
-                "d340c549d5a1e0e7b88a0fb26fcae53c3b76486872f4418398a395bb1bc88701",
-            ),
-            (
-                "mimi_decoder_int8.onnx",
-                22_684_077,
-                "b329ff3de3aa95455d2dee1cf371943dec269dd8711008017501ca129cb18d8c",
+                "languages/french/tokenizer.json",
+                246_403,
+                "6211acffe9cb95172f71f0051f18e26ea305b2b32ea00b331ee976551c70887f",
             ),
         ],
     },
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The URLs name one revision of the copy, never a branch that moves.
+    #[test]
+    fn the_copy_is_pinned_to_a_revision() {
+        assert!(
+            COPY_AT.len() == 40 && COPY_AT.bytes().all(|b| b.is_ascii_hexdigit()),
+            "COPY_AT is {COPY_AT:?}, not a commit of {COPY}"
+        );
+    }
+}

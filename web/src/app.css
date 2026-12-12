@@ -101,17 +101,9 @@ dialog.dialog.adding {
   width: 96px;
   text-align: center;
 }
-/* An editing page (board PromptPreset): its form lays out as the page, its fields 18 px apart; its Save and
-   Cancel stay at the window's foot under a rule while it scrolls (`.form-foot`: a sticky box keeps off the
-   scroller's padding, so its bottom is the page's bottom padding below the edge, to stand on the edge). */
-form.editor {
-  display: contents;
-}
-.edit-fields {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s18);
-}
+/* A page's buttons that stay at the window's foot under a rule while it scrolls (`.form-foot`: a sticky box
+   keeps off the scroller's padding, so its bottom is the page's bottom padding below the edge, to stand on the
+   edge). */
 .form-foot {
   position: sticky;
   bottom: calc(-1 * var(--s40));
@@ -164,7 +156,9 @@ form.editor {
 .field.wrong {
   box-shadow: inset 0 0 0 2px var(--danger);
 }
-.fld:has(.field.wrong) .hint {
+.fld:has(.field.wrong) .hint,
+.field.wrong ~ p.hint,
+.field.wrong ~ p.meta {
   color: var(--danger);
 }
 .found {
@@ -679,6 +673,10 @@ dialog.dialog.expressions-dialog {
   text-align: left;
   cursor: pointer;
 }
+
+/* A "…" right after an entry's name (a lorebook's, a prompt's) opens to its right: to its left a short name's menu
+   would lie under the rail. */
+.edit-head .pop { left: 0; right: auto; }
 
 /* "Try another model": a provider's list is long. */
 .model-menu .pop {

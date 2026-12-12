@@ -52,6 +52,7 @@ export const PAGES: Page[] = [
   at("#/library", () => wording("page-characters"), library, "person"),
   at("#/library/lorebooks", () => wording("page-lorebooks"), library, "lorebook"),
   at("#/library/personas", () => wording("page-personas"), library, "persona"),
+  at("#/library/prompts", () => wording("page-prompts"), library, "sliders"),
   at("#/knowledge/memories", () => wording("page-memories"), knowledge, "knowledge", /^#\/knowledge/),
   at("#/knowledge/documents", () => wording("page-documents"), knowledge, "document"),
   at("#/generator", () => wording("page-generator"), own, "generator"),
@@ -70,10 +71,10 @@ export const PAGES: Page[] = [
   one(/^#\/chats\/\d+\/tasks\//, () => wording("page-coding-task"), "code"),
   one(/^#\/chats\/\d+/, () => wording("page-chat"), "chat"),
   one(/^#\/library\/new/, () => wording("page-new-card"), "edit"),
+  one(/^#\/library\/prompts\/(\d+|default)/, () => wording("page-prompt"), "sliders"),
   one(/^#\/library\/lorebooks\/\d+/, () => wording("page-lorebook"), "lorebook"),
   one(/^#\/library\/\d+\/lorebook/, () => wording("page-lorebook"), "lorebook"),
   one(/^#\/library\/\d+/, () => wording("page-card"), "person"),
-  one(/^#\/settings\/advanced\/prompts/, () => wording("page-prompt-preset"), "gear"),
   one(/^#\/setup/, () => wording("page-first-run"), "gear"),
 ];
 

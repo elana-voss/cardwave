@@ -3,7 +3,8 @@
 //! The gate's own routes, answered before the app is open too (`gate_routes`):
 //! `GET /api/lock` says whether the server waits for the password, whether one
 //! is on and, while it waits, the account's name for the start screen; `POST
-//! /api/unlock` tries a password, 401 where it is wrong, and opens the app.
+//! /api/unlock` tries a password, 401 where it is wrong, at a start seals an
+//! older cipher's seal anew (`password::renew`) and opens the app.
 //! `POST /api/password/lock` ("Lock") has the app wait for it again; this
 //! computer's account's alone, and only while a password is on.
 //! The app's: `PUT /api/password` switches it on (`password` alone), changes it
@@ -94,11 +95,20 @@ async fn unlock(
         let gate = gate.clone();
         // An app locked again opens as it was: the password is tried all the same.
         tokio::task::spawn_blocking(move || {
-            let (sealed, _) =
+            let (sealed, name) =
                 password::read(gate.data_dir())?.ok_or(Fail::new(Code::NoPasswordOn))?;
             let key = gate
                 .tries
                 .attempt(None, from.ip(), || password::unseal(&sealed, &password))?;
+            // An older cipher's seal is sealed anew at a start's unlock, before the app is made:
+            // locked again, a change of the password may be running, which this would undo.
+            // Where it fails the old seal still opens. legacy(0.4.2): remove at consolidation.
+            if !gate.is_made()
+                && let Err(failure) =
+                    password::renew(gate.data_dir(), &sealed, &name, &key, &password)
+            {
+                tracing::warn!("{failure:#}");
+            }
             gate.open(key)?;
             // Where the app stopped as the password was switched on, the store may hold the key still.
             if let Err(failure) = gate.opts.key.forget(gate.data_dir()) {

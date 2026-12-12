@@ -209,7 +209,7 @@ fn add(
     png: &[u8],
     source: Source,
 ) -> anyhow::Result<i64> {
-    versions::kept_card(db, user, card_id)?;
+    versions::kept_summary(db, user, card_id)?;
     let hash = Sha256::digest(png);
     db.add_card_picture(card_id, &hash, png, source.as_str(), now_ms())
 }

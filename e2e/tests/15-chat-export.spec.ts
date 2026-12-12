@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { APIRequestContext, Page } from "@playwright/test";
-import { button, expect, test } from "../test";
+import { button, expect, menuItem, test, toastText } from "../test";
 import { cardFile } from "../card";
 
 // A chat's export from its own menu: the chat is saved as a file for SillyTavern, and goes on.
@@ -8,8 +8,6 @@ import { cardFile } from "../card";
 // One database for the file: every test makes a chat of its own, under a name no other has. `saved` does what
 // starts a download and reads the chat file's lines.
 
-const item = (page: Page, name: string) => page.getByRole("menuitem", { name, exact: true });
-const said = (page: Page) => page.locator("#toast span");
 
 /** A file's name as a chat started now or a moment ago is given: the chat's name and when it was started. */
 const named = (name: string) => new RegExp(`^${name} - \\d{4}-\\d\\d-\\d\\d@\\d\\dh\\d\\dm\\d\\ds\\.jsonl$`);
@@ -53,19 +51,19 @@ test("Export in the chat's own menu saves the chat, and the chat goes on", async
   const chat = await chatWith(request, "Hesper Vane");
   await chatMenu(page, chat);
   await expect(page.getByRole("menuitem")).toHaveText(["Rename", "Add a lorebook", "New chat with Hesper Vane", "Add to Favourites", "Export", "Archive", "Move to Trash"]);
-  const file = await saved(page, () => item(page, "Export").click());
+  const file = await saved(page, () => menuItem(page, "Export").click());
   expect(file.name).toMatch(named("Hesper Vane"));
   isChatOf(file.lines, "Hesper Vane");
-  await expect(said(page)).toHaveText("Chat exported.");
+  await expect(toastText(page)).toHaveText("Chat exported.");
   // Nothing is held up by it: the chat's menu does what it did, and an archived chat has the line too.
   // The chat is made a favourite where it is, as its star in the list does.
   await button(page, "Chat options").click();
-  await item(page, "Add to Favourites").click();
+  await menuItem(page, "Add to Favourites").click();
   await button(page, "Chat options").click();
-  await item(page, "Archive").click();
-  await expect(said(page)).toHaveText("Chat archived.");
+  await menuItem(page, "Archive").click();
+  await expect(toastText(page)).toHaveText("Chat archived.");
   await button(page, "Chat options").click();
   await expect(page.getByRole("menuitem")).toHaveText(["Rename", "Add a lorebook", "New chat with Hesper Vane", "Remove from Favourites", "Export", "Unarchive", "Move to Trash"]);
-  isChatOf((await saved(page, () => item(page, "Export").click())).lines, "Hesper Vane");
-  await expect(said(page)).toHaveText("Chat exported.");
+  isChatOf((await saved(page, () => menuItem(page, "Export").click())).lines, "Hesper Vane");
+  await expect(toastText(page)).toHaveText("Chat exported.");
 });

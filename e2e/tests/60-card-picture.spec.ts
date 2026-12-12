@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "../test";
+import { expect, test, toast } from "../test";
 import { cardFile, pictureFile } from "../card";
 import { setProvider, setImages } from "../stored";
 
@@ -35,9 +35,9 @@ test("a picture chosen, dropped, made or brought back from the earlier ones beco
   await page.locator(".hero-picture").hover();
   await expect(page.getByRole("button", { name: "Earlier pictures" })).toBeVisible();
   await pick(page, pictureFile([200, 300], 0x40));
-  await expect(page.locator("#toast")).toContainText("Picture changed.");
+  await expect(toast(page)).toContainText("Picture changed.");
   await shownWidth(page).toBe(200);
-  await page.locator("#toast").getByRole("button", { name: "Undo" }).click();
+  await toast(page).getByRole("button", { name: "Undo" }).click();
   await shownWidth(page).toBe(300);
 
   // A file dropped on the page, of no type its system names, which the server reads.

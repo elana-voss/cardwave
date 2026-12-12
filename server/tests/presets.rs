@@ -6,6 +6,8 @@
 //! with its key, which no list tells, `replaced` counts the rows kept for an
 //! Undo. `RIG` is an address the list of providers has not.
 
+// Uses a part of common; the program `server` the rest.
+#[allow(dead_code)]
 mod common;
 
 use common::Scratch;

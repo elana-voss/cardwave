@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { cardFile } from "../card";
-import { button, chatPanelPart, chooseView, composer, expect, modelLine, say, test } from "../test";
+import { button, chatPanelPart, chooseView, composer, expect, menuItem, messages, messageTexts, modelLine, say, test, toastText } from "../test";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
 import { setProvider } from "../stored";
 
@@ -18,14 +18,12 @@ let api: FakeProvider;
 let gwen = 0;
 
 const GREETING = "The lamp is lit.";
-const messages = (page: Page) => page.locator("article.message");
-const texts = (page: Page) => page.locator("article.message .text");
 
 /** Opens the message menu of `message` and picks `line`. */
 async function pick(message: Locator, line: string): Promise<void> {
   await message.hover();
   await message.getByRole("button", { name: "Message options" }).click();
-  await message.page().getByRole("menuitem", { name: line, exact: true }).click();
+  await menuItem(message.page(), line).click();
 }
 
 /** Opens Mira's chat, the newest one with her, from the rail's Chats. */
@@ -34,7 +32,7 @@ async function openMira(page: Page): Promise<void> {
   await page.locator("#rail").getByRole("link", { name: "Chats", exact: true }).click();
   await page.locator("main").getByRole("link", { name: /Mira/ }).first().click();
   await expect(page).toHaveURL(/#\/chats\/\d+$/);
-  await expect(texts(page).first()).toHaveText(GREETING);
+  await expect(messageTexts(page).first()).toHaveText(GREETING);
 }
 
 test.beforeAll(async ({ request }) => {
@@ -61,10 +59,10 @@ test("a chat with one character is started from her page and answered", async ({
   await expect(page.getByRole("heading", { name: "Mira", level: 1 })).toBeVisible();
   await button(page, "Start a chat with this message").click();
   await expect(page).toHaveURL(/#\/chats\/\d+$/);
-  await expect(texts(page)).toHaveText([GREETING]);
+  await expect(messageTexts(page)).toHaveText([GREETING]);
   api.next(["The tide turns at nine."]);
   await say(page, "When does the tide turn?");
-  await expect(texts(page)).toHaveText([GREETING, "When does the tide turn?", "The tide turns at nine."]);
+  await expect(messageTexts(page)).toHaveText([GREETING, "When does the tide turn?", "The tide turns at nine."]);
   expect(api.lastPrompt()).toContain("Mira keeps the lighthouse.");
 });
 
@@ -78,15 +76,15 @@ test("the message menu edits a message, writes a reply again and deletes", async
 
   api.next(["At ten tonight."]);
   await button(page, "Write again").click();
-  await expect(texts(page)).toHaveText([GREETING, "When does the tide turn tonight?", "At ten tonight."]);
+  await expect(messageTexts(page)).toHaveText([GREETING, "When does the tide turn tonight?", "At ten tonight."]);
   await expect(messages(page).last().locator(".count")).toHaveText("2 / 2");
   expect(api.lastPrompt()).toContain("When does the tide turn tonight?");
 
   await pick(messages(page).nth(1), "Delete");
-  await expect(texts(page)).toHaveText([GREETING]);
-  await expect(page.locator("#toast span")).toHaveText("Deleted the message and the 1 after it.");
+  await expect(messageTexts(page)).toHaveText([GREETING]);
+  await expect(toastText(page)).toHaveText("Deleted the message and the 1 after it.");
   await page.reload();
-  await expect(texts(page)).toHaveText([GREETING]);
+  await expect(messageTexts(page)).toHaveText([GREETING]);
 });
 
 test("the chat is shown as Bubbles and as Plain, and keeps the choice", async ({ page }) => {
@@ -96,7 +94,7 @@ test("the chat is shown as Bubbles and as Plain, and keeps the choice", async ({
   await expect(page.locator("html")).toHaveAttribute("data-chat", "plain");
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-chat", "plain");
-  await expect(texts(page)).toHaveText([GREETING]);
+  await expect(messageTexts(page)).toHaveText([GREETING]);
   await chooseView(page, "Bubbles");
   await expect(page.locator("html")).toHaveAttribute("data-chat", "bubbles");
 });

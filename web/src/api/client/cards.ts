@@ -1,4 +1,4 @@
-// Cards, their pictures, expressions, figures, import and export, and the Trash: a part of client.ts. Imported by ../client.ts alone, which gives it to the screens.
+// Cards, their pictures, expressions, figures, import and export, and the Trash: a part of client.ts. Imported by ../client.ts, account.ts (`figures`) and lore.ts (`rewrite`) alone; client.ts gives it to the screens.
 import type { Interview } from "../generated/Interview";
 import type { InterviewMove } from "../generated/InterviewMove";
 import type { InterviewStart } from "../generated/InterviewStart";
@@ -27,6 +27,7 @@ import type { Language } from "../generated/Language";
 import type { LoreText } from "../generated/LoreText";
 import type { LoreTranslation } from "../generated/LoreTranslation";
 import type { Translation } from "../generated/Translation";
+import type { TranslationOffer } from "../generated/TranslationOffer";
 import type { NewSummary } from "../generated/NewSummary";
 import type { TextDrafts } from "../generated/TextDrafts";
 import type { CardQuery } from "../generated/CardQuery";
@@ -56,6 +57,8 @@ import { send, request, withQuery, download } from "./core";
 export const listCards = (query: CardQuery = {}) => request<CardSummary[]>("GET", withQuery("/api/cards", query));
 /** The tags the library's list can be narrowed by, as `query` asks for it, each with how many of the cards listed have it. */
 export const cardTags = (query: CardQuery = {}) => request<TagCount[]>("GET", withQuery("/api/cards/tags", query));
+/** The library's characters by their whole names, each once, the archived cards' too ("Known by"). */
+export const characterNames = () => request<string[]>("GET", "/api/cards/names");
 /** A card as its page shows it. */
 export const getCard = (id: number) => request<CardDetail>("GET", `/api/cards/${id}`);
 /** A card's texts as they are written, in `language` where the card has it (else in its first). */
@@ -68,6 +71,10 @@ export const translateLore = (id: number, language: string, signal?: AbortSignal
   request<LoreText[]>("POST", `/api/cards/${id}/lore-translation`, { language } satisfies LoreTranslation, signal);
 /** Keeps a card's translation as a whole: the card holds the language beside its first. */
 export const keepTranslation = (id: number, translation: Translation) => request<CardVersion>("POST", `/api/cards/${id}/languages`, translation);
+/** The translation of its card the chat `chatId` offers, by the languages' codes; none where it offers none. */
+export const translationOffer = (chatId: number) => request<TranslationOffer | null>("GET", `/api/chats/${chatId}/translation-offer`);
+/** "Not now": the card's translation is not offered again. */
+export const declineTranslation = (id: number) => request<void>("POST", `/api/cards/${id}/translation-declined`, {});
 /** Saves an edit of a card, each text it changes a draft ("restored" where an earlier draft is gone back to); a chat with it uses it from its next reply on. Returns the card's version: the one it had, when the edit changed nothing. */
 export const saveCardEdit = (id: number, edit: CardEdit, made?: string) =>
   request<CardVersion>("PUT", `/api/cards/${id}/edit${made ? `?made=${encodeURIComponent(made)}` : ""}`, edit);

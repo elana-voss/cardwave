@@ -86,9 +86,10 @@ fn chat_with(
     conn.query_row(
         &format!(
             "select e.base_url, e.api_key, coalesce(?2, k.model), u.sampling, e.name, coalesce(t.thinking, ''), e.id,
-            k.seen_thinking and k.model = coalesce(?2, k.model), {LISTED}
+            k.seen_thinking and k.model = coalesce(?2, k.model), coalesce(r.strict, 0), {LISTED}
          from model_kinds k join provider_entries e on e.id = k.entry_id join users u on u.id = k.user_id
          left join model_thinking t on t.entry_id = k.entry_id and t.model = coalesce(?2, k.model)
+         left join model_role_order r on r.entry_id = k.entry_id and r.model = coalesce(?2, k.model)
          where k.user_id = ?1 and k.kind = 'chat'"
         ),
         params![user, model],
@@ -97,7 +98,8 @@ fn chat_with(
             let provider = Provider {
                 thinking: Thinking::read(&thinking),
                 seen_thinking: row.get(7)?,
-                listed: listed(row, 8)?,
+                strict_roles: row.get(8)?,
+                listed: listed(row, 9)?,
                 ..read(row, 0)?
             };
             Ok((provider, row.get(6)?))
@@ -590,6 +592,18 @@ impl kinds::Storage for Db {
             conn.execute(
                 "update model_kinds set seen_thinking = 1 where user_id = ?1 and kind = ?2 and model = ?3",
                 params![user, kind.as_str(), model],
+            )
+        })?;
+        Ok(())
+    }
+
+    fn needs_strict_roles(&self, user: i64, model: &str) -> anyhow::Result<()> {
+        self.with(|conn| {
+            conn.execute(
+                "insert into model_role_order (entry_id, model, strict)
+                 select entry_id, ?2, 1 from model_kinds where user_id = ?1 and kind = 'chat'
+                 on conflict (entry_id, model) do update set strict = 1",
+                params![user, model],
             )
         })?;
         Ok(())

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { deafen, expect, test } from "../test";
+import { deafen, expect, test, toastText } from "../test";
 import { picture, SIZES, stopClock, THEMES } from "../pictures";
 import { setSettings } from "../stored";
 
@@ -80,7 +80,7 @@ test("the dialog's link opens Cardwave's CSS in a tab of its own: the variables 
   await expect(line(".bubble")).toContainText("A message's bubble");
 
   await css.getByRole("button", { name: "Copy “A green accent”" }).click();
-  await expect(css.locator("#toast span")).toHaveText("Copied.");
+  await expect(toastText(css)).toHaveText("Copied.");
   expect(await css.evaluate(() => navigator.clipboard.readText())).toBe(":root { --accent: #2E7D32; --accent-hover: #1B5E20; }");
 });
 

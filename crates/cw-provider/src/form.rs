@@ -10,7 +10,7 @@
 //! A provider's refusal signal fails at once as `Code::ModelDeclined` ([`declined`]).
 //! A provider that rejects `response_format` (400, 422) is asked once more
 //! without it, which is no try; every other failure is returned at once.
-//! [`once`] is one call of a given prompt in a shape, without tries.
+//! [`once`] is one call of a given prompt in a shape, without tries, giving how it ended (cut by the length limit, the tokens used) beside the text.
 //! Trap: no limit on a try's time but the silence limit of `client`: a long
 //! answer of a slow model takes longer than `answer`'s limit.
 
@@ -109,21 +109,12 @@ pub async fn ask(
     let (mut format, mut tell, mut tries) = (true, false, 0);
     while tries < TRIES {
         let prompt = messages(question, tell || !format);
-        let shape = format.then_some(shape);
-        let (words, ending) = match read(http, &asked, &prompt, shape).await {
-            Ok(read) => read,
-            Err(failure) if refused_as_declining(&failure) => {
-                bail!(declining(&asked, &failure.to_string()))
-            }
-            Err(failure) if format && matches!(refusal_of(&failure), Some((400 | 422, _))) => {
-                format = false;
-                continue;
-            }
-            Err(failure) => return Err(failure),
+        let Some((words, ending)) =
+            in_shape(http, &asked, &prompt, format.then_some(shape), false).await?
+        else {
+            format = false;
+            continue;
         };
-        if let Some(reason) = &ending.declined {
-            bail!(declining(&asked, reason));
-        }
         if let Ok(answer) = crate::object(&words)
             && fits(&answer, &question.schema)
         {
@@ -149,26 +140,51 @@ pub async fn ask(
 /// One answer to `prompt`, read whole, in `shape` where the provider takes it:
 /// one that rejects `response_format` (400, 422) is asked once more without
 /// it. No other try, and the provider's values as they are; reading the text
-/// is the caller's. A refusal signal fails as `Code::ModelDeclined`.
+/// is the caller's. A refusal signal fails as `Code::ModelDeclined`. How the
+/// answer ended is given beside the text: whether the length limit cut it,
+/// and the tokens used (asked for), where the server said.
 pub async fn once(
     http: &Http,
     provider: &Provider,
     prompt: &[Message],
     shape: Shape<'_>,
-) -> anyhow::Result<String> {
-    let (words, ending) = match read(http, provider, prompt, Some(shape)).await {
+) -> anyhow::Result<(String, Ending)> {
+    let read = match in_shape(http, provider, prompt, Some(shape), true).await? {
+        Some(read) => read,
+        // Asked without a shape, `in_shape` never gives `None`.
+        None => in_shape(http, provider, prompt, None, true)
+            .await?
+            .unwrap_or_default(),
+    };
+    Ok(read)
+}
+
+/// One answer read whole, in `shape` where one is given. `None` where the
+/// provider rejects the shape (400, 422); a refusal signal, in an error's code
+/// or in the answer's ending, fails as `Code::ModelDeclined`; any other
+/// failure as it is.
+async fn in_shape(
+    http: &Http,
+    provider: &Provider,
+    prompt: &[Message],
+    shape: Option<Shape<'_>>,
+    usage: bool,
+) -> anyhow::Result<Option<(String, Ending)>> {
+    let shaped = shape.is_some();
+    let (words, ending) = match read(http, provider, prompt, shape, usage).await {
+        Ok(read) => read,
         Err(failure) if refused_as_declining(&failure) => {
             bail!(declining(provider, &failure.to_string()))
         }
-        Err(failure) if matches!(refusal_of(&failure), Some((400 | 422, _))) => {
-            read(http, provider, prompt, None).await?
+        Err(failure) if shaped && matches!(refusal_of(&failure), Some((400 | 422, _))) => {
+            return Ok(None);
         }
-        read => read?,
+        Err(failure) => return Err(failure),
     };
-    match &ending.declined {
-        Some(reason) => bail!(declining(provider, reason)),
-        None => Ok(words),
+    if let Some(reason) = &ending.declined {
+        bail!(declining(provider, reason));
     }
+    Ok(Some((words, ending)))
 }
 
 /// The call's two messages; `tell` adds the fields to the system message.
@@ -185,15 +201,17 @@ fn messages(question: &Question<'_>, tell: bool) -> [Message; 2] {
     [Message::system(system), Message::user(question.user)]
 }
 
-/// One whole answer and how it ended.
+/// One whole answer and how it ended; the tokens used asked for where `usage`.
 async fn read(
     http: &Http,
     provider: &Provider,
     prompt: &[Message],
     shape: Option<Shape<'_>>,
+    usage: bool,
 ) -> anyhow::Result<(String, Ending)> {
     let request = Request {
         shape,
+        usage,
         ..Request::default()
     };
     let mut reply = ask_request(http, provider, prompt, request).await?;

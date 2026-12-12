@@ -1,5 +1,5 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
-import { expect, test } from "../test";
+import { expect, menuItem, test, toast } from "../test";
 import { chatWith as startChat } from "../stored";
 import { cardFile, ccv4File } from "../card";
 
@@ -11,7 +11,6 @@ import { cardFile, ccv4File } from "../card";
 // ../test.ts).
 test.describe.configure({ mode: "serial" });
 
-const item = (page: Page, name: string) => page.getByRole("menuitem", { name, exact: true });
 /** Presses the mouse in the middle of a part of a row: the row's link lies over its picture and its words. */
 async function press(page: Page, part: Locator, button: "left" | "right" = "left"): Promise<void> {
   // boundingBox does not wait, and is null where the list is drawn anew after coming back.
@@ -146,7 +145,7 @@ test("a chat's line shows its picture, the others in it, its card and the newest
   await star(page, "Una").click();
   await expect(star(page, "Una")).toHaveAttribute("aria-pressed", "true");
   await more(page, "Una").click();
-  await expect(item(page, "Archive")).toBeVisible();
+  await expect(menuItem(page, "Archive")).toBeVisible();
   await expect(page).toHaveURL(/#\/chats$/);
 });
 
@@ -164,7 +163,7 @@ test("a chat's line shows a bin while pointed at, which moves the chat to the Tr
   await expect(shown).toHaveCSS("opacity", "1");
 
   await bin.click();
-  const notice = page.locator("#toast");
+  const notice = toast(page);
   await expect(notice).toContainText("“Rook Hale” moved to Trash.");
   await expect(titles(page)).toHaveText(["Ivo Marsh"]);
   expect((await (await request.get(`/api/chats/${chat}`)).json()).chat.trashed).toBe(true);
@@ -218,7 +217,7 @@ test("Select picks several chats: two ticked go to the Trash together and one Un
   await expect(head).toHaveText("2 selected");
   await expect(page).toHaveURL(/#\/chats$/);
   await trash.click();
-  const notice = page.locator("#toast");
+  const notice = toast(page);
   await expect(notice).toContainText("2 chats moved to the Trash.");
   await expect(titles(page)).toHaveText(["Rook Kessler"]);
   await expect(page.getByRole("button", { name: "Select", exact: true })).toBeFocused();

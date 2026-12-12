@@ -1,5 +1,5 @@
 // What dialogs.ts decides, without a browser: `step`, `within`, and of `menuOn` a menu's groups, its choices and
-// its lines that cannot be picked.
+// its lines that cannot be picked, and a floating one's going with its button as that scrolls.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { isOff, offReason } from "./off";
 import { askUnder, menuDeleting, menuOn, step, within, type MenuItem } from "./dialogs";
@@ -90,6 +90,12 @@ describe("menuOn", () => {
     expect(list.querySelector(".menu-group")!.role).toBe("presentation");
   });
 
+  test("a group's name of a narrow window alone carries narrow-only, its line does not", () => {
+    const { list, lines } = opened([{ label: "Rename", group: "Used by 1 card", groupNarrow: true, action: () => {} }]);
+    expect(list.querySelector(".menu-group")!.classList.contains("narrow-only")).toBe(true);
+    expect(lines[0].classList.contains("narrow-only")).toBe(false);
+  });
+
   test("a line's grey line under it describes it and is not part of its name", () => {
     const { lines } = opened([{ label: "Add a lorebook", sub: "Facts the AI looks up", action: () => {} }]);
     expect(lines[0].ariaLabel).toBe("Add a lorebook");
@@ -167,6 +173,26 @@ describe("menuOn", () => {
       { label: "On", action: none },
     ]);
     expect(document.activeElement).toBe(lines[1]);
+  });
+
+  test("a floating menu goes with its button as what the button stands in scrolls, and closes once the button has left its view", () => {
+    const at = (node: HTMLElement, top: number, bottom: number, left = 0, right = 300) =>
+      (node.getBoundingClientRect = () => ({ top, bottom, left, right, width: right - left, height: bottom - top, x: left, y: top, toJSON: () => ({}) }));
+    const button = el("button", { type: "button" }, "Open");
+    const node = menuOn(button, [{ label: "One", action: () => {} }], true);
+    const scroller = el("div", null, node);
+    document.body.append(scroller);
+    at(scroller, 0, 400);
+    at(button, 100, 120, 50, 80);
+    button.click();
+    const list = node.querySelector<HTMLElement>(".pop")!;
+    // A reply's text coming in scrolls the chat to its bottom: the button stays in view, the menu with it.
+    at(button, 200, 220, 50, 80);
+    scroller.dispatchEvent(new Event("scroll"));
+    expect([list.hidden, list.style.left, list.style.top]).toEqual([false, "50px", "226px"]);
+    at(button, 450, 470, 50, 80);
+    scroller.dispatchEvent(new Event("scroll"));
+    expect(list.hidden).toBe(true);
   });
 });
 

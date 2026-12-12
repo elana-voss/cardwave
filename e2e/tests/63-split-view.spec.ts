@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from "@playwright/test";
-import { expect, test } from "../test";
+import { chatPanel, expect, messages, send, test } from "../test";
 import { chatWith } from "../stored";
 import { cardFile } from "../card";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
@@ -43,7 +43,7 @@ test("the split view writes the card beside the chat, used from the next reply, 
   const ada = await newCard(request, "Ada", "Ada keeps the lighthouse.");
   const chat = await newChat(request, { version_id: ada.version_id, character: "ada" });
   await page.goto(`/#/chats/${chat}`);
-  await expect(page.getByRole("complementary", { name: "Chat details" })).toBeVisible();
+  await expect(chatPanel(page)).toBeVisible();
   expect(await rail(page)).toBe("wide");
   await expect(splitButton(page)).toHaveAccessibleName("Show character page");
   await splitButton(page).click();
@@ -52,7 +52,7 @@ test("the split view writes the card beside the chat, used from the next reply, 
   await expect(editor(page).getByRole("heading", { level: 2 })).toHaveText(["First message", "Description", "Personality", "Scenario", "Example dialogue", "Instructions for the AI", "Instructions after the latest messages", "Creator notes", "How often they speak in a group chat"]);
   await expect(editor(page).locator(".split-title")).toHaveText("Ada");
   await expect(editor(page).getByRole("link", { name: "Open character page" })).toHaveAttribute("href", `#/library/${ada.card_id}`);
-  await expect(page.getByRole("complementary", { name: "Chat details" })).toBeHidden();
+  await expect(chatPanel(page)).toBeHidden();
   await expect(splitButton(page)).toHaveAccessibleName("Hide character page");
   await expect(splitButton(page)).toHaveAttribute("aria-pressed", "true");
   expect(await rail(page)).toBe("narrow");
@@ -64,10 +64,8 @@ test("the split view writes the card beside the chat, used from the next reply, 
   await description.fill("Ada keeps the north light.");
   await description.evaluate((node) => (node as HTMLElement).blur());
   await expect.poll(async () => (await (await request.get(`/api/cards/${ada.card_id}/edit`)).json()).characters[0].description[0].text).toBe("Ada keeps the north light.");
-  const composer = page.getByLabel("Message", { exact: true });
-  await composer.fill("Is the lamp lit?");
-  await composer.press("Enter");
-  await expect(page.locator(".message").last().locator(".text")).toHaveText("Echo: Is the lamp lit?");
+  await send(page, "Is the lamp lit?");
+  await expect(messages(page).last().locator(".text")).toHaveText("Echo: Is the lamp lit?");
   expect(JSON.stringify(provider.asked.at(-1)!.body.messages)).toContain("Ada keeps the north light.");
 
   // Kept for the next start; its × closes it, the panel and the wide rail come back.
@@ -75,10 +73,10 @@ test("the split view writes the card beside the chat, used from the next reply, 
   await expect(part(page, "Description")).toContainText("Ada keeps the north light.");
   await editor(page).getByRole("button", { name: "Hide character page" }).click();
   await expect(editor(page)).toBeHidden();
-  await expect(page.getByRole("complementary", { name: "Chat details" })).toBeVisible();
+  await expect(chatPanel(page)).toBeVisible();
   expect(await rail(page)).toBe("wide");
   await page.reload();
-  await expect(page.getByRole("complementary", { name: "Chat details" })).toBeVisible();
+  await expect(chatPanel(page)).toBeVisible();
   await expect(editor(page)).toBeHidden();
 
   // The side panel's button closes the split view to show the panel.
@@ -86,7 +84,7 @@ test("the split view writes the card beside the chat, used from the next reply, 
   await expect(editor(page)).toBeVisible();
   await page.getByRole("button", { name: "Show side panel" }).click();
   await expect(editor(page)).toBeHidden();
-  await expect(page.getByRole("complementary", { name: "Chat details" })).toBeVisible();
+  await expect(chatPanel(page)).toBeVisible();
 
   await splitButton(page).click();
   await editor(page).getByRole("link", { name: "Open character page" }).click();

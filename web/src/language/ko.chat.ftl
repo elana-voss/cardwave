@@ -113,6 +113,127 @@ panel-in-trash = { " " }(휴지통에 있음)
 panel-remove-from-this-chat = 이 채팅에서 빼기
 panel-chat-details = 채팅 정보
 panel-in-trash-locked = 휴지통에 있음: 바꾸려면 채팅을 복원하세요.
+nodes-part = 스토리 감독
+nodes-dial = 강도
+nodes-dial-off = 끔
+nodes-dial-gentle = 부드럽게
+nodes-dial-balanced = 균형
+nodes-dial-bold = 과감하게
+nodes-dial-total-chaos = 완전한 혼돈
+nodes-rhythm = 실행 빈도
+nodes-rhythm-every1 = 매 답장
+nodes-rhythm-every2 = 답장 2개마다
+nodes-rhythm-every3 = 답장 3개마다
+nodes-rhythm-every5 = 답장 5개마다
+nodes-show = 하는 일 보기
+nodes-none = 아직 스토리 감독 상태가 없습니다. 다음 답장에서 만들어집니다.
+nodes-turn = 턴 { $turn }
+nodes-goal = 목표: { $goal }
+nodes-phase = 단계: { $phase }
+nodes-scene = 장면: { $place }, { $time }; 있는 인물: { $present }
+nodes-characters = 캐릭터
+nodes-pool = 풀
+nodes-node = { $kind } · 확률 { $chance } · 대기 { $wait } · 지속 { $lifetime } · { $quiet }까지 휴지
+nodes-holds = 지금 충족
+nodes-holds-not = 충족 안 됨
+nodes-record = 그 턴
+nodes-roll = 확률로 굴림 { $likelihood } (기본 확률 { $rate }, 압력 { $pressure }): { $won ->
+    [yes] 성공
+    [no] 실패
+   *[other] { $won }
+}
+nodes-roll-second = 확률로 두 번째 굴림 { $likelihood }: { $won ->
+    [yes] 성공
+    [no] 실패
+   *[other] { $won }
+}
+nodes-ready = 준비됨: { $nodes }
+nodes-ready-none = 준비됨: 없음
+nodes-drawn = 뽑힘: { $node }
+nodes-drawn-none = 뽑힘: 없음
+nodes-fired = 발동: { $nodes }
+nodes-effects = { $node } 변경: { $changes }
+nodes-effects-none = { $node } 변경 없음
+nodes-effect-know = { $topic } 앎: { $value } (확신 { $sure })
+nodes-effect-flag = 플래그 { $name }: { $value }
+nodes-effect-event = 사건 기록: { $line }
+nodes-effect-goal = 목표: { $goal }
+nodes-effect-phase = 단계: { $phase }
+nodes-effect-scene = 장면이 바뀜
+nodes-phase-ended = 단계가 끝남
+nodes-scene-ended = 장면이 바뀜
+nodes-follow-ups = 추가된 후속: { $nodes }
+nodes-pushed-out = 밀려남: { $nodes }
+nodes-not-applied = 적용되지 않음: { $changes }
+nodes-dropped-no-character = { $character }은(는) 채팅에 없음
+nodes-dropped-locked = { $emotion } 잠김
+nodes-dropped-flags-full = 플래그 { $name }: 새 플래그를 둘 자리가 없음
+nodes-block = 보낸 그대로의 블록
+nodes-block-none = 보낸 것 없음
+nodes-answer = 감독의 응답
+nodes-not-due = 이번 턴은 실행 차례가 아님
+nodes-setup-run = 설정 실행
+nodes-outcome = { $outcome ->
+    [ran] 실행됨
+    [failed] 실패: 호출이 실패함
+    [timed_out] 실패: 시간 초과
+    [unreadable] 실패: 응답을 읽을 수 없음
+    [cut] 실패: 응답이 잘림
+    [played_again] 다시 재생: 보관된 응답
+   *[other] { $outcome }
+}
+nodes-unread = 읽을 수 없었던 이유: { $why ->
+    [no_object] JSON 객체가 없음
+    [not_json] 객체가 올바른 JSON이 아님
+   *[other] { $why }
+}
+nodes-verdict = { $verdict ->
+    [mended] 수정됨
+    [refused] 거부됨
+    [dropped] 버려짐
+    [cut] 잘림
+   *[other] { $verdict }
+}
+nodes-why = { $code ->
+    [not_a_part] 이 부분을 가진 답은 없음
+    [not_a_list] 목록이 아님
+    [not_a_text] 텍스트가 아님
+    [not_true_or_false] 참도 거짓도 아님
+    [not_an_object] 객체가 아님
+    [unreadable] 형식을 읽을 수 없음
+    [not_a_phase] 단계가 아님
+    [not_a_time_of_day] 시간대가 아님
+    [not_in_pool] 풀에 이 이름의 노드가 없음
+    [no_text] 텍스트가 없음
+    [condition_not_a_text] 조건이 텍스트가 아님
+    [not_a_value] 노드가 바꿀 수 있는 값이 아님
+    [not_a_flag] 채팅이나 캐릭터의 플래그가 아님
+    [unknown_name] 어떤 조건도 읽을 수 없는 것을 가리킴
+    [no_character] 채팅에 없는 캐릭터를 가리킴
+    [bad_name] 이름이 너무 길거나 문자, 숫자, 밑줄 외의 기호가 있음
+    [condition_unreadable] 조건을 읽을 수 없음
+    [usual_taken] 읽을 수 없어 기본값을 씀
+    [limited] 가장 가까운 한계로 맞추거나 규칙에 따라 올림
+    [unknown_word] 그 부분의 단어가 아니어서 기본값을 씀
+    [name_missing_or_taken] 이름이 없거나 이미 있어 이름을 붙임
+    [scene_change_at_gentle] 장면 전환, { nodes-dial-gentle }에서는 뺌
+    [over_follow_ups] 노드가 가질 수 있는 후속의 최대치를 넘음
+    [follow_up_of_follow_up] 후속의 후속 아래의 후속
+    [wrong_type] 잘못된 형식의 효과
+   *[other] { $code }
+}
+nodes-left = { $why ->
+    [over_count] 허용된 노드 수를 넘음
+    [over_drop] 제거할 이름의 최대치를 넘음
+    [not_asked] 이번 실행에서 요청하지 않음
+    [quoted] 따옴표가 들어 있었음
+    [line_too_soon] 앞선 두 턴 중 하나에서 대사가 나옴
+    [repeated] 제거할 이름이 다시 나옴
+   *[other] { $why }
+}
+nodes-no-answer = 저장된 것 없음
+nodes-start-over = 처음부터 다시
+nodes-start-over-ask = 이 채팅의 모든 갈래에서 스토리 감독 상태를 지울까요? 되돌릴 수 없습니다.
 panel-as-an-assistant = 어시스턴트일 때의 성격
 panel-kept-with-the-character = 캐릭터와 함께 보관되어 이 캐릭터와의 모든 채팅에 쓰여요.
 panel-memory = 기억
@@ -122,8 +243,6 @@ panel-in-speaking-order = 말하는 순서대로
 panel-options-for = { $name } 옵션
 panel-user = { card-user-stand-in }
 panel-new-persona = 새 페르소나…
-panel-from-settings = { $inUse }(설정에서)
-panel-default-the-characters-own = 기본값(캐릭터 자체 설정)
 panel-not-used-this-model = 쓰이지 않음: 이 모델은 답장 길이를 스스로 정해요
 panel-not-used-while-a = AI가 도구를 쓰는 동안에는 쓰이지 않아요
 panel-very-short = 아주 짧게
@@ -195,6 +314,7 @@ split-this-card-is-in = 이 캐릭터는 휴지통에 있어요.
 ## stats (chat/stats.ts)
 
 stats-chat-history = 이전 메시지
+stats-story-director = 스토리 디렉터
 stats-reply-statistics = 이 답장에 대해
 stats-context-used = AI가 읽을 수 있는 양 중 쓰인 만큼
 stats-sent-to-the-ai = AI에 보냄 · 토큰 { $count }개
@@ -453,7 +573,7 @@ make-voice-the-recording-is-too = 녹음이 너무 짧아요: 최소 { $SHORTEST
 make-voice-cardwave-cant-read-choose = Cardwave가 “{ $name }” 파일을 읽을 수 없어요. WAV 또는 MP3 파일을 선택하세요.
 make-voice-recording = 녹음
 make-voice-a-short-recording-of = 한 사람이 또렷하게 말하는 짧은 녹음: 10~{ $LONGEST }초. WAV 또는 MP3.
-make-voice-use-only-a-voice = 사용할 권리가 있는 목소리만 쓰세요: 자신의 목소리나 주인이 동의한 목소리.
+make-voice-consent = 자신의 목소리나, 목소리 복제에 명시적으로 동의한 사람의 목소리만 사용하세요.
 make-voice-give-the-voice-a = 음성에 이름을 붙이세요.
 
 ## voice-setup (voice/voice-setup.ts)
@@ -577,6 +697,11 @@ models-on-this-computer = { $name } · 이 컴퓨터{ $reading }
 voice-setup-voice-download = 답장을 소리 내어 읽어요 · { $name } ({ $about }) · { $size } 다운로드
 voice-setup-downloading = 다운로드 중 { $percent }%
 panel-persona-default = 새 채팅에 사용
+panel-prompt-about = AI에게 주는 내용과 그 순서
+panel-prompt-cards = { $name } (카드의 것)
+panel-prompt-default-cards = 기본 (카드의 것)
+panel-prompt-each-own = 각 캐릭터의 것
 panel-who-you-are-in-this-chat = 이 채팅에서의 나
 panel-use-in-this-chat = 이 채팅에서 사용
 panel-click-a-reply = 답장을 클릭하면 무엇을 사용했는지 볼 수 있어요.
+chat-translate-offer = 이 캐릭터는 { $name }로 되어 있습니다. 카드를 번역할까요?

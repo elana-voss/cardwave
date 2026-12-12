@@ -1,5 +1,5 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
-import { button, composer, expect, test } from "../test";
+import { button, composer, expect, menuItem, messages, send, test } from "../test";
 import { chatWith } from "../stored";
 import { ccv4File } from "../card";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
@@ -66,7 +66,6 @@ test.beforeAll(async ({ request }) => {
 });
 test.afterAll(() => provider.close());
 
-const messages = (page: Page) => page.locator(".message:not(.asked)");
 /** Who replies: the pill over the message field, which says the choice. */
 const replier = (page: Page) => page.getByRole("button", { name: /^Who replies/ });
 /** The lines of its menu, open or shut. */
@@ -76,7 +75,7 @@ async function choose(page: Page, called: string): Promise<void> {
   await replier(page).click();
   await lines(page).filter({ hasText: called }).click();
 }
-const speakers = (page: Page) => messages(page).locator(".speaker");
+const speakers = (page: Page) => messages(page, "written").locator(".speaker");
 /** A character's line in the menu of who replies. */
 const always = (page: Page, name: string) => lines(page).filter({ hasText: name });
 const box = async (locator: Locator) => (await locator.boundingBox())!;
@@ -121,13 +120,13 @@ test("a click on the chat's title in its header writes it there: Escape takes it
 
 async function open(page: Page, chat: number): Promise<void> {
   await page.goto(`/#/chats/${chat}`);
-  await expect(messages(page).first()).toBeVisible();
+  await expect(messages(page, "written").first()).toBeVisible();
   await expect(replier(page)).toBeVisible();
 }
 
 /** Waits for the reply that makes the chat's messages `count`, and tells who wrote it. */
 async function replied(page: Page, count: number): Promise<string> {
-  await expect(messages(page)).toHaveCount(count);
+  await expect(messages(page, "written")).toHaveCount(count);
   await expect(button(page, "Write again")).toBeEnabled();
   return (await speakers(page).last().textContent()) ?? "";
 }
@@ -135,15 +134,14 @@ async function replied(page: Page, count: number): Promise<string> {
 /** Sends a message, waits for the reply to it to end, and tells who wrote it. */
 async function say(page: Page, text: string): Promise<string> {
   // The reply is the second message more: before it is there, "Write again" is the one of the message before.
-  const before = await messages(page).count();
-  await composer(page).fill(text);
-  await composer(page).press("Enter");
+  const before = await messages(page, "written").count();
+  await send(page, text);
   return replied(page, before + 2);
 }
 
 /** Has the next one speak without a message of the user's, and tells who it was. */
 async function more(page: Page): Promise<string> {
-  const before = await messages(page).count();
+  const before = await messages(page, "written").count();
   await button(page, "Generate reply").click();
   return replied(page, before + 1);
 }
@@ -240,11 +238,11 @@ test("an order chosen is kept with its chat, and in turn each replies after the 
 
   // The chat is read with its order when the app starts anew, and another chat has its own.
   await page.reload();
-  await expect(messages(page).first()).toBeVisible();
+  await expect(messages(page, "written").first()).toBeVisible();
   await expect(replier(page)).toHaveText(IN_TURN);
   await expect(replier(page)).toHaveAttribute("title", MEANS[IN_TURN]);
   await open(page, other);
-  await expect(messages(page)).toHaveCount(1);
+  await expect(messages(page, "written")).toHaveCount(1);
   await expect(replier(page)).toHaveText(NAMED);
   expect(await turn(request, other)).toEqual(["natural", null]);
 });
@@ -255,7 +253,7 @@ test("the chat's menu renames it, and starts a new chat with these characters an
   await choose(page, IN_TURN);
   await expect(replier(page)).toHaveText(IN_TURN);
   await button(page, "Chat options").click();
-  await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
+  await menuItem(page, "Rename").click();
   // The title is written in the line under the name, where "with …" stands, and Enter saves it.
   const title = page.locator(".chat-bar h1").getByLabel("Chat title");
   await expect(title).toBeFocused();
@@ -266,13 +264,13 @@ test("the chat's menu renames it, and starts a new chat with these characters an
   await expect.poll(async () => (await (await request.get(`/api/chats/${chat}`)).json()).chat.title).toBe("The night watch");
   // Escape takes the rename back and gives the focus back to the menu's button.
   await button(page, "Chat options").click();
-  await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
+  await menuItem(page, "Rename").click();
   await title.press("Escape");
   await expect(title).toHaveCount(0);
   await expect(button(page, "Chat options")).toBeFocused();
 
   await button(page, "Chat options").click();
-  await page.getByRole("menuitem", { name: "New chat with these characters", exact: true }).click();
+  await menuItem(page, "New chat with these characters").click();
   await expect(page).not.toHaveURL(new RegExp(`#/chats/${chat}$`));
   await expect(replier(page)).toHaveText(IN_TURN);
   const made = Number(new URL(page.url()).hash.split("/").pop());
@@ -307,14 +305,14 @@ test("the characters reply by themselves with the pause and count the side panel
   await number("Pause between replies", "talk_pause", 3);
   await replied(page, 3);
   await expect(page.getByText("The characters stopped after 2 replies.")).toBeVisible();
-  await expect(messages(page)).toHaveCount(3);
+  await expect(messages(page, "written")).toHaveCount(3);
 
   // Going on, they wait 3 s after a reply, which the chat is left in; opened again it does not go on by itself.
   // (With 1 s, a loaded machine left it after the pause, when the next reply was already asked for.)
   await expect(page.getByLabel("Pause between replies")).toBeHidden();
   await button(page, "Go on").click();
   // While they reply by themselves a message has Copy alone, so the reply is waited for by its count.
-  await expect(messages(page)).toHaveCount(4);
+  await expect(messages(page, "written")).toHaveCount(4);
   await page.goto("/#/chats");
   await open(page, chat);
   const asked = provider.asked.length;
@@ -323,8 +321,8 @@ test("the characters reply by themselves with the pause and count the side panel
   await expect(page.getByText(/keep replying by themselves:/)).toBeHidden();
   // The user's next message is answered as always, by one reply: the provider asked once, by it alone.
   await say(page, "Quiet now.");
-  await expect(messages(page)).toHaveCount(6);
+  await expect(messages(page, "written")).toHaveCount(6);
   // No stray reply came between the reopening and the user's message.
-  await expect(messages(page).nth(4)).toContainText("Quiet now.");
+  await expect(messages(page, "written").nth(4)).toContainText("Quiet now.");
   expect(provider.asked.length).toBe(asked + 1);
 });

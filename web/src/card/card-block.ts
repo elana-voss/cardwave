@@ -3,11 +3,11 @@
 // draft; a text in another language than the card's first is offered "Translate from …" (`source`), written where
 // it stands by `inPlace` (in-place.ts). What a block needs of its page (the card, its saves, its
 // drafts, where a failure is told) it is given as a `CardPage`, of a card (`CardEdit`) or of what else holds
-// such texts: a lorebook entry's Content (lorebook-entry.ts). A text given its place (`at`) shows the change the
-// whole card's AI tools (`CardPage.whole`, card-tools.ts) have waiting for it, with Keep and Undo (`offer`). A
-// draft, a tool's change and that one all show against the text by `against`; the two lists open by `popOpen`.
-// Trap: what a text shows is held in its block while its save waits (`put`), as the page's card has it only once
-// saved.
+// such texts: a lorebook entry's Content (lorebook-entry.ts), a prompt entry's text (`noAiTools`). A text given
+// its place (`at`) shows the change the whole card's AI tools (`CardPage.whole`, card-tools.ts) have waiting for
+// it, with Keep and Undo (`offer`). A draft, a tool's change and that one all show against the text by `against`;
+// the two lists open by `popOpen`. Trap: what a text shows is held in its block while its save waits (`put`), as
+// the page's card has it only once saved.
 import { rewrite } from "../api/client";
 import { setOff } from "../off";
 import type { AiTool } from "../api/generated/AiTool";
@@ -17,7 +17,7 @@ import type { Rewrite } from "../api/generated/Rewrite";
 import type { TextDraft } from "../api/generated/TextDraft";
 import type { TextDrafts } from "../api/generated/TextDrafts";
 import { textTools, madeBy, marked, markdown, named, type Names } from "./card-text";
-import { el, escapeFree, failure, reason } from "../dom";
+import { el, escapeFree, failure, reason, type Child } from "../dom";
 import { dayAt, dayMonth } from "../format";
 import { icon } from "../icons";
 import { inPlace } from "../in-place";
@@ -27,6 +27,8 @@ import { wording } from "../language/language";
 export interface CardPage<T = CardEdit> {
   /** The card's ID (or what else holds the text); none while a new card is not made, which has no drafts and no AI tools. */
   card(): number | null;
+  /** Its texts have no AI tools (a prompt's entry), though they have drafts. */
+  noAiTools?: boolean;
   /** Saves a change of the card after the saves before it, its drafts made by `made`; answers whether it was saved. */
   save(change: (card: T) => void, made?: string): Promise<boolean>;
   /** The drafts of the text `reference`, asked only where `card` is not none. */
@@ -132,6 +134,11 @@ interface Block {
   show(): HTMLElement[];
 }
 
+/** A text block's frame: its name in its head, with what else `head` holds, over `body`, the block's `.tb-body`. */
+export function readBlock(label: string, body: HTMLElement, head: Child[] = []): HTMLElement {
+  return el("section", { className: "tb", ariaLabel: label }, el("div", { className: "tb-head" }, el("h2", { className: "tb-name" }, label), ...head), body);
+}
+
 /**
  * A text of the card: its name and tools over it, its Markdown rendered, an
  * empty one asking for `what`. `read` is it as saved, `write` saves it into a
@@ -145,12 +152,15 @@ export function textBlock<T = CardEdit>(page: CardPage<T>, spec: BlockSpec<T>): 
   const button = (label: string, shape: "clock" | "sparkle") =>
     el("button", { type: "button", className: "btn btn-quiet btn-icon btn-sm", ariaLabel: label, title: label, ariaExpanded: "false" }, icon(shape, 16));
   const clamp = spec.clamp || !!page.short?.();
+  const clock = spec.reference && exists ? button(wording("card-block-earlier-versions-of", { label: spec.label }), "clock") : null;
+  const ai = exists && !page.noAiTools ? button(wording("card-block-ai-tools-for", { label: spec.label }), "sparkle") : null;
+  const body = el("div", { className: "tb-body" });
   const b: Block = {
-    section: el("section", { className: "tb", ariaLabel: spec.label }),
-    content: el("div", { className: "tb-body" }),
+    section: readBlock(spec.label, body, [...(spec.head ?? []), el("div", { className: "tb-tools" }, ...(spec.tools ?? []), ai, clock)]),
+    content: body,
     foot: el("div", { className: "tb-foot", hidden: true }),
-    clock: spec.reference && exists ? button(wording("card-block-earlier-versions-of", { label: spec.label }), "clock") : null,
-    ai: exists ? button(wording("card-block-ai-tools-for", { label: spec.label }), "sparkle") : null,
+    clock,
+    ai,
     now: () => held ?? spec.read(),
     put: async (text, made) => {
       held = text;
@@ -162,11 +172,7 @@ export function textBlock<T = CardEdit>(page: CardPage<T>, spec: BlockSpec<T>): 
     show: () => shown(page, b, spec, clamp),
   };
   const { section, content, foot } = b;
-  section.append(
-    el("div", { className: "tb-head" }, el("h2", { className: "tb-name" }, spec.label), ...(spec.head ?? []), el("div", { className: "tb-tools" }, ...(spec.tools ?? []), b.ai, b.clock)),
-    content,
-    foot,
-  );
+  section.append(foot);
   // What the whole card's tools have for it shows as it comes, unless it is being written or its own tools are open.
   if (spec.at && page.whole)
     page.whole.watch(spec.at, () => {

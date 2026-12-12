@@ -1,21 +1,18 @@
 //! Card storage. A card is one imported CCV4 file (a SillyTavern card converted first) and holds one
 //! character (`Document::characters`; an import keeps the first); it belongs to one user. Its parts are kept
 //! as they came, in its one version: TOML files as text, assets and the picture in `blobs`, once per content.
-//! An edit (`edit`, its files by `ccv4/edit.rs`) puts a new version in its place (a new ID, never given twice,
-//! so what is made of a version is made anew) and the chats move to it (`retire`): a chat always uses the
-//! card's current texts. Each text keeps its earlier drafts in the card's own files (`ccv4/drafts.rs`, listed
-//! by `drafts`); an edit says what made them (`edit_as`); an older build's versions become those drafts at a
-//! start (`fold_versions`). Every picture a card had stays in `card_pictures`.
-//!
-//! The library's list is `find`, its tags `tag_counts`; tags are the same by `tag_key` and compared in
-//! Rust, as SQLite knows case from a to z only. A described card (`describe`) shows the classifier's terms
-//! and then the user's own (`cards.own_tags`) and the file's as its tags, each once, and its logline; a title the user gave
+//! An edit (`edit`, its files by `ccv4/edit.rs`) puts a new version in its place (a new ID, never given twice)
+//! and the chats move to it (`retire`). Each text keeps its earlier drafts in the card's own files
+//! (`ccv4/drafts.rs`, listed by `drafts`); an edit says what made them (`edit_as`); an older build's versions
+//! become those drafts at a start (`fold_versions`). Every picture a card had stays in `card_pictures`.
+//! The library's list is `find`, its tags `tag_counts`; tags are the same by `tag_key`, compared in Rust (SQLite
+//! knows case from a to z only). A described card (`describe`) shows the classifier's terms, the user's own
+//! (`cards.own_tags`) and the file's as its tags, each once, and its logline; a title the user gave
 //! (`cards.title_edited`) is never replaced. Traps: the file's `user-state` flags are not taken over (the
 //! file may be a stranger's); `edit` asks for the card's version again inside its transaction; a stored
 //! excerpt names the user by `USER_MARK` and the date by macros' marks, worded in the app's language when read
-//! (`worded`). Its parts:
-//! `store` (putting a card in), `versions` (edits and drafts), `files` (reading and exporting it), `folder`
-//! and `watch` (a folder of cards imported, and watched).
+//! (`worded`). Parts: `store` (putting a card in), `versions` (edits and drafts), `files` (reading and
+//! exporting it), `folder` and `watch` (a folder of cards imported, and watched).
 
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
@@ -373,6 +370,21 @@ fn order(cards: &mut [CardSummary], sort: Sort, behind: impl Fn(&CardSummary) ->
     }
 }
 
+/// The library's characters by their whole names, each once, the archived cards' too, never the trashed
+/// ones': "Known by" offers them. The list's `names` are no stand-in, as it keeps 64 of a card, cut.
+pub fn character_names(db: &dyn Storage, user: i64) -> anyhow::Result<Vec<String>> {
+    Ok(each_name_once(db.character_names(user)?))
+}
+
+/// `names`, each once where it first stands.
+fn each_name_once(names: impl IntoIterator<Item = String>) -> Vec<String> {
+    let mut seen = HashSet::new();
+    names
+        .into_iter()
+        .filter(|name| seen.insert(name.clone()))
+        .collect()
+}
+
 /// The tags the library's list can be narrowed by: those of the cards [`find`]
 /// lists when it is asked for no tags, each with how many of the cards it
 /// lists as it is asked have it. So a tag that would leave no card counts 0.
@@ -488,6 +500,21 @@ pub fn title(db: &dyn Storage, user: i64, card_id: i64) -> anyhow::Result<Option
     db.card_title(user, card_id)
 }
 
+/// The user declines the card's translation offer ("Not now"): it is never
+/// made again for that card. Fails where the user has no such card.
+pub fn decline_translation(db: &dyn Storage, user: i64, card_id: i64) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        db.decline_translation(user, card_id)?,
+        cw_core::NotFound("card")
+    );
+    Ok(())
+}
+
+/// Whether the user declined the card's translation offer.
+pub fn translation_declined(db: &dyn Storage, card_id: i64) -> anyhow::Result<bool> {
+    db.translation_declined(card_id)
+}
+
 /// When a version that is not its card's first was made, in milliseconds; none
 /// for a first version, which is the card as imported or made.
 pub fn edited_at(db: &dyn Storage, version_id: i64) -> anyhow::Result<Option<i64>> {
@@ -504,6 +531,8 @@ pub fn card_of(db: &dyn Storage, user: i64, version_id: i64) -> anyhow::Result<O
 /// looks in, in lower case.
 pub struct CardIndex {
     pub names: String,
+    /// Every character's whole name, each once, as a JSON list ("Known by" offers them; `names` is cut).
+    pub characters: String,
     pub tags: String,
     pub excerpt: String,
     pub search: String,
@@ -566,6 +595,9 @@ pub trait Storage:
     fn card_summaries(&self, user: i64) -> anyhow::Result<Vec<CardSummary>>;
     /// The cards of `user`, as `card_summaries`, that bring a lorebook of their own (`CardIndex::brings`).
     fn cards_bringing_lore(&self, user: i64) -> anyhow::Result<Vec<CardSummary>>;
+    /// The whole names of the characters of `user`'s cards not in the Trash (`CardIndex::characters`), in
+    /// the library's first order, the archived cards' after the others'; a name as often as cards have it.
+    fn character_names(&self, user: i64) -> anyhow::Result<Vec<String>>;
     /// The cards not in the Trash as `show` has them with every one of `words`
     /// in their title, names, tags or terms; and with `near`, every card shown
     /// with how near it is in meaning.
@@ -625,6 +657,11 @@ pub trait Storage:
     fn set_card_file(&self, card_id: i64, name: &str) -> anyhow::Result<()>;
     /// The name of the file the card was imported from, where it was given one.
     fn card_file(&self, card_id: i64) -> anyhow::Result<Option<String>>;
+    /// Keeps that the user declined the card's translation offer ("Not now",
+    /// for good); whether the user has the card.
+    fn decline_translation(&self, user: i64, card_id: i64) -> anyhow::Result<bool>;
+    /// Whether the user declined the card's translation offer.
+    fn translation_declined(&self, card_id: i64) -> anyhow::Result<bool>;
     /// The cards whose index is missing or not of their newest version: id, version, title.
     fn stale_indexes(&self) -> anyhow::Result<Vec<(i64, i64, String)>>;
     fn put_index(&self, card_id: i64, version_id: i64, index: &CardIndex) -> anyhow::Result<()>;
@@ -696,5 +733,13 @@ mod tests {
         assert_eq!(plain_name("ΟΔΥΣΣΕΥΣ"), plain_name("Οδυσσεύς"));
         assert_eq!(name_order("ΟΔΥΣΣΕΥΣ"), name_order("Οδυσσεύς"));
         assert_eq!(plain_name("Søren Ærø"), "sorenaero");
+    }
+
+    /// Each name is kept once, where it first stands: "Known by" offers them
+    /// in the library's order.
+    #[test]
+    fn each_name_is_kept_once_where_it_first_stands() {
+        let names = ["Zed", "Ada", "Zed", "Bo", "Ada"].map(String::from);
+        assert_eq!(each_name_once(names), ["Zed", "Ada", "Bo"]);
     }
 }

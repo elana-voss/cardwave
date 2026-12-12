@@ -7,7 +7,7 @@
 // read anew (`refresh`). What a text shows is read from `edit` by where it stands, as a save gives `edit` anew. A
 // redraw of the whole page waits for the saves and is left out while something is being written (`.in-place`).
 import { account } from "../account";
-import { cardChatPictures, cardChats, cardExpressions, cardFigures, cardLorebooks, createCard, getCard, getCardEdit, libraryLorebooks, listPersonas, saveCardEdit, textDrafts } from "../api/client";
+import { cardChatPictures, cardChats, cardExpressions, cardFigures, cardLorebooks, cardPrompt, createCard, getCard, getCardEdit, libraryLorebooks, listPersonas, promptNames, saveCardEdit, textDrafts } from "../api/client";
 import type { CardContext } from "../api/generated/CardContext";
 import type { CardDetail } from "../api/generated/CardDetail";
 import type { CardEdit } from "../api/generated/CardEdit";
@@ -20,6 +20,7 @@ import type { EditCharacter } from "../api/generated/EditCharacter";
 import type { EditText } from "../api/generated/EditText";
 import type { Lorebook } from "../api/generated/Lorebook";
 import type { Persona } from "../api/generated/Persona";
+import type { PromptName } from "../api/generated/PromptName";
 import type { CardPage } from "./card-block";
 import type { Translating } from "./card-languages";
 import { el, oneAtATime, reason } from "../dom";
@@ -58,6 +59,9 @@ export interface Card {
   lorebooks: CardLorebook[];
   /** The library's lorebooks in plain view, for the card to have attached. */
   library: Lorebook[];
+  /** The account's prompts, Default first, and the one given to the card (`null`: Default). */
+  prompts: PromptName[];
+  prompt: number | null;
   /** The name `{{user}}` reads as: the default persona's, else the stand-in name, as in a chat. */
   you: string;
   /** The card's expression pack, if it has one (card-expressions.ts). */
@@ -137,6 +141,8 @@ export function newCard(given: number | null, parts: Pick<Card, "node" | "body" 
     pictures: [],
     lorebooks: [],
     library: [],
+    prompts: [],
+    prompt: null,
     you: wording("card-user-stand-in"),
     expressions: null,
     figures: { figure: null, modes: [] },
@@ -225,7 +231,7 @@ export function blank(creator: string): CardEdit {
     creator_notes: "",
     talkativeness: 0.5,
   };
-  return { version: 0, title: "", tags: [], creator, characters: [one] };
+  return { version: 0, title: "", tags: [], creator, characters: [one], title_translates: false };
 }
 
 /** Whether a character has any text written. */
@@ -337,7 +343,7 @@ async function texts(c: Card, card: number): Promise<void> {
   c.original = c.language ? await getCardEdit(card) : null;
 }
 
-/** Reads the card, its chats and their pictures, lorebooks, expressions and figures and the library's lorebooks; a new card is empty but for who makes it. */
+/** Reads the card, its chats and their pictures, lorebooks, expressions and figures, the library's lorebooks, the prompts and the card's; a new card is empty but for who makes it. */
 export async function load(c: Card): Promise<void> {
   if (c.id === null) {
     c.edit = blank(await account().then(({ name }) => name, () => ""));
@@ -348,7 +354,7 @@ export async function load(c: Card): Promise<void> {
   const card = c.id;
   c.language ??= remembered(languageKey(card));
   let personas: Persona[];
-  [c.detail, c.chats, c.pictures, c.lorebooks, c.library, c.expressions, c.figures, personas] = await Promise.all([
+  [c.detail, c.chats, c.pictures, c.lorebooks, c.library, c.expressions, c.figures, personas, c.prompts, c.prompt] = await Promise.all([
     getCard(card),
     cardChats(card),
     cardChatPictures(card),
@@ -357,6 +363,8 @@ export async function load(c: Card): Promise<void> {
     cardExpressions(card),
     cardFigures(card),
     listPersonas(),
+    promptNames(),
+    cardPrompt(card),
   ]);
   c.you = personas.find((persona) => persona.is_default)?.name || wording("card-user-stand-in");
   // A card in the Trash has no texts to write.

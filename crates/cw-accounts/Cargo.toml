@@ -9,6 +9,7 @@ publish.workspace = true
 doctest = false
 
 [dependencies]
+# Only opens a seal of 0.4.2 or before. legacy(0.4.2): remove at consolidation.
 chacha20poly1305.workspace = true
 argon2.workspace = true
 image.workspace = true
@@ -19,3 +20,10 @@ serde_json.workspace = true
 serde.workspace = true
 cw-core.workspace = true
 cw-key.workspace = true
+
+[features]
+# `password::sealed_as_up_to_0_4_2`, for other crates' tests of an old seal.
+old-seal = []
+
+[dev-dependencies]
+tempfile.workspace = true

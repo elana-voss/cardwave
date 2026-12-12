@@ -10,6 +10,7 @@ pub mod builder;
 pub mod lorebook;
 pub mod macros;
 mod pictures;
+pub mod preset;
 pub mod tokens;
 
 use std::collections::{HashMap, HashSet};

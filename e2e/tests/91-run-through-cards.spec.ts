@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { Download, Page } from "@playwright/test";
 import { cardFile } from "../card";
-import { button, expect, test } from "../test";
+import { button, expect, menuItem, messages, messageTexts, send, test, toastText } from "../test";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
 import { setProvider } from "../stored";
 
@@ -43,20 +43,17 @@ test.beforeAll(async ({ request }) => {
 });
 test.afterAll(() => api.close());
 
-const item = (page: Page, name: string) => page.getByRole("menuitem", { name, exact: true });
 const rail = (page: Page, name: string) => page.locator("#rail").getByRole("link", { name, exact: true });
-const texts = (page: Page) => page.locator(".message .text");
-const newest = (page: Page) => page.locator(".message").last();
+const newest = (page: Page) => messages(page).last();
 /** A text of the card on its page, by its name, as it shows while not written in. */
 const shows = (page: Page, name: string) => page.locator(".reading section.tb", { has: page.getByRole("heading", { name, exact: true }) }).locator(".tb-body");
-const toast = (page: Page) => page.locator("#toast span");
 
 /** Opens the chat from the list of chats. */
 async function openChat(page: Page): Promise<void> {
   await page.goto("/#/chats");
   await page.locator("main").getByRole("link", { name: new RegExp(NAME.split(" ")[0]) }).first().click();
   await expect(page).toHaveURL(/#\/chats\/\d+$/);
-  await expect(texts(page).first()).toHaveText(GREETING);
+  await expect(messageTexts(page).first()).toHaveText(GREETING);
 }
 
 /** Does what starts a download and returns it. */
@@ -81,30 +78,26 @@ test("the card is edited on its page, and the chat shows her new name in chats a
   await expect(page.locator(".side")).toContainText(`Plays ${NAME}`);
 
   await openChat(page);
-  await expect(page.locator(".message").first()).toContainText(NAME);
+  await expect(messages(page).first()).toContainText(NAME);
   api.next([FIRST]);
-  const composer = page.getByLabel("Message", { exact: true });
-  await composer.fill(QUESTION);
-  await composer.press("Enter");
-  await expect(texts(page)).toHaveText([GREETING, QUESTION, FIRST]);
+  await send(page, QUESTION);
+  await expect(messageTexts(page)).toHaveText([GREETING, QUESTION, FIRST]);
   expect(JSON.stringify(api.asked.at(-1)?.body.messages)).toContain(DESCRIPTION);
 });
 
 test("the chat is continued, swiped, and found again by Ctrl+K from another screen", async ({ page }) => {
   await openChat(page);
-  await expect(texts(page)).toHaveText([GREETING, QUESTION, FIRST]);
+  await expect(messageTexts(page)).toHaveText([GREETING, QUESTION, FIRST]);
   api.next([SECOND]);
   await button(page, "Write again").click();
-  await expect(texts(page)).toHaveText([GREETING, QUESTION, SECOND]);
+  await expect(messageTexts(page)).toHaveText([GREETING, QUESTION, SECOND]);
   await expect(newest(page).locator(".count")).toHaveText("2 / 2");
   await newest(page).getByRole("button", { name: "Previous version" }).click();
   await expect(newest(page).locator(".count")).toHaveText("1 / 2");
-  await expect(texts(page)).toHaveText([GREETING, QUESTION, FIRST]);
+  await expect(messageTexts(page)).toHaveText([GREETING, QUESTION, FIRST]);
   api.next(["Mind the third step."]);
-  const composer = page.getByLabel("Message", { exact: true });
-  await composer.fill("Thank you.");
-  await composer.press("Enter");
-  await expect(texts(page)).toHaveText([GREETING, QUESTION, FIRST, "Thank you.", "Mind the third step."]);
+  await send(page, "Thank you.");
+  await expect(messageTexts(page)).toHaveText([GREETING, QUESTION, FIRST, "Thank you.", "Mind the third step."]);
 
   await rail(page, "Characters").click();
   await expect(page.getByRole("link", { name: "Aria", exact: true })).toBeVisible();
@@ -113,15 +106,15 @@ test("the chat is continued, swiped, and found again by Ctrl+K from another scre
   await search.getByRole("searchbox", { name: "Search Cardwave" }).fill("aria");
   await search.getByRole("group").filter({ hasText: /^Chats/ }).locator(".hit").first().click();
   await expect(page).toHaveURL(/#\/chats\/\d+$/);
-  await expect(texts(page)).toHaveText([GREETING, QUESTION, FIRST, "Thank you.", "Mind the third step."]);
+  await expect(messageTexts(page)).toHaveText([GREETING, QUESTION, FIRST, "Thank you.", "Mind the third step."]);
 });
 
 test("the chat is exported with its messages and the versions of the swiped reply", async ({ page }) => {
   await openChat(page);
   await button(page, "Chat options").click();
-  const file = await downloaded(page, () => item(page, "Export").click());
+  const file = await downloaded(page, () => menuItem(page, "Export").click());
   expect(file.suggestedFilename()).toMatch(/\.jsonl$/);
-  await expect(toast(page)).toHaveText("Chat exported.");
+  await expect(toastText(page)).toHaveText("Chat exported.");
   const lines = readFileSync(await file.path(), "utf8").split("\n").map((line) => JSON.parse(line));
   expect(lines[0]).toMatchObject({ character_name: NAME });
   expect(lines.slice(1).map((line) => [line.name, line.mes])).toEqual([
@@ -140,19 +133,19 @@ test("the card is exported, moved to the Trash, and imported back as it was edit
   const row = page.locator(".card-row", { hasText: "Aria" });
   await row.hover();
   await row.getByRole("button", { name: "More" }).click();
-  const file = await downloaded(page, () => item(page, "Export as card file").click());
+  const file = await downloaded(page, () => menuItem(page, "Export as card file").click());
   expect(file.suggestedFilename()).toBe("Aria.png");
-  await expect(toast(page)).toHaveText("“Aria” exported.");
+  await expect(toastText(page)).toHaveText("“Aria” exported.");
   await row.hover();
   await row.getByRole("button", { name: "More" }).click();
-  await item(page, "Move to Trash").click();
+  await menuItem(page, "Move to Trash").click();
   await expect(row).toHaveCount(0);
 
   await page.locator("#rail").getByRole("button", { name: "Create" }).click();
   const chooser = page.waitForEvent("filechooser");
-  await item(page, "Import card").click();
+  await menuItem(page, "Import card").click();
   await (await chooser).setFiles({ name: "Aria.png", mimeType: "image/png", buffer: readFileSync(await file.path()) });
-  await expect(toast(page)).toHaveText(/^“Aria” imported\./);
+  await expect(toastText(page)).toHaveText(/^“Aria” imported\./);
   await page.getByRole("link", { name: "Aria", exact: true }).click();
   await expect(page.locator(".side")).toContainText(`Plays ${NAME}`);
   await expect(shows(page, "Description")).toHaveText(DESCRIPTION);

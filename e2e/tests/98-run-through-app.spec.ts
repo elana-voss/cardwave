@@ -1,7 +1,7 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
 import { setProvider, setSettings } from "../stored";
-import { expect, test } from "../test";
+import { expect, messages, test } from "../test";
 
 // Run-through "companion and app": a user's path through what frames the app, by clicks and keys alone, each story
 // going on from the one before (`serial`). The start, made through `request`: the stand-in `api` (../fake-provider.ts),
@@ -40,7 +40,7 @@ test("the companion's window chats with Mira and opens the chat in Cardwave", as
   await expect(chat.locator(".bubble")).toHaveText(["You came in the storm.", "Is the lamp lit?", "Echo: Is the lamp lit?"]);
   const [tab] = await Promise.all([page.waitForEvent("popup"), chat.getByRole("button", { name: "Open in Cardwave" }).click()]);
   await expect(tab).toHaveURL(/#\/chats\/\d+$/);
-  await expect(tab.locator("article.message").last()).toContainText("Echo: Is the lamp lit?");
+  await expect(messages(tab).last()).toContainText("Echo: Is the lamp lit?");
   await tab.close();
   await chat.getByRole("button", { name: "Close" }).click();
   await expect(chat).toBeHidden();

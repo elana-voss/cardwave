@@ -226,6 +226,7 @@ error-not-readable = { $what ->
     [backup] Berkas ini bukan cadangan Cardwave.
     [backup_damaged] Cadangan ini rusak.
     [backup_newer] Cadangan ini dibuat oleh Cardwave yang lebih baru. Perbarui Cardwave untuk memulihkannya.
+    [backup_older] Cadangan ini dibuat oleh Cardwave yang lebih lama dari { $floor }, yang tidak bisa dibaca versi ini. Pulihkan dulu di Cardwave { $floor }, lalu buat cadangan baru di sana.
     [backup_key] Cadangan ini rusak: kuncinya tidak dapat dibaca.
     [base64] Itu bukan base64.
     [base64_file] { $name } bukan base64.

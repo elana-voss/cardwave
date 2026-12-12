@@ -10,28 +10,31 @@ name = "cardwave"
 path = "src/main.rs"
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build.workspace = true
 
 [dependencies]
 cw-platform.workspace = true
+# The release's ML-DSA-87 signature, checked before an update installs (src/update.rs).
+cw-key.workspace = true
 cardwave-server = { path = "../server" }
-tauri = { version = "2", features = [] }
+tauri.workspace = true
 tokio.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
 # The app's updates (src/update.rs). Without its "zip": the update is the
-# signed installer itself, and that feature brings a zip with known holes.
-tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls", "system-proxy"] }
+# signed installer itself, and that feature brings a zip with known holes. Its TLS is the process's, aws-lc-rs
+# with the hybrid exchange (`cw_platform::http::hybrid_tls` in main), not the ring it would take by itself.
+tauri-plugin-updater.workspace = true
 anyhow.workspace = true
 # The system's folder picker (`pick_folder`) and the message box at a start without a free port. On Linux
 # GTK's own dialogs (as Tauri's dialog plugin), not the desktop portal, which a light desktop or xvfb lacks.
-rfd = { version = "0.15", default-features = false, features = ["gtk3"] }
+rfd.workspace = true
 # A second start brings the open window up instead (`main`).
-tauri-plugin-single-instance = "2"
+tauri-plugin-single-instance.workspace = true
 # The system's notification when a reply is ready, failed or a tool waits (`notify`), from Rust alone: the
 # pages get none of its commands. Pinned: src/notify.rs's `app_id` copies this version's own rule.
-tauri-plugin-notification = "=2.8.1"
+tauri-plugin-notification.workspace = true
 
 # Windows' own setting of the app's notifications (src/notify.rs alone): the version and the feature
 # tauri-winrt-notification already brings.
@@ -40,4 +43,7 @@ windows = { workspace = true, features = ["UI_Notifications"] }
 
 # The microphone in the window (src/microphone.rs): the WebKitGTK that Tauri itself uses, so nothing new is built.
 [target.'cfg(target_os = "linux")'.dependencies]
-webkit2gtk = "=2.0.2"
+webkit2gtk.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

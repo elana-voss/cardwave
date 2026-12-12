@@ -1,4 +1,4 @@
-//! [`apply`]: an edit written into a card's files, a character at a time
+//! [`apply`] (or [`apply_to`] a card parsed already): an edit written into a card's files, a character at a time
 //! (`character_edit`), then what the whole card holds (`card_edit`; a change
 //! of its modes reaches every block, also another language's: `others_moded`), checked
 //! against the card as it reads afterwards (`finish`).
@@ -16,12 +16,22 @@ use crate::edit::{
     tidy,
 };
 
-/// A card with an edit made in it.
+/// A card's files with the document they read as: read ([`Edited::read`]) or
+/// after an edit. One value, so that files and document are of the same card.
+#[derive(Clone)]
 pub struct Edited {
     /// The card's TOML files, each with its name: all of them, in the order they were given in.
     pub files: Vec<(String, String)>,
     /// The card as it reads now.
     pub document: Document,
+}
+
+impl Edited {
+    /// A card's `files` with the document they read as.
+    pub fn read(files: Vec<(String, String)>) -> anyhow::Result<Self> {
+        let document = Document::parse(&files)?;
+        Ok(Self { files, document })
+    }
 }
 
 /// Makes `edit` in a card's `files`, given as (file name, TOML). `title` is the
@@ -41,8 +51,18 @@ pub fn apply(
     title: Option<&str>,
     now: i64,
 ) -> anyhow::Result<Option<Edited>> {
-    let document = Document::parse(files)?;
-    let mut card = Card::open(&document, files)?;
+    apply_to(&Edited::read(files.to_vec())?, edit, title, now)
+}
+
+/// [`apply`] to a card read already.
+pub fn apply_to(
+    parsed: &Edited,
+    edit: &CardEdit,
+    title: Option<&str>,
+    now: i64,
+) -> anyhow::Result<Option<Edited>> {
+    let Edited { files, document } = parsed;
+    let mut card = Card::open(document, files)?;
     // Greetings taken off a character: gone from the card unless something else names them.
     let mut dropped: Vec<String> = Vec::new();
     let modes = tidy_modes(edit.modes.iter().map(String::as_str));
@@ -63,9 +83,16 @@ pub fn apply(
             .collect()
     };
     for asked in &edit.characters {
-        character_edit(&mut card, &document, asked, &modes_of, &mut dropped)?;
+        character_edit(&mut card, document, asked, &modes_of, &mut dropped)?;
     }
-    card_edit(&mut card, &document, edit, modes, title)?;
+    card_edit(&mut card, document, edit, modes, title)?;
+    // Another language's title is its first character's label, never the card's own.
+    if let Some((id, label)) = document.language_title(edit.language.as_deref()) {
+        let asked = plain(&edit.title);
+        if !asked.is_empty() && asked != label {
+            set(card.character(&id)?, "name-card", &asked);
+        }
+    }
 
     if !dropped.is_empty() {
         let mut named = Named::default();

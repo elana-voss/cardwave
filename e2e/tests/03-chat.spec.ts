@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { button, composer, expect, modelLine, test } from "../test";
+import { button, composer, expect, menuItem, messages, messageTexts, modelLine, send, test, toast, toastText } from "../test";
 import { cardFile } from "../card";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
 
@@ -28,8 +28,6 @@ const MIRA = {
   alternate_greetings: ["Storm tonight."],
 };
 
-const messages = (page: Page) => page.locator(".message");
-const texts = (page: Page) => page.locator(".message .text");
 const newest = (page: Page) => messages(page).last();
 const newestText = (page: Page) => newest(page).locator(".text");
 
@@ -37,7 +35,7 @@ const newestText = (page: Page) => newest(page).locator(".text");
 async function pick(message: Locator, line: string): Promise<void> {
   await message.hover();
   await message.getByRole("button", { name: "Message options" }).click();
-  await message.getByRole("menuitem", { name: line, exact: true }).click();
+  await menuItem(message, line).click();
 }
 
 /** Starts a chat with Mira, from her page. */
@@ -45,7 +43,7 @@ async function newChat(page: Page): Promise<void> {
   await page.goto("/#/library");
   await page.locator("#view").getByRole("link", { name: "Mira", exact: true }).click();
   await button(page, "Start a chat with this message").click();
-  await expect(texts(page)).toHaveText(["The lamp is lit."]);
+  await expect(messageTexts(page)).toHaveText(["The lamp is lit."]);
 }
 
 /** Picks a line of the menu of the message field's "+". */
@@ -55,16 +53,11 @@ async function tools(page: Page, line: string): Promise<void> {
   await page.getByRole("menuitem", { name: new RegExp(`^${line}`) }).click();
 }
 
-async function say(page: Page, text: string): Promise<void> {
-  await composer(page).fill(text);
-  await composer(page).press("Enter");
-}
-
 test("a card is imported by file and a chat started with it", async ({ page }) => {
   // With nothing there yet, the list of chats is the fresh start: Create's lines, in New and Import.
   await page.goto("/#/chats");
-  await expect(page.getByRole("group", { name: "New" }).getByRole("button")).toHaveText(["New chat", "Chat without a character", "New character", "New persona", "New lorebook"]);
-  await expect(page.getByRole("group", { name: "Import" }).getByRole("button")).toHaveText(["Import card", "Import lorebook"]);
+  await expect(page.getByRole("group", { name: "New" }).getByRole("button")).toHaveText(["New chat", "Chat without a character", "New character", "New persona", "New lorebook", "New prompt"]);
+  await expect(page.getByRole("group", { name: "Import" }).getByRole("button")).toHaveText(["Import card", "Import lorebook", "Import SillyTavern presets"]);
   // Nothing to sort or filter: no button for it.
   await expect(page.getByRole("button", { name: "Sort", exact: true })).toBeHidden();
   await expect(page.getByRole("link", { name: "Chats", exact: true })).toHaveAttribute("aria-current", "page");
@@ -94,19 +87,19 @@ test("a card is imported by file and a chat started with it", async ({ page }) =
   await expect(page).toHaveURL(/#\/chats\/\d+$/);
   await expect(page.getByRole("heading", { name: "Mira" })).toBeVisible();
   await expect(newest(page).locator(".speaker")).toHaveText("Mira");
-  await expect(texts(page)).toHaveText(["The lamp is lit."]);
+  await expect(messageTexts(page)).toHaveText(["The lamp is lit."]);
 
   // The card's other greeting is a swipe of the first message.
   await expect(newest(page).locator(".count")).toHaveText("1 / 2");
   await button(page, "Next version").click();
-  await expect(texts(page)).toHaveText(["Storm tonight."]);
+  await expect(messageTexts(page)).toHaveText(["Storm tonight."]);
 
   // The chat is in the list of chats and opens from there.
   const chat = page.url();
   await page.getByRole("link", { name: "Chats" }).click();
   await page.locator(".row").getByRole("link", { name: "Mira" }).click();
   await expect(page).toHaveURL(chat);
-  await expect(texts(page)).toHaveText(["Storm tonight."]);
+  await expect(messageTexts(page)).toHaveText(["Storm tonight."]);
 });
 
 test("the provider is added on the page Providers, its model made the chat model under Settings and the sampling kept on “Advanced”", async ({ page }) => {
@@ -154,16 +147,16 @@ test("a reply streams in piece by piece", async ({ page }) => {
   await button(page, "Send").hover();
   await expect(page.getByRole("tooltip")).toHaveText("Write a message first");
   // A message of nothing but blanks is not sent.
-  await say(page, "  ");
+  await send(page, "  ");
   const reply = provider.hold(["The tide", " is out."]);
-  await say(page, "How is the sea?");
+  await send(page, "How is the sea?");
 
   // In the middle of the reply: its first piece is shown and it can be stopped.
-  await expect(texts(page)).toHaveText(["The lamp is lit.", "How is the sea?", "The tide"]);
+  await expect(messageTexts(page)).toHaveText(["The lamp is lit.", "How is the sea?", "The tide"]);
   await expect(button(page, "Stop")).toBeVisible();
   await expect(button(page, "Write again")).toHaveCount(0);
   // Nothing else is sent meanwhile; what was typed waits, and the line under the field says why.
-  await say(page, "Wait");
+  await send(page, "Wait");
   await expect(page.locator(".composer-wait")).toBeVisible();
   await expect(page.locator(".composer-wait")).toHaveText("Wait for the reply to finish, or stop it");
 
@@ -185,24 +178,24 @@ test("a reply streams in piece by piece", async ({ page }) => {
   expect(asked.body.messages.at(-1)).toMatchObject({ role: "user", content: "How is the sea?" });
 
   await page.reload();
-  await expect(texts(page)).toHaveText(["The lamp is lit.", "How is the sea?", "The tide is out."]);
+  await expect(messageTexts(page)).toHaveText(["The lamp is lit.", "How is the sea?", "The tide is out."]);
 });
 
 test("Write again writes another swipe and the arrows switch between them", async ({ page }) => {
   await newChat(page);
   provider.next(["First."]);
-  await say(page, "Hi");
+  await send(page, "Hi");
   await expect(newestText(page)).toHaveText("First.");
   await expect(newest(page).locator(".count")).toHaveCount(0);
 
   provider.next(["Second."]);
   await button(page, "Write again").click();
-  await expect(texts(page)).toHaveText(["The lamp is lit.", "Hi", "Second."]);
+  await expect(messageTexts(page)).toHaveText(["The lamp is lit.", "Hi", "Second."]);
   await expect(newest(page).locator(".count")).toHaveText("2 / 2");
   await expect(newest(page).getByRole("button", { name: "Next version" })).toBeDisabled();
 
   await newest(page).getByRole("button", { name: "Previous version" }).click();
-  await expect(texts(page)).toHaveText(["The lamp is lit.", "Hi", "First."]);
+  await expect(messageTexts(page)).toHaveText(["The lamp is lit.", "Hi", "First."]);
   await expect(newest(page).locator(".count")).toHaveText("1 / 2");
   await newest(page).getByRole("button", { name: "Next version" }).click();
   await expect(newestText(page)).toHaveText("Second.");
@@ -210,7 +203,7 @@ test("Write again writes another swipe and the arrows switch between them", asyn
 
 test("a message is edited in place", async ({ page }) => {
   await newChat(page);
-  await say(page, "Helo");
+  await send(page, "Helo");
   await expect(newestText(page)).toHaveText("Echo: Helo");
   const mine = messages(page).nth(1);
 
@@ -229,7 +222,7 @@ test("a message is edited in place", async ({ page }) => {
   await expect(mine.locator(".text")).toHaveText("Hello");
 
   await page.reload();
-  await expect(texts(page)).toHaveText(["The lamp is lit.", "Hello", "Echo: Helo"]);
+  await expect(messageTexts(page)).toHaveText(["The lamp is lit.", "Hello", "Echo: Helo"]);
 });
 
 test("a message is deleted with what follows it and put back, and a reply is continued in its own message", async ({ page }) => {
@@ -238,7 +231,7 @@ test("a message is deleted with what follows it and put back, and a reply is con
   await expect(page.locator(".chat-link span.avatar")).toBeVisible();
   await expect(page.locator(".chat-link img.avatar, .msg-head img.avatar")).toHaveCount(0);
   provider.next(["The tide."]);
-  await say(page, "Why tonight?");
+  await send(page, "Why tonight?");
   await expect(newestText(page)).toHaveText("The tide.");
 
   // The model goes on from the reply's end, steered by the field's words, and its words stream into the same reply.
@@ -257,12 +250,12 @@ test("a message is deleted with what follows it and put back, and a reply is con
 
   // The user's message goes with the reply after it, and the notice's Undo brings both back.
   await pick(messages(page).nth(1), "Delete");
-  await expect(texts(page)).toHaveText(["The lamp is lit."]);
-  await expect(page.locator("#toast span")).toHaveText("Deleted the message and the 1 after it.");
-  await page.locator("#toast").getByRole("button", { name: "Undo" }).click();
-  await expect(texts(page)).toHaveCount(3);
+  await expect(messageTexts(page)).toHaveText(["The lamp is lit."]);
+  await expect(toastText(page)).toHaveText("Deleted the message and the 1 after it.");
+  await toast(page).getByRole("button", { name: "Undo" }).click();
+  await expect(messageTexts(page)).toHaveCount(3);
   await page.reload();
-  await expect(texts(page)).toHaveText(["The lamp is lit.", "Why tonight?", /^The tide\.\s*It turns at midnight\.$/]);
+  await expect(messageTexts(page)).toHaveText(["The lamp is lit.", "Why tonight?", /^The tide\.\s*It turns at midnight\.$/]);
 });
 
 test("the model writes the user's message or betters it, into the field, and is stopped", async ({ page }) => {
@@ -284,8 +277,8 @@ test("the model writes the user's message or betters it, into the field, and is 
   await tools(page, "Improve my message");
   await expect(composer(page)).toHaveValue("I came to see the lamp.");
   expect(provider.asked.at(-1)!.body.messages.at(-1).content).toContain("I came for the lamp.");
-  await expect(page.locator("#toast span")).toHaveText("Message improved.");
-  await page.locator("#toast").getByRole("button", { name: "Undo" }).click();
+  await expect(toastText(page)).toHaveText("Message improved.");
+  await toast(page).getByRole("button", { name: "Undo" }).click();
   await expect(composer(page)).toHaveValue("I came for the lamp.");
 
   // Stopped, the model is hung up on, and the field keeps its words; nothing was sent.
@@ -296,7 +289,7 @@ test("the model writes the user's message or betters it, into the field, and is 
   await expect(button(page, "Send")).toBeVisible();
   await expect(composer(page)).toHaveValue("I came for the lamp.");
   await expect.poll(() => held.hungUp()).toBe(true);
-  await expect(texts(page)).toHaveText(["The lamp is lit."]);
+  await expect(messageTexts(page)).toHaveText(["The lamp is lit."]);
 });
 
 test("words selected in a message are quoted, go with the user's message and reach the model above its words", async ({ page }) => {
@@ -318,7 +311,7 @@ test("words selected in a message are quoted, go with the user's message and rea
   await expect(button(page, "Send")).toBeDisabled();
 
   provider.next(["It is."]);
-  await say(page, "Is it bright?");
+  await send(page, "Is it bright?");
   await expect(page.locator(".quote-strip")).toBeHidden();
   const mine = messages(page).nth(1);
   await expect(mine.locator(".msg-quote")).toHaveText("lamp");

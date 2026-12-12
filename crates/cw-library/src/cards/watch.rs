@@ -192,7 +192,8 @@ mod tests {
 
     #[test]
     fn a_folder_is_walked_only_where_it_came_in_and_one_gone_again_is_let_go() {
-        let folder = std::env::temp_dir().join(format!("cardwave-watch-in-{}", std::process::id()));
+        let scratch = tempfile::tempdir().unwrap();
+        let folder = scratch.path().join("in");
         let inner = folder.join("inner.png");
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(&inner, b"one").unwrap();
@@ -208,14 +209,13 @@ mod tests {
         let gone = Event::new(EventKind::Create(CreateKind::Folder)).add_path(folder.join("gone"));
         watch.take_event(gone);
         assert_eq!(watch.pending.len(), 1);
-        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]
     fn a_link_made_in_the_folder_is_left_out_as_the_walk_leaves_it() {
-        let folder =
-            std::env::temp_dir().join(format!("cardwave-watch-link-{}", std::process::id()));
-        let outside = folder.with_extension("outside");
+        let scratch = tempfile::tempdir().unwrap();
+        let folder = scratch.path().join("in");
+        let outside = scratch.path().join("outside");
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::create_dir_all(&outside).unwrap();
         std::fs::write(outside.join("card.png"), b"one").unwrap();
@@ -231,8 +231,6 @@ mod tests {
             assert!(watch.pending.is_empty());
             assert!(folder::stamp(&link).is_none());
         }
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::remove_dir_all(&outside).unwrap();
     }
 
     /// Looks at `folder` until `wanted` is taken, every 50 ms.
@@ -251,7 +249,8 @@ mod tests {
 
     #[test]
     fn the_folder_is_walked_once_and_then_only_what_the_system_tells_of_is_looked_at() {
-        let folder = std::env::temp_dir().join(format!("cardwave-watch-{}", std::process::id()));
+        let scratch = tempfile::tempdir().unwrap();
+        let folder = scratch.path().join("in");
         std::fs::create_dir_all(&folder).unwrap();
         let first = folder.join("first.png");
         std::fs::write(&first, b"one").unwrap();
@@ -262,7 +261,7 @@ mod tests {
         let later = folder.join("later.json");
         std::fs::write(&later, b"two").unwrap();
         until_taken(&mut watch, &folder, std::slice::from_ref(&later));
-        let outside = folder.with_extension("moved");
+        let outside = scratch.path().join("moved");
         std::fs::create_dir_all(&outside).unwrap();
         std::fs::write(outside.join("inner.png"), b"three").unwrap();
         std::fs::rename(&outside, folder.join("moved")).unwrap();
@@ -281,7 +280,5 @@ mod tests {
         let other = folder.join("moved");
         assert!(watch.look(&other).unwrap().is_empty());
         assert_eq!(watch.walks, 2);
-        drop(watch);
-        std::fs::remove_dir_all(&folder).unwrap();
     }
 }

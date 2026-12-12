@@ -1,22 +1,16 @@
 //! Tools the chat model calls while it writes a reply (each a `cw_provider::Tool`,
 //! the call `cw_provider::Call`): a chat's own (`chat`: the dice, `dice`, and
-//! names for new characters, `names`), the web (`web`), a folder's
-//! files (`files`), sandboxed commands (`cw_sandbox`), pictures, the model's own
-//! tools (`written`, Code mode's `make_tool`), a coding task (`builtin::START_CODING`) and
-//! Cardwave's own (`app`). Which are offered is the account's settings and the
-//! chat (`Toolbox::of`): files, commands and coding are this computer's
-//! account's alone, pictures need an image model; a written tool switched on is
-//! offered in every chat (the owner, 2026-10-17), but where a chat tool that is
-//! on holds its name (`offers_written`).
+//! names for new characters, `names`), the web (`web`), a folder's files
+//! (`files`), sandboxed commands (`cw_sandbox`), pictures, the model's own tools
+//! (`written`, Code mode's `make_tool`), a coding task (`builtin::START_CODING`)
+//! and Cardwave's own (`app`), offered as the account's settings and the chat say
+//! (`Toolbox::of`, `offers_written`).
 //!
-//! A file written, a command run and a tool made are first shown to the user
-//! (`Toolbox::asks`) unless the settings allow; Cardwave's changes always, cut
-//! at `ASKED` characters. A written tool runs on its own thread
-//! (`start_written`); its host calls come back as `HostCall`s. A picture is kept
-//! by the reply (`Done::picture`), a coding goal until it ends (`task_offered`);
-//! a reply's own calls are noted by its loop for "Used in this reply"
-//! (`keep_call`, `used`). What a tool asks of the app and the chats is
-//! `ports::AppActions`. The app's tools' names are `names`, the MCP server's
+//! Some calls are first shown to the user (`Toolbox::asks`); a written tool runs
+//! on its own thread (`start_written`). A picture is kept by the reply
+//! (`Done::picture`), a coding goal until it ends (`task_offered`); a reply's
+//! own calls are noted for "Used in this reply" (`keep_call`, `used`). What a
+//! tool asks of the app and the chats is `ports::AppActions`. The app's tools' names are `names`, the MCP server's
 //! `crate::mcp`. What a call gives, its failure too, is a `gave::Gave`, whose
 //! `for_model` is the text the model reads.
 
@@ -31,7 +25,7 @@ pub mod web;
 pub mod written;
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -147,6 +141,8 @@ pub struct Toolbox {
     task: Mutex<Option<String>>,
     /// The reply's calls so far, the first first ("Used in this reply").
     used: Mutex<Vec<UsedCall>>,
+    /// The names the names tool gave in the reply so far (`names`' names per reply).
+    names_given: Arc<AtomicUsize>,
     /// Cardwave's own tools, and what asks the app for them (`with_app`).
     routes: &'static [crate::tools::app::Route],
     ask_app: Option<crate::tools::app::AskApp>,
@@ -171,6 +167,8 @@ impl Toolbox {
     /// image model, and with Code mode (`code`) `make_tool` (the account's
     /// written tools come by `with_written`); with `coding`, on this computer's
     /// account, `builtin::START_CODING`. [`Toolbox::offers`] says whether any is offered.
+    /// A written tool switched on is offered in every chat (the owner,
+    /// 2026-10-17), as `offers_written` says.
     pub fn of(
         tools: Tools,
         (owner, code): (bool, bool),
@@ -194,6 +192,7 @@ impl Toolbox {
             coding: coding && owner,
             task: Mutex::default(),
             used: Mutex::default(),
+            names_given: Arc::default(),
             routes,
             ask_app: None,
         }
@@ -204,10 +203,10 @@ impl Toolbox {
         !self.definitions().is_empty()
     }
 
-    /// Whether a tool is offered that keeps the Reply length from being sent
-    /// (`chat::cuts`): any but a chat tool with short arguments.
-    pub fn cuts(&self) -> bool {
-        crate::tools::chat::cuts(&self.definitions())
+    /// Whether of the tools `offered` one keeps the Reply length from being
+    /// sent (`chat::cuts`): any but a chat tool with short arguments.
+    pub fn cuts(&self, offered: &[Tool]) -> bool {
+        crate::tools::chat::cuts(offered, &self.tools)
     }
 
     /// What the chat tools offered tell the model before the latest message.
@@ -217,7 +216,7 @@ impl Toolbox {
         crate::tools::chat::ALL
             .into_iter()
             .filter(|tool| (tool.on)(&self.tools))
-            .filter_map(|tool| tool.note.map(|note| note()))
+            .filter_map(|tool| tool.note.map(|note| note(&self.tools)))
             .collect()
     }
 
@@ -314,7 +313,7 @@ impl Toolbox {
         let mut all: Vec<Tool> = crate::tools::chat::ALL
             .into_iter()
             .filter(|tool| (tool.on)(&self.tools))
-            .map(|tool| (tool.definition)())
+            .map(|tool| (tool.definition)(&self.tools))
             .collect();
         let path = json!({ "type": "string", "description": "A path relative to the folder, such as notes/today.txt" });
         if self.tools.web {
@@ -370,7 +369,9 @@ impl Toolbox {
         all
     }
 
-    /// What the user is asked before `call` runs, where the settings say so.
+    /// What the user is asked before `call` runs, where the settings say so: a
+    /// file written, a command run and a tool made unless the settings allow,
+    /// a change of Cardwave's always, cut at [`ASKED`] characters.
     pub async fn asks(&self, call: &Call) -> Option<ToolAsk> {
         // A call that cannot be read is not run, so nobody is asked about it.
         if unreadable(call).is_some() {
@@ -519,7 +520,8 @@ impl Toolbox {
         .map_err(|failure| anyhow::anyhow!(failure))
     }
 
-    /// Starts the written tool `call` calls, where it is offered.
+    /// Starts the written tool `call` calls, where it is offered, on its own
+    /// thread; its calls of the host's tools come back as [`HostCall`]s.
     pub fn start_written(&self, app: &Arc<dyn AppActions>, call: &Call) -> Option<WrittenRun> {
         let tool = self.written_on(&call.name)?;
         let (send, calls) = mpsc::unbounded_channel();
@@ -618,13 +620,14 @@ impl Toolbox {
         call: &Call,
     ) -> Done {
         let (app, chat_id, arguments) = (app.clone(), self.chat_id, call.arguments.clone());
-        let tools = self.tools.clone();
+        let (tools, names_given) = (self.tools.clone(), self.names_given.clone());
         let ran = tokio::task::spawn_blocking(move || {
             (tool.run)(crate::tools::chat::Turn {
                 arguments: &arguments,
                 tools: &tools,
                 store: app.store(),
                 chat_id,
+                names_given: &names_given,
             })
         })
         .await;

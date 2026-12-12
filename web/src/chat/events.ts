@@ -1,7 +1,7 @@
 // What the chat screen does with the server's events: a reply streaming in, the model's thinking before it (one
 // grey line, `showThinking`, gone with the first word), its end, a tool's call that waits,
 // drawn as it will show at its end (`written`), a coding task, what was saved to memory or a memory pass that failed, the chat's mode and its title, lorebooks, personas or the voice changed, a
-// message sent, deleted or put back, a reply an editor left as written (its notice), the chat changed or a written tool switched in another window, and "Pictures
+// message sent, deleted or put back, a reply an editor left as written (its notice), the chat, its card's prompt or the prompts changed or a written tool switched in another window, and "Pictures
 // from the web" switched in Settings.
 //
 // Traps: events that come while the chat is read wait (`held`); a piece of a reply that does not fit what is
@@ -12,12 +12,12 @@ import { failureWords, memoryNotKept, noticeWords } from "../language/errors";
 import { announce } from "../dom";
 import { startDialog } from "./coding";
 import { readWebPictures } from "../narration";
-import { atBottom, failed, filesNow, find, load, personalityNow, show, tell, toBottom, toolsNow, type Screen } from "./screen";
+import { atBottom, cardPromptNow, failed, find, load, personalityNow, promptsNow, settingsNow, show, tell, toBottom, toolsNow, type Screen } from "./screen";
 import { showThinking, written } from "./messages";
 import { end } from "./talk";
 
-/** Events that say nothing to a chat. */
-const IGNORED_TYPES = ["hello", "account", "presets", "descriptions", "search", "documents", "restored", "card", "card_folder", "trash", "local_models", "dictation", "companion_act"] as const satisfies readonly ServerEvent["type"][];
+/** Events that say nothing to a chat's screen; `nodes_kept` goes to the side panel's story director (views/chat.ts). */
+const IGNORED_TYPES = ["hello", "account", "descriptions", "search", "documents", "restored", "card_folder", "trash", "local_models", "dictation", "companion_act", "nodes_kept"] as const satisfies readonly ServerEvent["type"][];
 type Ignored = (typeof IGNORED_TYPES)[number];
 const IGNORED = new Set<string>(IGNORED_TYPES);
 const ignored = (event: ServerEvent): event is Extract<ServerEvent, { type: Ignored }> => IGNORED.has(event.type);
@@ -43,7 +43,11 @@ export function onEvent(s: Screen, event: ServerEvent): void {
   }
   // Settings changed in another window: "Show pictures from other websites" may have, and the tools or the model, by which
   // the side panel tells whether Reply length is used.
-  if (event.type === "settings") return redraw(s, Promise.all([readWebPictures(), toolsNow(s), filesNow(s)]));
+  if (event.type === "settings") return redraw(s, Promise.all([readWebPictures(), toolsNow(s), settingsNow(s)]));
+  // A prompt renamed, made or deleted in another window: the chat's field "Prompt" lists them, and names the card's.
+  if (event.type === "presets") return redraw(s, promptsNow(s));
+  // The chat's card given another prompt in another window (a card event of another card says nothing here).
+  if (event.type === "card") return void (s.view?.characters.some((one) => one.card_id === event.id) && redraw(s, cardPromptNow(s)));
   // A written tool switched or deleted: whether the chat offers a tool, by which Reply length is used.
   if (event.type === "written_tools") return redraw(s, toolsNow(s));
   // The chat renamed, starred, archived or put in the Trash in another window.
@@ -91,6 +95,11 @@ export function onEvent(s: Screen, event: ServerEvent): void {
     failed(s, memoryNotKept(event.error));
     return s.render();
   }
+  onReply(s, event);
+}
+
+/** A reply's thinking, its words or its end; one that comes while the chat is read waits (`held`). */
+function onReply(s: Screen, event: Extract<ServerEvent, { type: "reply_thinking" | "reply_text" | "reply_ended" }>): void {
   if (event.type === "reply_ended") {
     s.ended.add(event.message_id);
     if (s.thinking?.id === event.message_id) s.thinking = null;

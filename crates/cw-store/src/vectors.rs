@@ -100,6 +100,15 @@ pub(crate) struct CardPiece {
     pub embedding: Vec<u8>,
 }
 
+/// The cards' pieces as `cw_search::rank` takes them: card, model's stamp, vector.
+pub(crate) fn card_pieces(
+    pieces: &Rows<i64, CardPiece>,
+) -> impl Iterator<Item = (i64, &str, &[u8])> {
+    pieces
+        .values()
+        .map(|p| (p.card, p.model.as_str(), p.embedding.as_slice()))
+}
+
 /// A row of `search_texts`: its user and the vectors of its pieces one after the other, none where the model could
 /// not read it. Its key is its ID and the stamp of the model.
 pub(crate) struct TextVectors {

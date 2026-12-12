@@ -1,13 +1,21 @@
-// A lorebook a card brings itself, where the library's list and its editor offer it: its address
+// A lorebook a card brings itself: which of a card's lorebooks are its own with entries (`ownLore`, what a
+// translation takes along and an import offers to copy), and where the library's list and its editor offer it: its address
 // (`lorebookAddress`, which names a library lorebook's too) and the lines Copy to library and Move to library
 // of its "…" (`ownLines`). Copied, the card keeps its own and the library has a separate lorebook, which Undo
 // deletes for good; moved, the library has it and the card uses it from there, and Undo puts it back into the
 // card (`moveBack`).
 import { changeLorebook, copyLorebook, deleteLorebook, moveBack, moveLorebook, type LoreOf } from "../api/client";
+import type { CardLorebook } from "../api/generated/CardLorebook";
 import type { OwnedBy } from "../api/generated/OwnedBy";
 import { announce } from "../dom";
 import { type MenuItem } from "../dialogs";
 import { wording } from "../language/language";
+
+/** The card's own lorebooks with entries (those it brings, not the library's): what a translation takes along and
+ * an import offers to copy into the library. */
+export function ownLore(lorebooks: CardLorebook[]): (CardLorebook & { reference: string })[] {
+  return lorebooks.filter((book): book is CardLorebook & { reference: string } => "reference" in book && book.entries > 0);
+}
 
 /** The lorebook a card brings itself, as its editor asks for it: the card's first is named by the card alone. */
 export const ownOf = (own: OwnedBy): LoreOf => ({ card: own.card_id, book: own.first ? undefined : own.reference });

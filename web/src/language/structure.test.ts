@@ -92,12 +92,11 @@ const ENGLISH_FORMS = new Intl.PluralRules("en").resolvedOptions().pluralCategor
 const isNumber = (key: string) => /^-?\d/.test(key);
 const listed = (items: Iterable<string>) => [...items].sort().join(", ") || "none";
 
-/** What differs in one unit's selects: the same selectors, each select's variants English's or, a plural one, the language's plural forms. */
-function selectsDiffer(code: string, key: string, own: Shape, english: Shape): string[] {
+/** What differs in one unit's selects: the same selectors, each select's variants English's or, a plural one, `forms`, the language's plural forms. */
+function selectsDiffer(code: string, forms: readonly string[], key: string, own: Shape, english: Shape): string[] {
   if (listed(own.selects.keys()) !== listed(english.selects.keys())) {
     return [`${code}: "${key}": its selects are on ${listed(own.selects.keys())}; English's on ${listed(english.selects.keys())}`];
   }
-  const forms = new Intl.PluralRules(code).resolvedOptions().pluralCategories;
   const wrong: string[] = [];
   for (const [selector, lists] of english.selects) {
     const englishKeys = lists.flat();
@@ -120,8 +119,11 @@ const oneIsMoreThan1 = (code: string) => {
   return [0, 21, 101, 1001].some((n) => rules.select(n) === "one");
 };
 
-/** What differs in language `code`'s files from English's, one line each; empty where all is well. */
+/** What differs in language `code`'s files from English's, one line each; empty where all is well. The language's
+ * facts are asked of `Intl` once here: asked per unit, they took most of the test's time. */
 function differences(code: string, files: [string, string][], english: [string, string][]): string[] {
+  const forms = new Intl.PluralRules(code).resolvedOptions().pluralCategories;
+  const literalOneIsWrong = oneIsMoreThan1(code);
   const own = unitsOf(files);
   const golden = unitsOf(english).units;
   const wrong = [...own.wrong, ...own.twice.map((key) => `${code}: "${key}" is there twice`)];
@@ -134,8 +136,8 @@ function differences(code: string, files: [string, string][], english: [string, 
       if (listed(shape[part]) === listed(english[part])) continue;
       wrong.push(`${code}: "${key}": its ${part} are ${listed(shape[part])}; English's ${listed(english[part])}`);
     }
-    wrong.push(...selectsDiffer(code, key, shape, english));
-    if (oneIsMoreThan1(code) && shape.literalOne.size) {
+    wrong.push(...selectsDiffer(code, forms, key, shape, english));
+    if (literalOneIsWrong && shape.literalOne.size) {
       wrong.push(`${code}: "${key}": its [one] writes 1 itself, but ${code}'s one holds other numbers too; use the placeable`);
     }
   }

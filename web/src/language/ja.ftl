@@ -34,6 +34,7 @@ page-chats = チャット
 page-characters = キャラクター
 page-lorebooks = ロアブック
 page-personas = ペルソナ
+page-prompts = プロンプト
 page-memories = 記憶
 page-documents = ドキュメント
 page-generator = キャラクタージェネレーター
@@ -53,8 +54,8 @@ page-coding-task = コーディングタスク
 page-chat = チャット
 page-new-card = 新しいキャラクター
 page-lorebook = ロアブック
+page-prompt = プロンプト
 page-card = キャラクター
-page-prompt-preset = プロンプトプリセット
 page-first-run = Cardwave のセットアップ
 
 ## The places pages are under
@@ -90,8 +91,10 @@ create-from-picks = キャラクタージェネレーター
 create-together = 一緒にキャラクターを作る
 create-new-persona = 新しいペルソナ
 create-new-lorebook = 新しいロアブック
+create-new-prompt = 新しいプロンプト
 create-import-card = カードをインポート
 create-import-lorebook = ロアブックをインポート
+create-import-prompts = SillyTavern のプリセットを読み込む
 create-new = 新規
 create-import = インポート
 
@@ -206,6 +209,9 @@ settings-data = データ
 settings-version = バージョン{ $version }・ライセンス
 settings-licences = ライセンス
 settings-advanced-about = ヘルパーモデル、ライブラリ、AIのツール、エクスポート、キャラクターなしのチャット、サンプリング、プリセット、自分のCSS
+settings-experimental = 実験的機能
+settings-story-director = ストーリー監督
+settings-story-director-about = キャラクターとのチャットで、裏側から物語を導きます。まだ試験中です
 settings-setup-about = プロバイダー、モデル、音声を順番に設定
 settings-providers-about = モデルを動かすサービスのアドレスとキー
 settings-this-computer = このコンピューター
@@ -366,7 +372,7 @@ common-save = 保存
 common-cancel = キャンセル
 common-name = 名前
 
-## Model presets and prompt presets (settings/presets.ts, settings/prompt-presets.ts)
+## Model presets (settings/presets.ts)
 
 preset-what = プリセットは、チャットモデルとそのサンプリングの値を保存します。「使う」でそれに切り替えます。
 preset-temperature = temperature { $value }
@@ -382,17 +388,6 @@ preset-replace-hint = チャットモデル、そのプロバイダー、この�
 preset-keeps-hint = 設定 › モデルのチャットモデル、そのプロバイダー、このページのサンプリングを保存します。
 preset-name = 名前
 preset-edit = プリセットを編集
-prompt-presets = プロンプトプリセット
-prompt-system = システムプロンプト
-prompt-note = { $depth ->
-   *[other] メモ、{ $depth }件前のメッセージ
-}
-prompt-system-note = { $depth ->
-   *[other] システムプロンプト・メモ、{ $depth }件前のメッセージ
-}
-prompt-as-card = キャラクターの指定どおり
-prompt-default = デフォルト
-prompt-default-name = 「{ $name }」はキャラクター自身のプロンプトです。
 
 ## Tools (settings/tools.ts, chat/tool-ask.ts)
 
@@ -417,6 +412,10 @@ tools-pictures-first = 先に画像モデルを設定してください
 tools-app = キャラクター、チャット、設定を使い、変更します。変更はそれぞれ先に確認します
 tools-dice = AI がサイコロを振れるようにします。振るのは Cardwave なので結果は公平です。
 tools-names = 新しい登場人物ごとに、大きな名簿からふさわしい名前を AI に渡します。名前が繰り返されません。
+tools-send-tags = 名前のタグを AI に送る
+tools-send-tags-says = オンにすると、AI は名前に付いたタグ（時代、役割、魅力など）も受け取り、語りに色が付くことがあります。オフにすると、名前とその性別だけです。
+tools-per-reply = 返信ごとの名前の数
+tools-per-reply-says = 1 回の返信でツールが渡す名前の上限です。それを超えると、AI はほかの人物を名前なしで描写します。
 tools-excluded = 除外する名前
 tools-excluded-says = AI に決して渡さない名と姓です。1 行に 1 つ、またはコンマかセミコロンで区切ります。大文字と小文字、アクセント記号は区別しません。
 tools-excluded-example = Chloe, Tiffany, Leo
@@ -458,6 +457,11 @@ update-ok = OK
 update-download = ダウンロード
 update-install = アップデートして再起動
 update-installing = Cardwave { $version }をダウンロードしています…
+update-breaks = Cardwave { $version }では、このバージョンのライブラリ、チャット、設定を開けません。残すには、先に Cardwave { $floor }をインストールして一度開いてから、アップデートしてください。
+update-anyway = それでもアップデート
+update-anyway-ask = Cardwave { $version }はあなたのデータでは起動しません。データはこのコンピューターにそのまま残ります。
+update-breaks-notice = Cardwave { $version }が利用できますが、あなたのデータを開けません。
+update-changed = その間に新しいバージョンが出ました。もう一度アップデートを確認してください。
 update-auto = 自動で確認
 update-auto-about = 起動時と1日1回、新しいバージョンを探します
 notify-switch = 通知
@@ -814,6 +818,7 @@ about-version-built = バージョン{ $version }・{ $built }
 about-copy = コピー
 about-copy-version = バージョンをコピー
 about-copied = バージョンをコピーしました。
+about-experimental-appeared = 「実験的機能」が設定の最後に表示されるようになりました。
 about-models = モデル
 about-figures = フィギュアとアニメーション
 about-voices = 音声
@@ -828,18 +833,9 @@ about-or = または
 about-and = および
 about-with = と
 
-## Prompt preset (views/prompt-preset.ts)
+## Lorebook entry's depth (lorebook/lorebook-entry.ts)
 
-prompt-new = 新しいプロンプトプリセット
-promptpage-system = システムプロンプト
-prompt-system-about = カードのシステムプロンプトの代わりに使われます。カードのものを残すには空欄のままにしてください。
-promptpage-note = メモ
-prompt-note-about = AI は返信のたびにこれを読みます。チャットには表示されません。下で設定した数だけ前のメッセージの位置に入ります。
 prompt-depth = 何件前のメッセージか
-prompt-intro = AI への指示です。チャットのサイドパネルでこのプリセットを選ぶと、そこで使われます。
-prompt-depth-about = 1 なら最新のメッセージの直前、4 なら 4 つ前です。
-prompt-saved = プリセット「{ $name }」を保存しました。
-prompt-gone = このプロンプトプリセットは削除されました。戻って別のものを選んでください。
 
 ## Profile (views/profile.ts)
 
@@ -869,6 +865,8 @@ server-firewall-still = Windows はまだほかの端末をブロックしてい
 server-firewall-allow-here = Windows ファイアウォールの設定で、プライベート ネットワークに対して Cardwave を許可してください。
 server-switch-on-about = このネットワーク上のスマートフォンや他のコンピューターから、Cardwaveを開けるようになります。各アカウントはそれぞれのパスワードでサインインします。
 server-switch-on = オンにする
+server-unencrypted = ほかのデバイスは暗号化なしで Cardwave に接続します。同じネットワークにいる誰でも、カフェやホテルの Wi-Fi でも、パスワードとチャットを読み取れます。Tailscale は接続を暗号化し、より安全な方法です。
+server-unencrypted-anywhere = これはアドレスに当てはまります。「どこからでも」は Tailscale を経由します。
 server-network-about = スマートフォンや他のコンピューターから、ブラウザーでCardwaveを開きます
 server-other-devices = 他のデバイス
 server-inside = ルーターで外部からの接続を許可しない限り、このネットワーク内の機器だけが接続できます。

@@ -3,17 +3,12 @@
 //! server's code, what it embeds, its version or its crates change, not on
 //! every change of a test.
 //!
-//! And the API's routes as tools (`tools::app`): each file of `src/api` whose
-//! `fn routes` has routes gets `$OUT_DIR/route_tools/<file>.rs`, which it
-//! includes, a `route_tools()` of each route's method, path, handler's doc and
-//! the types its handler takes (`Json<…>` the body, `Query<…>` the query,
-//! `Path<…>` the path's parts); `api.rs`'s also gathers all, and names those
-//! whose handler takes `Owner` (`OWNER_ROUTES`, which mcp.rs's test holds to
-//! `the_users_alone`). A handler that
-//! takes what a tool cannot give (`UNREACHABLE`), or that is not a function of
-//! the file, is no tool. Traps: a file that gains routes needs the `include!`
-//! line; a handler's types need `ts_rs::TS`.
-
+//! And the API's routes as tools (`tools::app`, [`route_tools`]): each file of
+//! `src/api` whose `fn routes` has routes gets `$OUT_DIR/route_tools/<file>.rs`,
+//! a `route_tools()` of each route's method, path, handler's doc and types;
+//! `api.rs`'s also gathers all and names the owner's (`OWNER_ROUTES`). What
+//! is no tool: see [`tools_of`] and [`route`]. Traps: a file that gains
+//! routes needs the `include!` line; a handler's types need `ts_rs::TS`.
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::Path;
@@ -48,6 +43,10 @@ const UNREACHABLE: [&str; 7] = [
     "WebSocketUpgrade",
     "ConnectInfo",
 ];
+
+/// A path holding this is the story director's, no tool while it is
+/// experimental and hidden until the user asks for it (docs/nodes-spec.md, 13).
+const HIDDEN: &str = "/nodes";
 
 /// A route's method and path, and the name of its handler.
 struct Found {
@@ -180,8 +179,8 @@ fn doc(attrs: &[syn::Attribute]) -> String {
     first.join(" ").replace(['`', '[', ']'], "")
 }
 
-/// The Rust code of one route's `Route`, or none where it is no tool.
-/// The route's line of `route_tools`, and whether its handler takes `Owner`
+/// The Rust code of one route's `Route`, or none where it is no tool: a
+/// handler that takes what a tool cannot give (`UNREACHABLE`). The route's line of `route_tools`, and whether its handler takes `Owner`
 /// (this computer's account alone).
 fn route(found: &Found, handler: &syn::ItemFn) -> Option<(String, bool)> {
     let (mut body, mut query, mut path_types) = ("None".to_string(), "None".to_string(), None);
@@ -242,7 +241,8 @@ fn route(found: &Found, handler: &syn::ItemFn) -> Option<(String, bool)> {
 }
 
 /// The routes of the file `source` as tools and the names of those that take
-/// `Owner`, or none where it has no routes.
+/// `Owner`, or none where it has no routes. A route whose handler is not a
+/// function of the file is no tool, nor one whose path holds [`HIDDEN`].
 fn tools_of(source: &str) -> Option<(String, Vec<String>)> {
     let file = syn::parse_file(source).expect("an API file parses");
     let mut routes = Routes::default();
@@ -268,6 +268,9 @@ fn tools_of(source: &str) -> Option<(String, Vec<String>)> {
     let mut code = String::from("vec![\n");
     let mut owners = Vec::new();
     for found in &routes.found {
+        if found.path.contains(HIDDEN) {
+            continue;
+        }
         if let Some(handler) = handlers.get(&found.handler)
             && let Some((line, owner)) = route(found, handler)
         {
@@ -281,6 +284,8 @@ fn tools_of(source: &str) -> Option<(String, Vec<String>)> {
     Some((code, owners))
 }
 
+/// Writes each API file's `route_tools()` (the file's head); `api.rs`'s
+/// `OWNER_ROUTES` is held by mcp.rs's test to `the_users_alone`.
 fn route_tools() {
     let out = Path::new(&std::env::var("OUT_DIR").expect("cargo sets OUT_DIR")).join("route_tools");
     std::fs::create_dir_all(&out).expect("the build's folder can be written");

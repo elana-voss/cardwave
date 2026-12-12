@@ -2,7 +2,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { cardFile } from "../card";
-import { button, expect, modelLine, noneAdded, test } from "../test";
+import { button, expect, modelLine, noneAdded, test, toastText } from "../test";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
 import { startFakeSearch, type FakeSearch } from "../fake-search";
 
@@ -231,7 +231,7 @@ test("first run takes the key, opens step 2 with the one model listed tested, an
   await openApp(page).click();
   // It leads into the app, and says so there; the folder's card is imported, which the import panel shows.
   await expect(page).toHaveURL(/#\/chats$/);
-  await expect(page.locator("#toast span")).toHaveText("Cardwave is ready.");
+  await expect(toastText(page)).toHaveText("Cardwave is ready.");
   await expect(page.getByRole("status", { name: "Import" }).getByRole("heading")).toHaveText("1 card imported");
   expect((await (await request.get("/api/settings")).json()).card_folder.folder).toBe(cards);
   expect((await (await request.get("/api/cards?q=Wren")).json()).length).toBe(1);

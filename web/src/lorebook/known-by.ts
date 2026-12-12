@@ -4,24 +4,19 @@
 // renamed) stays, greyed. The filter's tags are shown in a grey line under it, not edited; an excluding filter is
 // named "Not known by", and nothing turns it round, but emptied it is no filter, so named "Known by" again (as the
 // server saves it). In a card's own lorebook it is there only where the entry has a filter already: a card holds
-// one character, so there it could only switch the entry off.
-// Trap: the library lists a name cut to 64 signs; one of 64 is not offered, as a cut one would match no character,
-// and a pill that begins with one is not greyed.
-import { listCards } from "../api/client";
+// one character, so there it could only switch the entry off. The names come whole from the server's one answer
+// (`characterNames`), not from the library's list, which cuts them.
+import { characterNames } from "../api/client";
 import type { KnownBy } from "../api/generated/KnownBy";
 import { el } from "../dom";
 import { comma } from "../format";
 import { wording } from "../language/language";
 import { pickKeys } from "./entry";
 
-/** How many signs of a name the library lists (the server's `MAX_LISTED_CHARS`): one this long may be cut. */
-const LISTED_SIGNS = 64;
-
 /** The names of the library's characters, the archived cards' too; `null` where the list could not be read. */
 export async function libraryNames(): Promise<string[] | null> {
   try {
-    const lists = await Promise.all([listCards(), listCards({ show: "archived" })]);
-    return lists.flat().flatMap((card) => card.names);
+    return await characterNames();
   } catch {
     // The editor opens without the names: nothing is offered and no pill is greyed.
     return null;
@@ -35,14 +30,13 @@ export async function libraryNames(): Promise<string[] | null> {
  */
 export function knownBy(known: KnownBy, characters: string[] | null, own: boolean, changed: () => void): HTMLElement | null {
   if (own && !known.names.length && !known.tags.length) return null;
-  const library = [...new Set(characters ?? [])].filter((name) => [...name].length < LISTED_SIGNS);
+  const library = [...new Set(characters ?? [])];
   const choices = {
     offer: (typed: string) => {
       const asked = typed.trim().toLowerCase();
       return library.filter((name) => !known.names.includes(name) && name.toLowerCase().includes(asked));
     },
-    // A name listed at full length may be one cut: a pill that begins with it is that character's.
-    gone: (name: string) => characters !== null && !characters.some((listed) => listed === name || ([...listed].length === LISTED_SIGNS && name.startsWith(listed))),
+    gone: (name: string) => characters !== null && !characters.includes(name),
     goneTitle: wording("lorebook-entry-not-in-your-library"),
   };
   const hint = el("p", { className: "hint" }, wording("lorebook-entry-known-by-hint"));

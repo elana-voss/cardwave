@@ -22,6 +22,7 @@ use axum::{Json, Router};
 use cw_chat::chats::{self, MessageView};
 use cw_chat::images::{self, ImageModelView, SmallSize};
 use cw_core::{Code, Fail};
+use cw_library::picture_types;
 use cw_provider as provider;
 use cw_provider::models::{ListModels, ListedModels};
 use serde::Deserialize;
@@ -192,7 +193,10 @@ async fn picture(
         (Some(_), None) => super::fresh_file(picture.mime, picture.data),
         (None, _) => {
             // The name Save gives the whole picture: `picture-<id>.<ending of its type>`.
-            let name = format!("inline; filename=\"picture-{id}.{}\"", ending(picture.mime));
+            let name = format!(
+                "inline; filename=\"picture-{id}.{}\"",
+                picture_types::ending(picture.mime).unwrap_or("png")
+            );
             let mut answer = super::fresh_file(picture.mime, picture.data);
             if let Ok(value) = header::HeaderValue::from_str(&name) {
                 answer
@@ -202,16 +206,6 @@ async fn picture(
             answer
         }
     })
-}
-
-/// The ending of a file of the picture type `mime` (one `images::picture` gives).
-fn ending(mime: &str) -> &'static str {
-    match mime {
-        "image/jpeg" => "jpg",
-        "image/webp" => "webp",
-        "image/gif" => "gif",
-        _ => "png",
-    }
 }
 
 // This file's routes as tools (`tools::app`), which build.rs lists.

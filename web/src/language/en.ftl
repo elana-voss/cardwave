@@ -11,6 +11,7 @@ page-chats = Chats
 page-characters = Characters
 page-lorebooks = Lorebooks
 page-personas = Personas
+page-prompts = Prompts
 page-memories = Memories
 page-documents = Documents
 page-generator = Character generator
@@ -30,8 +31,8 @@ page-coding-task = Coding task
 page-chat = Chat
 page-new-card = New character
 page-lorebook = Lorebook
+page-prompt = Prompt
 page-card = Character
-page-prompt-preset = Prompt preset
 page-first-run = Set up Cardwave
 
 ## The places pages are under
@@ -67,8 +68,10 @@ create-from-picks = Character generator
 create-together = Make a character together
 create-new-persona = New persona
 create-new-lorebook = New lorebook
+create-new-prompt = New prompt
 create-import-card = Import card
 create-import-lorebook = Import lorebook
+create-import-prompts = Import SillyTavern presets
 create-new = New
 create-import = Import
 
@@ -183,6 +186,9 @@ settings-data = Data
 settings-version = Version { $version } · licences
 settings-licences = Licences
 settings-advanced-about = Helper model, library, tools for the AI, export, chat without a character, sampling, presets, your own CSS
+settings-experimental = Experimental
+settings-story-director = Story director
+settings-story-director-about = Steers the story from behind the scenes in chats with a character; still being tried
 settings-setup-about = Providers, models and voice, step by step
 settings-providers-about = Addresses and keys of the services that run the models
 settings-this-computer = this computer
@@ -344,7 +350,7 @@ common-save = Save
 common-cancel = Cancel
 common-name = Name
 
-## Model presets and prompt presets (settings/presets.ts, settings/prompt-presets.ts)
+## Model presets (settings/presets.ts)
 
 preset-what = A preset saves a chat model with its sampling values. Use switches to it.
 preset-temperature = temperature { $value }
@@ -360,19 +366,6 @@ preset-replace-hint = The chat model, its provider and the sampling on this page
 preset-keeps-hint = It keeps the chat model in Settings › Models, its provider and the sampling on this page.
 preset-name = Name
 preset-edit = Edit preset
-prompt-presets = Prompt presets
-prompt-system = System prompt
-prompt-note = { $depth ->
-    [one] Note, 1 message back
-   *[other] Note, { $depth } messages back
-}
-prompt-system-note = { $depth ->
-    [one] System prompt · note, 1 message back
-   *[other] System prompt · note, { $depth } messages back
-}
-prompt-as-card = As the character says
-prompt-default = Default
-prompt-default-name = “{ $name }” is the character's own prompt.
 
 ## Tools (settings/tools.ts, chat/tool-ask.ts)
 
@@ -399,6 +392,10 @@ tools-pictures-first = Set up the image model first
 tools-app = Use and change your characters, chats and settings; each change asked first
 tools-dice = Lets the AI roll dice; Cardwave rolls them, so the result is fair.
 tools-names = Gives the AI a fitting name for each new character from a large list, so names do not repeat.
+tools-send-tags = Send the name's tags to the AI
+tools-send-tags-says = On, the AI also gets the tags the name carries (era, role, allure and others), which may colour the narration; off, only the name and its gender.
+tools-per-reply = Names per reply
+tools-per-reply-says = The most names the tool gives in one reply; past it the AI describes the other people without names.
 tools-excluded = Excluded names
 tools-excluded-says = First names and surnames the AI is never given. One per line, or between commas or semicolons; capitals and accents do not matter.
 tools-excluded-example = Chloe, Tiffany, Leo
@@ -440,6 +437,11 @@ update-ok = OK
 update-download = Download
 update-install = Update and restart
 update-installing = Downloading Cardwave { $version }…
+update-breaks = Cardwave { $version } can't open your library, chats and settings from this version. To keep them, install Cardwave { $floor } first, open it once, then update.
+update-anyway = Update anyway
+update-anyway-ask = Cardwave { $version } won't start with your data. It stays on this computer, untouched.
+update-breaks-notice = Cardwave { $version } is available, but it can't open your data.
+update-changed = A newer version came out meanwhile. Check for updates again.
 update-auto = Check automatically
 update-auto-about = Look for a new version at start and once a day
 notify-switch = Notifications
@@ -810,6 +812,7 @@ about-version-built = Version { $version } · { $built }
 about-copy = Copy
 about-copy-version = Copy the version
 about-copied = Version copied.
+about-experimental-appeared = Experimental is now at the end of Settings.
 about-models = Models
 about-figures = Figures and animations
 about-voices = Voices
@@ -824,18 +827,9 @@ about-or = or
 about-and = and
 about-with = with
 
-## Prompt preset (views/prompt-preset.ts)
+## Lorebook entry's depth (lorebook/lorebook-entry.ts)
 
-prompt-new = New prompt preset
-promptpage-system = System prompt
-prompt-system-about = Takes the place of the card's system prompt. Leave empty to keep the card's.
-promptpage-note = Note
-prompt-note-about = The AI reads it before every reply; you do not see it in the chat. It goes as many messages back as set below.
 prompt-depth = Messages back
-prompt-intro = Instructions for the AI. Pick the preset in a chat's side panel to use it there.
-prompt-depth-about = 1 puts it just before the newest message, 4 four messages back.
-prompt-saved = Preset “{ $name }” saved.
-prompt-gone = This prompt preset was deleted. Go back and pick another.
 
 ## Profile (views/profile.ts)
 
@@ -865,6 +859,8 @@ server-firewall-still = Windows still blocks other devices.
 server-firewall-allow-here = Allow Cardwave in Windows Firewall’s settings, for private networks.
 server-switch-on-about = Phones and other computers on this network can then open Cardwave. Each account signs in with its password.
 server-switch-on = Switch on
+server-unencrypted = Other devices reach Cardwave without encryption. Anyone else on the same network, a café’s or hotel’s Wi-Fi too, can read the password and your chats. Tailscale encrypts the connection and is the safer way.
+server-unencrypted-anywhere = This holds for the Address; “From anywhere” goes through Tailscale.
 server-network-about = Phones and other computers open Cardwave in a browser
 server-other-devices = Other devices
 server-inside = Only devices in this network can reach it, unless you set up your router to let others in.

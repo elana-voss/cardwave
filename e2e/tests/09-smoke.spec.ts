@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { button, composer, expect, test } from "../test";
+import { button, composer, expect, messageTexts, send, test } from "../test";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
 
 // The smoke test, before every release and in every run: the app from an empty data folder through first run by
@@ -27,14 +27,7 @@ const LOCAL = /^http:\/\/127\.0\.0\.1:(5001|1234|11434)\//;
 const KEY = "key-smoke-0123456789-7c1e";
 
 const heading = (page: Page) => page.locator(".setup h1");
-const texts = (page: Page) => page.locator(".message .text");
 const alert = (page: Page) => page.locator(".note").getByRole("alert");
-
-/** Sends `words` in the open chat. */
-async function send(page: Page, words: string): Promise<void> {
-  await composer(page).fill(words);
-  await composer(page).press("Enter");
-}
 
 /** Opens the chat from an empty page, as when the app is opened. */
 async function openChat(page: Page): Promise<void> {
@@ -72,15 +65,15 @@ test("from an empty data folder: first run by the provider's address, a card mad
   await page.locator(".reading section.tb", { has: page.getByRole("heading", { name: "First message", exact: true }) }).locator(".tb-body").click();
   await page.getByRole("textbox", { name: "First message", exact: true }).fill("The lamp is lit.");
   await button(page, "New chat").click();
-  await expect(texts(page)).toHaveText(["The lamp is lit."]);
+  await expect(messageTexts(page)).toHaveText(["The lamp is lit."]);
   chat = new URL(page.url()).hash.replace(/^/, "/");
   await send(page, "Hello");
-  await expect(texts(page)).toHaveText(["The lamp is lit.", "Hello", "Echo: Hello"]);
+  await expect(messageTexts(page)).toHaveText(["The lamp is lit.", "Hello", "Echo: Hello"]);
 
   // Closed and opened again on the same data: the chat and the card are there.
   await restartServer();
   await openChat(page);
-  await expect(texts(page)).toHaveText(["The lamp is lit.", "Hello", "Echo: Hello"]);
+  await expect(messageTexts(page)).toHaveText(["The lamp is lit.", "Hello", "Echo: Hello"]);
   await page.goto(`/${card}`);
   await expect(page.locator(".crumbs")).toHaveText("Characters/Wren of Tern Rock");
 });
@@ -108,11 +101,11 @@ test("the app closed mid-reply keeps the words come so far and says the reply br
   await openChat(page);
   const held = api.hold(["Half a", " reply."]);
   await send(page, "Tell me slowly");
-  await expect(texts(page).last()).toHaveText("Half a");
+  await expect(messageTexts(page).last()).toHaveText("Half a");
   await restartServer();
   held.release();
   await openChat(page);
-  await expect(texts(page).last()).toHaveText("Half a");
+  await expect(messageTexts(page).last()).toHaveText("Half a");
   await expect(page.locator(".msg").last().locator(".reply-ending")).toHaveText("The reply broke off.");
 });
 

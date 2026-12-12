@@ -17,6 +17,7 @@ path = "src/main.rs"
 cw-store.workspace = true
 cw-find.workspace = true
 cw-chat.workspace = true
+cw-nodes.workspace = true
 cw-coding.workspace = true
 cw-library.workspace = true
 cw-sandbox.workspace = true
@@ -57,15 +58,18 @@ dirs.workspace = true
 
 # build.rs reads the API's routes and their handlers (`tools::app`).
 [build-dependencies]
-syn = { version = "2", features = ["full", "visit"] }
-quote = "1"
+syn.workspace = true
+quote.workspace = true
 
 [dev-dependencies]
+tempfile.workspace = true
 # The tests ask the server over HTTP; the product's HTTP client is cw-platform's.
 reqwest.workspace = true
 # Tests plant rows in the database the server keeps.
 rusqlite.workspace = true
-tokio-tungstenite = "0.29"
+tokio-tungstenite.workspace = true
+# A test plants a password seal as Cardwave up to 0.4.2 wrote it.
+cw-accounts = { workspace = true, features = ["old-seal"] }
 
 # A test reads the database key the credential store keeps under a service of its own.
 keyring.workspace = true

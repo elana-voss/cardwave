@@ -1,19 +1,17 @@
-//! Voice over HTTP: the model's and its languages' downloads, and a text read
-//! aloud. The account's and its characters' voices are `voices.rs`'s.
+//! Voice over HTTP: the model's and its languages' downloads, and a text read aloud. The account's and its
+//! characters' voices are `voices.rs`'s.
 //!
-//! `GET /api/voice` is the model's state, the voices (shipped, then own) and the
-//! languages; `POST`/`DELETE /api/voice/download` start and cancel English's
-//! download, `/api/voice/languages/{id}` another's, or removes it. Only this
-//! computer's account downloads; each step is pushed as `voice` to every account;
-//! each download (`fetching::Fetches`) is kept by its pack's id (`ENGLISH`). `GET
-//! /api/voice/shipped` is the shipped voices, for "About Cardwave".
-//! `POST /api/voice/speak` streams 16-bit mono samples at `voice::RATE`, sped by
-//! `voice_speed`, in the AI's language where downloaded, else English
-//! (`content-language`). One text at a time; one whose page has gone is not
-//! begun, a dropped answer stops at the next piece; a failure before the first
-//! sound is the answer, after it breaks off. The model loads at the first
-//! reading and is let go `IDLE` after (about 1.5 GB). The voice: `own::voice_of`;
-//! at a provider: `voice::at`.
+//! `GET /api/voice` is the model's state, the voices (shipped, then own) and the languages;
+//! `POST`/`DELETE /api/voice/download` start and cancel English's download, `/api/voice/languages/{id}`
+//! another's, or removes it. Only this computer's account downloads; each step is pushed as `voice` to every
+//! account; each download (`fetching::Fetches`) is kept by its pack's id (`ENGLISH`). `GET
+//! /api/voice/shipped` is the shipped voices, for "About Cardwave". `POST /api/voice/speak` streams 16-bit
+//! mono samples at `voice::RATE`, sped by `voice_speed`, in the AI's language where downloaded, else English
+//! (`content-language`). One text at a time; one whose page has gone is not begun, a dropped answer stops at
+//! the next piece; a failure before the first sound is the answer, after it breaks off. The model loads at
+//! the first reading and is let go `IDLE` after (the whole server at most about 420 MB in memory after a
+//! reading, `tools/voice_cpu.py`, a non-English model). The voice: `own::voice_of`; at a provider:
+//! `voice::at`.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -36,7 +34,7 @@ use cw_platform::http::Client;
 use cw_provider::Provider;
 use cw_provider::kinds::{self, Kind};
 use cw_voice::own::{self, Character, Chosen};
-use cw_voice::{self as voice, Part, Setup, Speak, Stretch};
+use cw_voice::{self as voice, Setup, Speak, Stretch};
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -46,8 +44,8 @@ use crate::AppState;
 
 /// How long the model stays loaded after its last reading.
 const IDLE: Duration = Duration::from_secs(5 * 60);
-/// The key of English's download among the downloads.
-const ENGLISH: &str = "";
+/// The key of English's download among the downloads: its id, as each other language's is.
+const ENGLISH: &str = voice::ENGLISH.id;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -93,21 +91,13 @@ impl Voice {
     fn ready(&self) -> bool {
         self.setup.ready(&self.folder)
     }
-
-    /// The parts of the pack `key` (English's or a language's), if there is one.
-    fn parts(&self, key: &str) -> Option<&[Part]> {
-        if key == ENGLISH {
-            return Some(&self.setup.parts);
-        }
-        self.setup.language(key).map(|pack| pack.parts.as_slice())
-    }
 }
 
 /// The voice's state, as Settings › Voices and the line "Voice" show it.
 #[derive(Serialize, TS)]
 #[ts(export)]
 pub(crate) struct VoiceModel {
-    /// What English, the runtime and the recordings download, in bytes.
+    /// What English's model and the voices' recordings download, in bytes.
     pub size: u64,
     pub state: DownloadState,
     /// The bytes downloaded, while it downloads.
@@ -248,10 +238,10 @@ pub(crate) async fn state_of(state: &AppState, user: i64) -> ApiResult<VoiceMode
         .iter()
         .map(|pack| {
             let (state, done, failure) =
-                voice.fetches.state_of(&pack.id, pack.ready(&voice.folder));
+                (voice.fetches).state_of(&pack.language.id.into(), pack.ready(&voice.folder));
             VoiceLanguage {
-                id: pack.id.clone(),
-                name: pack.name.clone(),
+                id: pack.language.id.into(),
+                name: pack.language.name.into(),
                 size: pack.size(),
                 state,
                 done,
@@ -267,7 +257,7 @@ pub(crate) async fn state_of(state: &AppState, user: i64) -> ApiResult<VoiceMode
         rate: voice::RATE,
         voices,
         languages,
-        reads_in: voice.setup.reads_in(&voice.folder, &language).1.into(),
+        reads_in: voice.setup.reads_in(&voice.folder, &language).name.into(),
         at_provider,
     })
 }
@@ -319,30 +309,78 @@ pub async fn listed(state: &AppState, user: i64, id: &str) -> ApiResult<()> {
 /// Starts the download of the pack `key`, unless all of it is there or it downloads already.
 fn start(state: &AppState, key: &str) {
     let voice = &state.voice;
-    let Some(parts) = voice.parts(key) else {
+    let Some(parts) = voice.setup.parts_of(key) else {
         return;
     };
-    if voice::ready_in(parts, &voice.folder) {
+    if voice::ready_in(&parts, &voice.folder) {
         return;
     }
     if let Begun::Started(stop) = voice.fetches.begin(&key.to_string()) {
         let (state, key) = (state.clone(), key.to_string());
         tokio::spawn(async move {
             let voice = &state.voice;
-            let parts = voice.parts(&key).unwrap_or_default();
             let told = || state.push_all(&PageEvent::Voice);
             (voice.fetches)
                 .fetch(
                     &key,
                     &voice.http,
-                    parts,
+                    &parts,
                     &voice.folder,
                     &stop,
                     "the voice",
                     told,
                 )
                 .await;
+            if voice::ready_in(&parts, &voice.folder) {
+                // legacy(0.4.2): remove at consolidation.
+                forget_old(&state, &key).await;
+            }
         });
+    }
+}
+
+/// Runs `work` on a blocking thread with the voice's setup and folder; its failure, or the thread's, is
+/// logged as `what`.
+async fn in_folder<T: Send + 'static>(
+    state: &AppState,
+    what: &str,
+    work: impl FnOnce(&Setup, &std::path::Path) -> std::io::Result<T> + Send + 'static,
+) -> Option<T> {
+    let (setup, folder) = (state.voice.setup.clone(), state.voice.folder.clone());
+    let done = tokio::task::spawn_blocking(move || work(&setup, &folder)).await;
+    match done.map_err(std::io::Error::other).and_then(|done| done) {
+        Ok(done) => Some(done),
+        Err(failure) => {
+            tracing::warn!("{what}: {failure}");
+            None
+        }
+    }
+}
+
+/// Takes away the folders of an older model of the pack `key` (`voice::Setup::forget_old`).
+/// legacy(0.4.2): remove at consolidation.
+async fn forget_old(state: &AppState, key: &str) {
+    let id = key.to_string();
+    let forgot = in_folder(
+        state,
+        "the voice's older model stays",
+        move |setup, folder| setup.forget_old(folder, &id),
+    );
+    // A failure is logged; the older model is tried again at its next download or removal.
+    let _ = forgot.await;
+}
+
+/// At the server's start: takes away a recording a crash left (`voice::remove_left_recording`), tidies the
+/// voice's folder (`voice::Setup::tidy`) and downloads, by itself, the model of each language whose older
+/// model was there.
+pub(crate) async fn at_start(state: AppState) {
+    let had = in_folder(&state, "the voice's old files stay", |setup, folder| {
+        voice::remove_left_recording(folder);
+        // legacy(0.4.2): remove at consolidation, with the downloads after it.
+        setup.tidy(folder)
+    });
+    for id in had.await.unwrap_or_default() {
+        start(&state, &id);
     }
 }
 
@@ -363,6 +401,8 @@ fn stop(state: &AppState, key: &str) -> bool {
 
 async fn cancel(State(state): State<AppState>, Owner(user): Owner) -> ApiResult<Json<VoiceModel>> {
     stop(&state, ENGLISH);
+    // legacy(0.4.2): remove at consolidation.
+    forget_old(&state, ENGLISH).await;
     state_of(&state, user).await.map(Json)
 }
 
@@ -389,13 +429,13 @@ async fn remove_language(
     Owner(user): Owner,
     Path(id): Path<String>,
 ) -> ApiResult<Json<VoiceModel>> {
-    state
-        .voice
-        .setup
-        .language(&id)
-        .ok_or(NotFound("language"))?;
+    let dir = (state.voice.setup.language(&id))
+        .ok_or(NotFound("language"))?
+        .dir
+        .clone();
+    let key = id.clone();
     if !stop(&state, &id) {
-        let (removing, key) = (state.clone(), id.clone());
+        let removing = state.clone();
         let failed = tokio::task::spawn_blocking(move || {
             let voice = &removing.voice;
             let mut speaker = cw_core::lock(&voice.speaker);
@@ -405,8 +445,7 @@ async fn remove_language(
             {
                 *speaker = None;
             }
-            let folder = voice.folder.join(&id);
-            match std::fs::remove_dir_all(&folder) {
+            match std::fs::remove_dir_all(voice.folder.join(&dir)) {
                 Err(failure) if failure.kind() != std::io::ErrorKind::NotFound => Err(failure),
                 _ => Ok(()),
             }
@@ -417,6 +456,8 @@ async fn remove_language(
         state.voice.fetches.forget_failure(&key);
         state.push_all(&PageEvent::Voice);
     }
+    // legacy(0.4.2): remove at consolidation.
+    forget_old(&state, &key).await;
     state_of(&state, user).await.map(Json)
 }
 
@@ -477,8 +518,8 @@ async fn speak(
     }
     let (language, code) = {
         let voice = &state.voice;
-        let (language, _, code) = voice.setup.reads_in(&voice.folder, &settings.language);
-        (language.to_string(), code.to_string())
+        let language = voice.setup.reads_in(&voice.folder, &settings.language);
+        (language.id.to_string(), language.code.to_string())
     };
     let (voice, account, read_in) = (asked.voice, settings.voice.clone(), code.clone());
     let chosen = state

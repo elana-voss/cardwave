@@ -3,6 +3,8 @@
 //! own: the proxy stands for NanoGPT and never says whether the key has a
 //! subscription, so nothing of it asks the real host.
 
+// Uses a part of common; the program `server` the rest.
+#[allow(dead_code)]
 mod common;
 
 use std::sync::Arc;

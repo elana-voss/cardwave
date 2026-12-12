@@ -2,13 +2,14 @@
 //!
 //! Off, the key is where `key::Place` keeps it. On, it is kept only sealed in
 //! `password.json` in the data folder: argon2id makes a key of the password and
-//! its own salt, which seals the database key with ChaCha20-Poly1305. The server
-//! then starts locked (`Gate` in lib.rs) until the password unseals the key; a
-//! forgotten one cannot be recovered. The file also holds the account's name for
-//! the start screen, and a backup carries the sealed key as it is. Another
-//! account's password is argon2id's PHC string (`hash`, `verify`). Wrong
-//! passwords in a row from one place are held back (`Tries`, 429).
-//!
+//! its own salt, which seals the database key with AES-256-GCM (cw-key's `seal`;
+//! a seal of Cardwave up to 0.4.2 is ChaCha20-Poly1305, read still and sealed
+//! anew at the next unlock, `renew`). The server then starts locked (`Gate` in
+//! lib.rs) until the password unseals the key; a forgotten one cannot be
+//! recovered. The file also holds the account's name for the start screen, and a
+//! backup carries the sealed key as it is. Another account's password is
+//! argon2id's PHC string (`hash`, `verify`). Wrong passwords in a row from one
+//! place are held back (`Tries`, 429).
 //! Traps: the file is written beside itself first, then put in place. argon2id
 //! is optimized in a debug build too (Cargo.toml; a change took 30 to 43 ms,
 //! 2026-10-15). Its cost read from a file is bounded (`MOST`).
@@ -70,6 +71,22 @@ pub struct Sealed {
     pub(crate) nonce: String,
     /// The sealed key with its tag.
     pub key: String,
+    /// The cipher it is sealed by; a seal without one is of Cardwave up to 0.4.2.
+    #[serde(default)]
+    pub(crate) cipher: Cipher,
+}
+
+/// The cipher of a seal, as `password.json` and a backup's header name it.
+#[derive(Clone, Copy, Default, Serialize, Deserialize)]
+pub(crate) enum Cipher {
+    /// Every seal written after 0.4.2 (223 2B).
+    #[serde(rename = "aes-256-gcm")]
+    Aes256Gcm,
+    /// Only read: what sealed the key up to 0.4.2, written without the field.
+    /// legacy(0.4.2): remove at consolidation.
+    #[default]
+    #[serde(rename = "chacha20-poly1305")]
+    ChaCha20Poly1305,
 }
 
 /// What `password.json` holds.
@@ -151,6 +168,23 @@ pub fn rename(data_dir: &Path, name: &str) -> anyhow::Result<()> {
     }
 }
 
+/// Seals `key` anew by AES-256-GCM in the file of `data_dir`, where `sealed`,
+/// which `password` opened to it, is of an older cipher; `name` is the account's.
+/// Called before the app opens, while no change of the password can run.
+/// legacy(0.4.2): remove at consolidation.
+pub fn renew(
+    data_dir: &Path,
+    sealed: &Sealed,
+    name: &str,
+    key: &DbKey,
+    password: &str,
+) -> anyhow::Result<()> {
+    match sealed.cipher {
+        Cipher::Aes256Gcm => Ok(()),
+        Cipher::ChaCha20Poly1305 => write(data_dir, &seal(key, password)?, name),
+    }
+}
+
 /// The key argon2id makes of `password` with `sealed`'s salt and cost.
 fn stretch(
     password: &str,
@@ -175,14 +209,10 @@ pub fn seal(key: &DbKey, password: &str) -> anyhow::Result<Sealed> {
         Fail::said(Code::Needed, "A password cannot be empty.").with("what", "password")
     );
     let mut salt = [0u8; 16];
-    let mut nonce = [0u8; 12];
     cw_key::random(&mut salt)?;
-    cw_key::random(&mut nonce)?;
     let cost = (MEMORY, PASSES, LANES);
     let stretched = stretch(password, &salt, cost)?;
-    let sealed = ChaCha20Poly1305::new(Key::from_slice(&stretched))
-        .encrypt(Nonce::from_slice(&nonce), key.bytes().as_slice())
-        .map_err(|_| anyhow::anyhow!(Fail::said(Code::Internal, "the key could not be sealed")))?;
+    let (nonce, sealed) = cw_key::seal::seal(&stretched, key.bytes())?;
     Ok(Sealed {
         memory: cost.0,
         passes: cost.1,
@@ -190,6 +220,7 @@ pub fn seal(key: &DbKey, password: &str) -> anyhow::Result<Sealed> {
         salt: STANDARD.encode(salt),
         nonce: STANDARD.encode(nonce),
         key: STANDARD.encode(sealed),
+        cipher: Cipher::Aes256Gcm,
     })
 }
 
@@ -207,7 +238,7 @@ pub fn unseal(sealed: &Sealed, password: &str) -> anyhow::Result<DbKey> {
     );
     // argon2id takes no salt under 8 bytes; `seal` writes 16.
     ensure!(
-        nonce.len() == 12 && salt.len() >= argon2::MIN_SALT_LEN,
+        nonce.len() == cw_key::seal::NONCE && salt.len() >= argon2::MIN_SALT_LEN,
         Fail::said(Code::NotReadable, "the sealed key is damaged").with("what", "damaged_key")
     );
     ensure!(
@@ -223,9 +254,15 @@ pub fn unseal(sealed: &Sealed, password: &str) -> anyhow::Result<DbKey> {
         &salt,
         (sealed.memory, sealed.passes, sealed.lanes),
     )?;
-    let opened = ChaCha20Poly1305::new(Key::from_slice(&stretched))
-        .decrypt(Nonce::from_slice(&nonce), key.as_slice())
-        .map_err(|_| WRONG)?;
+    let opened = match sealed.cipher {
+        Cipher::Aes256Gcm => {
+            let nonce = nonce.try_into().map_err(|_| WRONG)?;
+            cw_key::seal::open(&stretched, nonce, &key)?.ok_or(WRONG)?
+        }
+        Cipher::ChaCha20Poly1305 => ChaCha20Poly1305::new(Key::from_slice(&stretched))
+            .decrypt(Nonce::from_slice(&nonce), key.as_slice())
+            .map_err(|_| WRONG)?,
+    };
     let opened: [u8; 32] = opened.try_into().map_err(|_| {
         anyhow::anyhow!(
             Fail::said(Code::NotReadable, "the sealed key is damaged").with("what", "damaged_key")
@@ -342,6 +379,23 @@ impl Tries {
     }
 }
 
+/// `key` sealed by `password` as Cardwave up to 0.4.2 wrote it, ChaCha20-Poly1305
+/// without `cipher`: for the tests that read such a seal (the feature `old-seal`).
+/// legacy(0.4.2): remove at consolidation.
+#[cfg(any(test, feature = "old-seal"))]
+pub fn sealed_as_up_to_0_4_2(key: &DbKey, password: &str) -> serde_json::Value {
+    let (salt, nonce) = ([3u8; 16], [5u8; 12]);
+    let stretched = stretch(password, &salt, (MEMORY, PASSES, LANES)).unwrap();
+    let sealed = ChaCha20Poly1305::new(Key::from_slice(&stretched))
+        .encrypt(Nonce::from_slice(&nonce), key.bytes().as_slice())
+        .unwrap();
+    serde_json::json!({
+        "memory": MEMORY, "passes": PASSES, "lanes": LANES,
+        "salt": STANDARD.encode(salt), "nonce": STANDARD.encode(nonce),
+        "key": STANDARD.encode(sealed),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -353,5 +407,54 @@ mod tests {
         let refused = unseal(&sealed, "harbour").unwrap_err();
         let fail = refused.downcast_ref::<Fail>().expect("a Fail");
         assert_eq!(fail.code, Code::NotReadable);
+    }
+
+    /// A seal says it is AES-256-GCM, and AES-256-GCM opens it by argon2id's key.
+    #[test]
+    fn a_seal_is_aes_256_gcm() {
+        let key = DbKey::generate().unwrap();
+        let sealed = seal(&key, "harbour").unwrap();
+        assert_eq!(
+            serde_json::to_value(&sealed).unwrap()["cipher"],
+            "aes-256-gcm"
+        );
+        let salt = STANDARD.decode(&sealed.salt).unwrap();
+        let stretched = stretch("harbour", &salt, (MEMORY, PASSES, LANES)).unwrap();
+        let nonce = STANDARD.decode(&sealed.nonce).unwrap().try_into().unwrap();
+        let opened = cw_key::seal::open(&stretched, nonce, &STANDARD.decode(&sealed.key).unwrap());
+        assert_eq!(opened.unwrap().as_deref(), Some(&key.bytes()[..]));
+    }
+
+    fn old_seal(key: &DbKey) -> serde_json::Value {
+        sealed_as_up_to_0_4_2(key, "harbour")
+    }
+
+    #[test]
+    fn a_seal_made_before_by_chacha20_poly1305_still_opens() {
+        let key = DbKey::generate().unwrap();
+        let sealed: Sealed = serde_json::from_value(old_seal(&key)).unwrap();
+        assert_eq!(unseal(&sealed, "harbour").unwrap().bytes(), key.bytes());
+        assert!(unseal(&sealed, "harbor").is_err());
+    }
+
+    /// An old seal in `password.json` is sealed anew by AES-256-GCM once its password opened it.
+    #[test]
+    fn an_old_seal_is_renewed_as_aes_256_gcm() {
+        let scratch = tempfile::tempdir().unwrap();
+        let dir = scratch.path();
+        let key = DbKey::generate().unwrap();
+        let mut file = old_seal(&key);
+        file["name"] = "Rowan".into();
+        std::fs::write(path(dir), file.to_string()).unwrap();
+
+        let (sealed, name) = read(dir).unwrap().unwrap();
+        renew(dir, &sealed, &name, &key, "harbour").unwrap();
+        let (renewed, name) = read(dir).unwrap().unwrap();
+        assert_eq!(name, "Rowan");
+        assert_eq!(
+            serde_json::to_value(&renewed).unwrap()["cipher"],
+            "aes-256-gcm"
+        );
+        assert_eq!(unseal(&renewed, "harbour").unwrap().bytes(), key.bytes());
     }
 }

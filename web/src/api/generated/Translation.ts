@@ -21,4 +21,8 @@ creator_notes?: string,
 /**
  * Its own lorebooks' entries, where they were translated too.
  */
-lore: Array<LoreText>, };
+lore: Array<LoreText>, 
+/**
+ * The card's title in it, kept only where [`Document::title_translates`].
+ */
+title?: string, };

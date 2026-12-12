@@ -1,33 +1,19 @@
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use cw_key::DbKey;
 use cw_key::FILE_NAME;
 use cw_store::{Db, schema_version};
 
-static NEXT: AtomicUsize = AtomicUsize::new(0);
-
 /// A scratch folder, removed on drop.
-struct Scratch(PathBuf);
+struct Scratch(tempfile::TempDir);
 
 impl Scratch {
     fn new() -> Self {
-        let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!("cardwave-db-test-{}-{n}", std::process::id()));
-        // A run that was killed leaves its folders, and process numbers come round again.
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        Self(dir)
+        Self(tempfile::tempdir().unwrap())
     }
 
     fn db(&self) -> PathBuf {
-        self.0.join(FILE_NAME)
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        self.0.path().join(FILE_NAME)
     }
 }
 
@@ -46,7 +32,7 @@ fn file_is_encrypted_and_only_the_right_key_opens_it() {
             .unwrap();
         // Read the files while the WAL still holds the row.
         for name in [FILE_NAME.to_string(), format!("{FILE_NAME}-wal")] {
-            let raw = std::fs::read(scratch.0.join(&name)).unwrap();
+            let raw = std::fs::read(scratch.0.path().join(&name)).unwrap();
             assert!(
                 !raw.starts_with(b"SQLite format 3"),
                 "{name} has a plain header"
@@ -130,13 +116,14 @@ fn a_backup_from_a_newer_cardwave_is_told_as_newer() {
     drop(db);
     let mut file = format!("Cardwave backup 1\n{{\"key\":\"{}\"}}\n", key.to_hex()).into_bytes();
     file.extend(std::fs::read(theirs.db()).unwrap());
-    let backup = theirs.0.join("backup");
+    let backup = theirs.0.path().join("backup");
     std::fs::write(&backup, file).unwrap();
 
     let ours = Scratch::new();
     let our_key = DbKey::generate().unwrap();
     let db = Db::open(&ours.db(), &our_key).unwrap();
-    let refused = cw_store::backup::restore(&db, &our_key, &backup, None, &ours.0).unwrap_err();
+    let refused =
+        cw_store::backup::restore(&db, &our_key, &backup, None, ours.0.path()).unwrap_err();
     let fail = refused.downcast_ref::<cw_core::Fail>().expect("a Fail");
     assert_eq!(
         fail.details.get("what").map(ToString::to_string).as_deref(),
@@ -181,7 +168,7 @@ fn a_restore_while_the_database_is_busy_is_refused_as_busy() {
     drop(Db::open(&theirs.db(), &key).unwrap());
     let mut file = format!("Cardwave backup 1\n{{\"key\":\"{}\"}}\n", key.to_hex()).into_bytes();
     file.extend(std::fs::read(theirs.db()).unwrap());
-    let backup = theirs.0.join("backup");
+    let backup = theirs.0.path().join("backup");
     std::fs::write(&backup, file).unwrap();
 
     let ours = Scratch::new();
@@ -192,7 +179,8 @@ fn a_restore_while_the_database_is_busy_is_refused_as_busy() {
     let holder = Db::open(&ours.db(), &our_key).unwrap();
     holder.with(|c| c.execute_batch("begin immediate")).unwrap();
 
-    let refused = cw_store::backup::restore(&db, &our_key, &backup, None, &ours.0).unwrap_err();
+    let refused =
+        cw_store::backup::restore(&db, &our_key, &backup, None, ours.0.path()).unwrap_err();
     let fail = refused.downcast_ref::<cw_core::Fail>().expect("a Fail");
     assert_eq!(
         fail.details.get("what").map(ToString::to_string).as_deref(),
@@ -253,4 +241,147 @@ fn a_refused_off_is_forgotten_when_the_list_tells_how_off_is_sent() {
         assert_eq!(kept(), after, "{refused:?}");
         db.set_listed(1, entry, model, Listed::default()).unwrap();
     }
+}
+
+/// Whether the chat is unread after a continued reply of `stored`, continued
+/// from byte 2000, is rewritten whole to `rewritten` and ended by the next start.
+fn unread_after_a_rewrite(stored: &str, rewritten: &str) -> i64 {
+    use cw_chat::chats::messages::Storage;
+    let scratch = Scratch::new();
+    let db = Db::open(&scratch.db(), &DbKey::generate().unwrap()).unwrap();
+    let (user, message) = db
+        .with(|c| {
+            c.execute("insert into users (name, created_at) values ('u', 0)", [])?;
+            let user = c.last_insert_rowid();
+            c.execute(
+                "insert into chats (user_id, title, created_at, updated_at) values (?1, 'c', 0, 0)",
+                [user],
+            )?;
+            let chat = c.last_insert_rowid();
+            c.execute(
+                "insert into messages (chat_id, role, content, complete, continued_from, created_at)
+                 values (?1, 'assistant', ?2, 0, 2000, 0)",
+                rusqlite::params![chat, stored],
+            )?;
+            Ok::<_, rusqlite::Error>((user, c.last_insert_rowid()))
+        })
+        .unwrap();
+    db.rewrite_reply(user, message, rewritten).unwrap();
+    db.end_unwritten(None).unwrap();
+    db.with(|c| c.query_row("select unread from chats", [], |r| r.get(0)))
+        .unwrap()
+}
+
+/// Rewritten below where the continue began, the reply changed: unread.
+#[test]
+fn a_continued_reply_rewritten_shorter_is_unread_after_a_restart() {
+    assert_eq!(
+        unread_after_a_rewrite(&"a".repeat(2000), &"b".repeat(1500)),
+        1
+    );
+}
+
+/// Rewritten back to the text before the continue (its words drifted), nothing
+/// changed: the chat stays read.
+#[test]
+fn a_continued_reply_rewritten_to_its_old_text_stays_read_after_a_restart() {
+    let old = "a".repeat(2000);
+    assert_eq!(unread_after_a_rewrite(&format!("{old}cc"), &old), 0);
+}
+
+/// A backup made up to 0.4.2, its key sealed by ChaCha20-Poly1305 without a `cipher`, still restores by its password.
+#[test]
+fn a_backup_sealed_by_chacha20_poly1305_still_restores() {
+    let theirs = Scratch::new();
+    let key = DbKey::generate().unwrap();
+    let db = Db::open(&theirs.db(), &key).unwrap();
+    db.with(|c| c.execute("insert into meta values ('mark', 'theirs')", []))
+        .unwrap();
+    drop(db);
+    let header = serde_json::json!({
+        "sealed": cw_accounts::password::sealed_as_up_to_0_4_2(&key, "harbour"),
+    });
+    let mut file = format!("Cardwave backup 1\n{header}\n").into_bytes();
+    file.extend(std::fs::read(theirs.db()).unwrap());
+    let backup = theirs.0.path().join("backup");
+    std::fs::write(&backup, file).unwrap();
+
+    let ours = Scratch::new();
+    let our_key = DbKey::generate().unwrap();
+    let db = Db::open(&ours.db(), &our_key).unwrap();
+    let locked =
+        cw_store::backup::restore(&db, &our_key, &backup, Some("harbour"), ours.0.path()).unwrap();
+    assert!(!locked);
+    let mark: String = db
+        .with(|c| {
+            c.query_row("select value from meta where key = 'mark'", [], |r| {
+                r.get(0)
+            })
+        })
+        .unwrap();
+    assert_eq!(mark, "theirs");
+}
+
+/// Of a card's greeted chats, one holding only its greeting is answered; one where the same character
+/// also holds a reply a model wrote is not (`regreet` would refuse it, so only this shows the query).
+#[test]
+fn greeted_chats_leave_out_a_chat_with_a_reply_by_a_model() {
+    use cw_chat::chats::Storage;
+    let scratch = Scratch::new();
+    let db = Db::open(&scratch.db(), &DbKey::generate().unwrap()).unwrap();
+    let (user, card, greeted) = db
+        .with(|c| {
+            c.execute("insert into users (name, created_at) values ('u', 0)", [])?;
+            let user = c.last_insert_rowid();
+            c.execute("insert into blobs (hash, data) values (x'00', x'00')", [])?;
+            let blob = c.last_insert_rowid();
+            c.execute(
+                "insert into cards (user_id, title, created_at, updated_at) values (?1, 'Ada', 0, 0)",
+                [user],
+            )?;
+            let card = c.last_insert_rowid();
+            c.execute(
+                "insert into card_versions (card_id, number, image_id, created_at) values (?1, 1, ?2, 0)",
+                [card, blob],
+            )?;
+            let version = c.last_insert_rowid();
+            let mut chats = Vec::new();
+            for replied in [false, true] {
+                c.execute(
+                    "insert into chats (user_id, title, greeted_group, created_at, updated_at)
+                     values (?1, 'c', 0, 0, 0)",
+                    [user],
+                )?;
+                let chat = c.last_insert_rowid();
+                c.execute(
+                    "insert into chat_characters (chat_id, position, version_id, character)
+                     values (?1, 0, ?2, 'Ada')",
+                    [chat, version],
+                )?;
+                let speaker = c.last_insert_rowid();
+                c.execute(
+                    "insert into messages (chat_id, role, speaker_id, content, created_at)
+                     values (?1, 'assistant', ?2, 'Hello.', 0)",
+                    [chat, speaker],
+                )?;
+                if replied {
+                    let greeting = c.last_insert_rowid();
+                    c.execute(
+                        "insert into messages (chat_id, parent_id, role, speaker_id, content, model, created_at)
+                         values (?1, ?2, 'assistant', ?3, 'Again.', 'm', 0)",
+                        [chat, greeting, speaker],
+                    )?;
+                }
+                chats.push(chat);
+            }
+            Ok::<_, rusqlite::Error>((user, card, chats[0]))
+        })
+        .unwrap();
+    let answered: Vec<i64> = db
+        .greeted_chats(user, card)
+        .unwrap()
+        .iter()
+        .map(|g| g.chat_id)
+        .collect();
+    assert_eq!(answered, [greeted]);
 }

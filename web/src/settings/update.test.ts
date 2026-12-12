@@ -45,9 +45,35 @@ describe("the check at once", () => {
     expect(box.querySelector(".update-body")!.textContent).toBe("You have 0.1.0.What's newLorebooks for personas");
     expect(buttons(box)).toEqual(["Update and restart", "Close"]);
     box.querySelector<HTMLButtonElement>(".primary")!.click();
-    expect(desktop).toHaveBeenCalledWith("update_install");
+    expect(desktop).toHaveBeenCalledWith("update_install", { version: "0.2.0", confirmed: false });
     expect(box.open).toBe(false);
     expect(toast().textContent).toBe("Downloading Cardwave 0.2.0…");
+  });
+
+  test("a version that cannot open this one's data is warned of, and installs only when asked a second time", async () => {
+    answers({ current: "0.4.2", latest: "0.6.0", notes: null, floor: "0.5.0", breaks: true });
+    document.body.append(Object.assign(document.createElement("div"), { id: "toast" }));
+    const box = await check(document.createElement("div"));
+    expect(box.querySelector(".update-body")!.textContent).toContain("install Cardwave 0.5.0 first");
+    expect(buttons(box)).toEqual(["Close", "Update anyway"]);
+    expect(box.querySelector(".primary")!.textContent).toBe("Close");
+    [...box.querySelectorAll<HTMLButtonElement>(".dialog-foot button")][1].click();
+    expect(desktop).not.toHaveBeenCalledWith("update_install");
+    expect(box.querySelector(".dialog-foot")!.textContent).toContain("Cardwave 0.6.0 won't start");
+    expect(buttons(box)).toEqual(["Update and restart", "Cancel"]);
+    box.querySelector<HTMLButtonElement>(".dialog-foot .danger")!.click();
+    expect(desktop).toHaveBeenCalledWith("update_install", { version: "0.6.0", confirmed: true });
+    expect(box.open).toBe(false);
+  });
+
+  test("an install the app refuses, as a later check found another version, says to check again", async () => {
+    answers({ current: "0.4.2", latest: "0.5.0", notes: null });
+    vi.mocked(desktop).mockImplementation((command) => (command === "update_check" ? Promise.resolve({ current: "0.4.2", latest: "0.5.0", notes: null }) : Promise.reject("update_changed")));
+    document.body.append(Object.assign(document.createElement("div"), { id: "toast" }));
+    const box = await check(document.createElement("div"));
+    box.querySelector<HTMLButtonElement>(".primary")!.click();
+    await settled();
+    expect(toast().textContent).toBe("A newer version came out meanwhile. Check for updates again.");
   });
 
   test("up to date or failed, it says so with OK alone", async () => {
@@ -109,7 +135,21 @@ describe("the checks by themselves", () => {
     expect(toast().textContent).toBe("Cardwave 0.2.0 is availableUpdate and restart");
     toast().querySelector("button")!.click();
     await vi.advanceTimersByTimeAsync(0);
-    expect(desktop).toHaveBeenCalledWith("update_install");
+    expect(desktop).toHaveBeenCalledWith("update_install", { version: "0.2.0", confirmed: false });
+  });
+
+  test("a newer version that cannot open this one's data is told in the notice, whose button opens the warning's window", async () => {
+    answers({ current: "0.4.2", latest: "0.6.0", notes: null, floor: "0.5.0", breaks: true });
+    document.body.append(Object.assign(document.createElement("div"), { id: "toast" }));
+    vi.mocked(getSettings).mockResolvedValue({ check_updates: true } as never);
+    watchUpdates();
+    await settled();
+    expect(toast().textContent).toBe("Cardwave 0.6.0 is available, but it can't open your data.Check for updates");
+    toast().querySelector("button")!.click();
+    await settled();
+    const box = document.querySelector("dialog")!;
+    expect(box.querySelector(".update-body")!.textContent).toContain("install Cardwave 0.5.0 first");
+    expect(desktop).not.toHaveBeenCalledWith("update_install", expect.anything());
   });
 
   test("switched off, or in a browser, nothing is asked; a failure says nothing", async () => {

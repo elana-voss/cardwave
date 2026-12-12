@@ -5,11 +5,12 @@
 //! chat shows only its newest sentence while the model thinks
 //! (`newest_sentence`).
 //!
-//! Trap: the tags may arrive cut across pieces of the stream, so `Inline` holds
-//! back what could still be the beginning of one.
+//! Traps: the tags may arrive cut across pieces of the stream, so `Inline` holds
+//! back what could still be the beginning of one. A `</think>` never opened
+//! stays in the words here, since words are shown as they come; a whole text's
+//! reader, `cw_core::without_thinking`, cuts all before it.
 
-const OPEN: &str = "<think>";
-const CLOSE: &str = "</think>";
+use cw_core::{THINK_CLOSE as CLOSE, THINK_OPEN as OPEN};
 
 /// Where the reply's text stands with respect to a `<think>` part.
 #[derive(Debug, Default)]

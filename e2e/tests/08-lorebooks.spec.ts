@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from "@playwright/test";
-import { button, chatPanelPart, composer, expect, test } from "../test";
+import { button, chatPanel, chatPanelPart, expect, menuItem, messages, say, test, toast, toastText } from "../test";
 import { chatWith } from "../stored";
 import { cardFile, ccv4File } from "../card";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
@@ -79,13 +79,10 @@ test.beforeEach(async ({ request }) => {
   }
 });
 
-const item = (page: Page, name: string) => page.getByRole("menuitem", { name, exact: true });
 const search = (page: Page) => page.getByLabel("Search lorebooks");
 const names = (page: Page) => page.locator(".card-row .row-title");
 const row = (page: Page, name: string) => page.locator(".card-row", { hasText: name });
-const messages = (page: Page) => page.locator(".message");
-const panel = (page: Page) => page.getByRole("complementary", { name: "Chat details" });
-const lorebook = (page: Page, name: string) => panel(page).getByRole("switch", { name, exact: true });
+const lorebook = (page: Page, name: string) => chatPanel(page).getByRole("switch", { name, exact: true });
 /** A part of the panel, by its name. */
 const used = (page: Page) => chatPanelPart(page, "Used in last reply").locator(".item.used");
 const lorebookLines = (page: Page) => chatPanelPart(page, "Lorebooks").locator(".item");
@@ -146,19 +143,6 @@ async function openChat(page: Page, chat: number): Promise<void> {
   await expect(messages(page).first()).toBeVisible();
 }
 
-/** Sends a message and waits for the reply to it to end. */
-async function say(page: Page, text: string): Promise<void> {
-  // The reply is the second message more: before it is there, "Write again" is the one of the message before.
-  const before = await messages(page).count();
-  await composer(page).fill(text);
-  await composer(page).press("Enter");
-  await expect(messages(page)).toHaveCount(before + 2);
-  await expect(button(page, "Write again")).toBeEnabled();
-}
-
-/** The prompt the provider was last given, as one text. */
-const lastPrompt = () => provider.asked.at(-1)!.body.messages.map((message: { content: string }) => message.content).join("\n");
-
 // The library's section.
 
 test("Import takes lorebook files, says what came of each and shows the new ones", async ({ page, request }) => {
@@ -214,25 +198,25 @@ test("a card's own lorebook is listed in its card, with Copy to library, Move to
   await expect(river.getByRole("link", { name: "River" })).toHaveAttribute("href", `#/library/${cards.tam}/lorebook`);
   await river.getByRole("button", { name: "More" }).click();
   await expect(page.getByRole("menuitem")).toHaveText([/^Copy to library/, /^Move to library/, "Export"]);
-  await expect(item(page, "Copy to library")).toHaveAttribute("aria-description", "A separate lorebook to use elsewhere. This character keeps its own.");
+  await expect(menuItem(page, "Copy to library")).toHaveAttribute("aria-description", "A separate lorebook to use elsewhere. This character keeps its own.");
   await expect(page.getByRole("menuitem", { name: /^Copy to library/ })).toContainText("A separate lorebook to use elsewhere. This character keeps its own.");
 
   // Copied, the library has a lorebook of its own beside the card's; Undo deletes it for good.
   await page.getByRole("menuitem", { name: /^Copy to library/ }).click();
-  await expect(page.locator("#toast span")).toHaveText("Copied to the library.");
+  await expect(toastText(page)).toHaveText("Copied to the library.");
   await expect(names(page)).toHaveText(["River", "River"]);
   expect(await inLibrary(request)).toEqual(["River"]);
-  await page.locator("#toast").getByRole("button", { name: "Undo" }).click();
+  await toast(page).getByRole("button", { name: "Undo" }).click();
   await expect(names(page)).toHaveText(["River"]);
   expect(await inLibrary(request)).toEqual([]);
 
   // Moved, it is the library's, which the card uses; Undo puts it back into the card.
   await river.getByRole("button", { name: "More" }).click();
   await page.getByRole("menuitem", { name: /^Move to library/ }).click();
-  await expect(page.locator("#toast span")).toHaveText("Moved to the library.");
+  await expect(toastText(page)).toHaveText("Moved to the library.");
   await expect(river).not.toContainText("in Tam of the Ferry");
   expect(await inLibrary(request)).toEqual(["River"]);
-  await page.locator("#toast").getByRole("button", { name: "Undo" }).click();
+  await toast(page).getByRole("button", { name: "Undo" }).click();
   await expect(river).toContainText("in Tam of the Ferry");
   expect(await inLibrary(request)).toEqual([]);
   // Moved and put back, the card has a version of its own: the chats after start with it.
@@ -263,7 +247,7 @@ test("New lorebook on the empty tab names a lorebook, which opens empty in its e
   const named = page.locator(".entry-form .edit-head h2").getByRole("textbox", { name: "Entry name" });
   await named.fill("Heron");
   await named.press("Enter");
-  await expect(page.locator("#toast span")).toHaveText("Entry added.");
+  await expect(toastText(page)).toHaveText("Entry added.");
 
   // In the list it is a lorebook as any other.
   await page.locator(".crumbs").getByRole("link", { name: "Lorebooks" }).click();
@@ -286,7 +270,7 @@ test("Add a lorebook offers the library's lorebooks in plain view, and the one c
   const adder = chatPanelPart(page, "Lorebooks").getByRole("button", { name: "Add a lorebook to this chat" });
   await adder.click();
   await expect(page.getByRole("menuitem")).toHaveText(["Harbour", "Moor"]);
-  await item(page, "Harbour").click();
+  await menuItem(page, "Harbour").click();
   await expect(lorebookLines(page)).toHaveText(["River", "Harbour"]);
   await expect(lorebook(page, "Harbour")).toBeChecked();
   // The button has the focus again, and no longer offers what the chat has.
@@ -297,9 +281,9 @@ test("Add a lorebook offers the library's lorebooks in plain view, and the one c
 
   // The next reply is given its entries beside the card's, each listed as used.
   await say(page, "Is the pier safe?");
-  expect(lastPrompt()).toContain(FERRY_BELL);
-  expect(lastPrompt()).toContain(FOG);
-  expect(lastPrompt()).toContain(PIER);
+  expect(provider.lastPrompt()).toContain(FERRY_BELL);
+  expect(provider.lastPrompt()).toContain(FOG);
+  expect(provider.lastPrompt()).toContain(PIER);
   await expect(used(page)).toHaveText(["Ferry bell · River", "Fog · Harbour", "Pier · Harbour"]);
   // It is the chat's after a reload too.
   await page.reload();
@@ -307,11 +291,11 @@ test("Add a lorebook offers the library's lorebooks in plain view, and the one c
 
   // With nothing left to take, the menu leads to the library.
   await adder.click();
-  await item(page, "Moor").click();
+  await menuItem(page, "Moor").click();
   await expect(lorebookLines(page)).toHaveText(["River", "Harbour", "Moor"]);
   await adder.click();
   await expect(page.getByRole("menuitem")).toHaveText(["Import lorebooks into the library…"]);
-  await item(page, "Import lorebooks into the library…").click();
+  await menuItem(page, "Import lorebooks into the library…").click();
   await expect(page).toHaveURL(/#\/library\/lorebooks$/);
 });
 
@@ -319,22 +303,22 @@ test("a chat without lorebooks shows no Lorebooks in its side panel, and the cha
   await add(request, "Harbour");
   const chat = await start(request, "ada");
   await openChat(page, chat);
-  await expect(panel(page)).toBeVisible();
-  await expect(panel(page).getByRole("heading", { name: "Lorebooks" })).toBeHidden();
+  await expect(chatPanel(page)).toBeVisible();
+  await expect(chatPanel(page).getByRole("heading", { name: "Lorebooks" })).toBeHidden();
   await page.getByRole("button", { name: "Hide side panel" }).click();
-  await expect(panel(page)).toBeHidden();
+  await expect(chatPanel(page)).toBeHidden();
 
   // "Add a lorebook" of the chat's menu opens the panel, shows the part and opens its "+".
   await page.getByRole("button", { name: "Chat options" }).click();
-  await item(page, "Add a lorebook").click();
-  await expect(panel(page)).toBeVisible();
+  await menuItem(page, "Add a lorebook").click();
+  await expect(chatPanel(page)).toBeVisible();
   await expect(page.getByRole("menuitem")).toHaveText(["Harbour"]);
-  await item(page, "Harbour").click();
+  await menuItem(page, "Harbour").click();
   await expect(lorebookLines(page)).toHaveText(["Harbour"]);
   // While the panel shows the part, the menu has no "Add a lorebook".
   await page.getByRole("button", { name: "Chat options" }).click();
-  await expect(item(page, "Rename")).toBeVisible();
-  await expect(item(page, "Add a lorebook")).toBeHidden();
+  await expect(menuItem(page, "Rename")).toBeVisible();
+  await expect(menuItem(page, "Add a lorebook")).toBeHidden();
   await page.keyboard.press("Escape");
 });
 
@@ -371,17 +355,17 @@ test("“+” attaches a lorebook of the library to a card, and its × detaches 
   const lines = await page.locator(".pop[role=menu]:visible > *").evaluateAll((all) => all.map((line) => (line.tagName === "HR" ? "rule" : (line.ariaLabel ?? line.textContent))));
   // New chat stands first where an earlier test left the card a chat.
   expect(lines.filter((line) => line !== "New chat")).toEqual(["Add a way to chat…", "Translate the character…", "rule", "Add a lorebook", "Add expressions", "Add a 3D figure", "Add a document", "rule", "Play as this character", "Export as card file", "Archive", "rule", "Move to Trash"]);
-  await item(page, "Add a lorebook").click();
+  await menuItem(page, "Add a lorebook").click();
   await expect(noneYet(page)).toBeVisible();
   await expect(page.getByRole("menuitem")).toHaveText(["Harbour", "Moor"]);
-  await item(page, "Harbour").click();
+  await menuItem(page, "Harbour").click();
   await expect(cardLorebooks(page)).toHaveText(["Harbour"]);
   await expect(noneYet(page)).toHaveCount(0);
   // The button has the focus again, and no longer offers what the card has.
   await expect(attacher(page)).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("menuitem")).toHaveText(["Moor"]);
-  await item(page, "Moor").click();
+  await menuItem(page, "Moor").click();
   await expect(cardLorebooks(page)).toHaveText(["Harbour", "Moor"]);
   // They are the card's after a reload, and no other card's.
   await page.reload();
@@ -422,11 +406,11 @@ test("“+” attaches a lorebook of the library to a card, and its × detaches 
   await expect(boxPart(page, "Lorebooks")).toHaveCount(0);
   // The card menu offers "Add a lorebook" only while the part does not show.
   await button(page, "Character menu").click();
-  await expect(item(page, "Add a lorebook")).toBeVisible();
+  await expect(menuItem(page, "Add a lorebook")).toBeVisible();
   await page.keyboard.press("Escape");
   await openCard(page, "tam");
   await button(page, "Character menu").click();
-  await expect(item(page, "Add a lorebook")).toBeHidden();
+  await expect(menuItem(page, "Add a lorebook")).toBeHidden();
   await page.keyboard.press("Escape");
   await expect(cardLorebooks(page)).toHaveText(["River · this character's own"]);
 });
@@ -457,7 +441,7 @@ test("a lorebook is made one for every chat in its settings, and given to a pers
   const form = page.locator(".persona-form");
   await form.getByRole("button", { name: "Add a lorebook" }).click();
   await expect(page.getByRole("menuitem")).toHaveText(["Moor", "World"]);
-  await item(page, "Moor").click();
+  await menuItem(page, "Moor").click();
   await expect(form.locator(".persona-lorebooks li")).toHaveText(["Moor"]);
   await button(page, "Save").click();
   await expect(form).toHaveCount(0);
@@ -468,7 +452,7 @@ test("a lorebook is made one for every chat in its settings, and given to a pers
   await expect(lorebookLines(page)).toHaveText(["River", "World every chat", "Moor persona"]);
   await expect(lorebookLines(page).locator(".meta")).toHaveText(["every chat", "persona"]);
   await expect(lorebook(page, "Moor persona")).toBeChecked();
-  await expect(panel(page).getByRole("button", { name: "Remove lorebook Moor from this chat" })).toHaveCount(0);
+  await expect(chatPanel(page).getByRole("button", { name: "Remove lorebook Moor from this chat" })).toHaveCount(0);
   await openChat(page, await start(request, "ada"));
   await expect(lorebookLines(page)).toHaveText(["World every chat"]);
 });

@@ -1,3 +1,17 @@
+# 0.5.0
+
+Preset SillyTavern dapat diimpor sebagai prompt, kartu karakter dalam bahasa lain dapat diterjemahkan saat chat dibuka, dan karakter yang dibuat bersama mengikuti lebih banyak aturan penulisan.
+
+- Pustaka › Prompt mencantumkan prompt. "Impor preset SillyTavern" di Buat membaca berkas preset, beberapa sekaligus. Entri sebuah prompt dapat dinyalakan atau dimatikan, dipindahkan, diedit, ditambah, dan dihapus. "Default" tidak dapat diubah; duplikasi untuk membuat prompt sendiri.
+- Sebuah kartu dapat memiliki prompt sendiri, dan sebuah chat dapat memilih satu di panel sampingnya. Setiap kartu tanpa prompt sendiri memakai Default.
+- Jika kartu karakter dalam bahasa selain bahasa Cardwave, chat menampilkan "Karakter ini dalam bahasa [bahasa]. Terjemahkan kartunya?" dengan "Terjemahkan" dan "Jangan sekarang".
+- "Buat karakter bersama" menulis dengan lebih banyak aturan penulisan dan memeriksa setiap sapaan: apa yang dibuatnya kamu lakukan, lihat, rasakan, atau katakan. Kartu permainan yang pendek tidak lagi dikirim untuk diperbaiki karena panjangnya.
+- Pengaturan › Suara membaca dengan model Pocket TTS Kyutai yang lebih baru untuk bahasa Inggris, Prancis, Jerman, Italia, Portugis, dan Spanyol. Saat membuat suara dari rekaman, ada pengingat untuk hanya memakai suara yang boleh disalin.
+- Pengaturan › Alat punya "Nama per balasan" dan "Kirim tag nama ke AI" untuk alat nama.
+- Jika pembaruan tidak dapat membuka datamu, Cardwave memberi tahu versi mana yang harus dipasang lebih dulu. "Tetap perbarui" membiarkan datamu di komputer, tidak tersentuh.
+- Akun › Berbagi memberi tahu bila perangkat lain mengakses Cardwave tanpa enkripsi.
+- Banyak kesalahan kecil diperbaiki.
+
 # 0.4.2
 
 Entri lorebook bisa dirahasiakan dari beberapa karakter, dan model penyunting bisa merapikan balasan karakter sebelum ditampilkan.

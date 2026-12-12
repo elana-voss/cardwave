@@ -6,6 +6,8 @@
 //! A `reqwest` client of a test goes through that proxy too unless built with
 //! `no_proxy()` (seen).
 
+// Uses a part of common; the program `server` the rest.
+#[allow(dead_code)]
 mod common;
 
 use std::sync::{Arc, Mutex};

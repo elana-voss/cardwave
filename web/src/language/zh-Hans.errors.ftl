@@ -226,6 +226,7 @@ error-not-readable = { $what ->
     [backup] 这个文件不是 Cardwave 备份。
     [backup_damaged] 这个备份已损坏。
     [backup_newer] 这个备份由更新版本的 Cardwave 制作。请更新 Cardwave 后再恢复。
+    [backup_older] 这个备份由早于 { $floor } 的 Cardwave 制作，此版本无法读取。请先在 Cardwave { $floor } 中恢复，再在那里重新备份。
     [backup_key] 这个备份已损坏：无法读取它的密钥。
     [base64] 这不是 base64。
     [base64_file] { $name } 不是 base64。

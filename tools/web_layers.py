@@ -26,6 +26,7 @@ LAYERS = [
     ["figures", "models", "interview"],
     ["voice"],
     ["library"],
+    ["prompts"],
     ["card"],
     ["lorebook"],
     ["chat"],

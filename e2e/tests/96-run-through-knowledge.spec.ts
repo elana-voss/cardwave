@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { cardFile } from "../card";
 import { NOTHING, startFakeProvider, type FakeProvider } from "../fake-provider";
 import { setProvider } from "../stored";
-import { button, chatPanelPart, expect, say, test } from "../test";
+import { button, chatPanelPart, expect, menuItem, messages, say, test } from "../test";
 
 // Run-through "knowledge": a user's path through it by clicks and typing alone, each story going on from the one
 // before (`serial`). The start, made through `request`: the stand-in `api` the chat model, the card Mira, a chat
@@ -32,7 +32,7 @@ test.afterAll(() => api.close());
 
 test("a memory the chat made shows in its panel and is changed in Knowledge › Memories", async ({ page }) => {
   await page.goto(`/#/chats/${chat}`);
-  await expect(page.locator("article.message")).toHaveCount(18);
+  await expect(messages(page)).toHaveCount(18);
   api.remembers("PRESENT: Mira, User\nFACTS:\nuser | sister | The user's sister is called Ana. | personal | Mira | current\nEVENTS:");
   await say(page, "My sister Ana comes tonight.");
   const saved = chatPanelPart(page, "Memorized from last reply");
@@ -42,7 +42,7 @@ test("a memory the chat made shows in its panel and is changed in Knowledge › 
   await page.locator("#rail").getByRole("link", { name: "Memories" }).click();
   await expect(memory(page).locator(".medium")).toHaveText("The user's sister is called Ana.");
   await memory(page).getByRole("button", { name: "More" }).click();
-  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
+  await menuItem(page, "Edit").click();
   const dialog = page.getByRole("dialog", { name: "Edit memory" });
   await dialog.getByLabel("Text").fill("Ana, the user's sister, arrives tonight.");
   await dialog.getByRole("button", { name: "Save" }).click();
@@ -53,7 +53,7 @@ test("a document attached to a message is in that reply's prompt and listed in K
   await page.goto(`/#/chats/${chat}`);
   const chooser = page.waitForEvent("filechooser");
   await button(page, "Attach, or let the AI write").click();
-  await page.getByRole("menuitem", { name: "Attach picture or document", exact: true }).click();
+  await menuItem(page, "Attach picture or document").click();
   await (await chooser).setFiles({ name: "Coast notes.txt", mimeType: "text/plain", buffer: Buffer.from("The tide turns at nine.") });
   await expect(page.locator(".waiting-attachments .attached-file")).toContainText("Coast notes.txt");
   await say(page, "When does the tide turn?");

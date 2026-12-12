@@ -4,9 +4,10 @@
 //! each folder commands ran in leaves, by its real path (`own_name`) and by
 //! its inode (`inode_name`: by its birth time, which a move within its file
 //! system keeps; on overlayfs or without one, by its device). The cache's own
-//! folders (`own_folders`) hold only what a command keeps: the user may clear
-//! them; one there still counts its folder written (0.4.1 kept no marks). A
-//! mark is never removed.
+//! folders (`own_folders`, resolved once per command and passed down, so the
+//! tests use a temporary one) hold only what a command keeps: the user may
+//! clear them; one there still counts its folder written (0.4.1 kept no
+//! marks; legacy(0.4.1): remove at consolidation). A mark is never removed.
 
 use std::ffi::OsString;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
@@ -82,10 +83,10 @@ pub(super) fn mark(folder: &Path, handle: &std::fs::File, data: &Path) -> anyhow
 
 /// Whether a command could have set where `path` leads or what is there: a
 /// link on the way, or its end, stands in a folder a command ran in, told by
-/// its mark in the data folder `data`, or in an own folder. Where that cannot
-/// be read, yes.
-pub(super) fn commands_write(path: &Path, data: &Path) -> bool {
-    let own = own_folders().and_then(|own| own.canonicalize().ok());
+/// its mark in the data folder `data`, or in the own folders `own` (see
+/// [`own_folders`]). Where that cannot be read, yes.
+pub(super) fn commands_write(path: &Path, data: &Path, own: &Path) -> bool {
+    let own = own.canonicalize().ok();
     let (Some(own), Some(marks)) = (own, marks(data)) else {
         return true;
     };
@@ -102,7 +103,8 @@ pub(super) fn commands_write(path: &Path, data: &Path) -> bool {
             Err(error) => error.kind() != std::io::ErrorKind::NotFound,
         }
     };
-    // A folder commands ran in before marks were kept (0.4.1) has its own folder alone.
+    // A folder commands ran in before marks were kept has its own folder alone.
+    // legacy(0.4.1): remove at consolidation.
     let owned = |folder: &Path| own.join(own_name(folder)).try_exists().unwrap_or(true);
     let written = |place: &Path| {
         place.starts_with(&own)
@@ -151,8 +153,9 @@ pub(super) struct Granted {
     pub(super) needs: Vec<PathBuf>,
 }
 
-/// The folders of the server's `PATH` a team's command may use.
-pub(super) fn programs(data: &Path) -> Vec<Granted> {
+/// The folders of the server's `PATH` a team's command may use; `own` the
+/// own folders (see [`commands_write`]).
+pub(super) fn programs(data: &Path, own: &Path) -> Vec<Granted> {
     let Some(path) = std::env::var_os("PATH") else {
         return Vec::new();
     };
@@ -166,7 +169,7 @@ pub(super) fn programs(data: &Path) -> Vec<Granted> {
                 .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_symlink()))
                 .filter_map(|entry| {
                     let target = entry.path().canonicalize().ok()?;
-                    (runs(&target) && !commands_write(&entry.path(), data)).then_some(target)
+                    (runs(&target) && !commands_write(&entry.path(), data, own)).then_some(target)
                 })
                 .filter_map(|target| needed(&target))
                 .filter(|needed| {
@@ -180,7 +183,7 @@ pub(super) fn programs(data: &Path) -> Vec<Granted> {
             needs.sort();
             needs.dedup();
             Granted {
-                written: commands_write(&folder, data),
+                written: commands_write(&folder, data, own),
                 folder,
                 needs,
             }
@@ -244,10 +247,20 @@ pub(super) fn rustup(granted: &[Granted]) -> Option<PathBuf> {
 mod tests {
     use super::*;
 
+    /// A test's commands keep their own folders in the build's folder (`.cargo/config.toml`'s
+    /// Linux `runner`), never in the user's real cache folder.
+    #[test]
+    fn a_tests_own_folders_are_outside_the_users_cache() {
+        let own = own_folders().unwrap();
+        let home = std::env::home_dir().unwrap();
+        assert!(!own.starts_with(home.join(".cache")), "{}", own.display());
+    }
+
     /// A link's package is let in only where it is one; else its file alone.
     #[test]
     fn a_programs_link_lets_in_its_package_or_its_file_alone() {
-        let root = std::env::temp_dir().join(format!("cw-needed-{}", std::process::id()));
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path();
         let file = |path: &str| {
             let path = root.join(path);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -261,7 +274,6 @@ mod tests {
         assert_eq!(needed(&tool), Some(tool.clone()));
         assert_eq!(needed(&npm), Some(root.join("lib/node_modules/npm")));
         assert_eq!(needed(&black), Some(root.join("venvs/black")));
-        std::fs::remove_dir_all(&root).unwrap();
     }
 
     /// The inode mark by the file system: by birth time where one is kept,
@@ -277,34 +289,35 @@ mod tests {
     /// A folder marked by its inode mark alone counts as written.
     #[test]
     fn a_folder_marked_by_its_inode_alone_counts_as_written() {
-        let root = std::env::temp_dir().join(format!("cw-inode-{}", std::process::id()));
-        let (folder, data) = (root.join("work"), root.join("data"));
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path();
+        let (folder, data, own) = (root.join("work"), root.join("data"), root.join("own"));
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::create_dir_all(data.join("commands")).unwrap();
         // Else nothing can be told and all counts as written.
-        std::fs::create_dir_all(own_folders().unwrap()).unwrap();
-        let unmarked = commands_write(&folder, &data);
+        std::fs::create_dir_all(&own).unwrap();
+        let unmarked = commands_write(&folder, &data, &own);
         let name = inode_name(&std::fs::File::open(&folder).unwrap()).unwrap();
         std::fs::write(data.join("commands").join(name), "").unwrap();
-        let marked = commands_write(&folder, &data);
-        std::fs::remove_dir_all(&root).unwrap();
+        let marked = commands_write(&folder, &data, &own);
         assert_eq!((unmarked, marked), (false, true));
     }
 
     /// A folder commands ran in before marks were kept (0.4.1) is told by its
-    /// own folder in the cache alone, and counts as written.
+    /// own folder alone, and counts as written. legacy(0.4.1): remove at
+    /// consolidation.
     #[test]
     fn a_folder_with_its_own_folder_alone_counts_as_written() {
-        let root = std::env::temp_dir().join(format!("cw-own-{}", std::process::id()));
-        let (folder, data) = (root.join("work"), root.join("data"));
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path();
+        let (folder, data, own) = (root.join("work"), root.join("data"), root.join("own"));
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::create_dir_all(data.join("commands")).unwrap();
-        let folder = folder.canonicalize().unwrap();
-        let own = own_folders().unwrap().join(own_name(&folder));
         std::fs::create_dir_all(&own).unwrap();
-        let written = commands_write(&folder, &data);
-        std::fs::remove_dir_all(&own).unwrap();
-        std::fs::remove_dir_all(&root).unwrap();
-        assert!(written);
+        let unmarked = commands_write(&folder, &data, &own);
+        let folder = folder.canonicalize().unwrap();
+        std::fs::create_dir_all(own.join(own_name(&folder))).unwrap();
+        let owned = commands_write(&folder, &data, &own);
+        assert_eq!((unmarked, owned), (false, true));
     }
 }

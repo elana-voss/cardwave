@@ -240,6 +240,7 @@ pub enum Tool {
     Pictures,
     /// Code mode, which is the chat's own since milestone 47 and no longer
     /// offered here; kept for personalities stored before.
+    /// legacy(0.1.0): remove at consolidation.
     Code,
     /// Starting a coding task (`start_coding_task`), this computer's account's alone.
     Coding,

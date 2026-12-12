@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, linesOf, test } from "../test";
+import { expect, linesOf, menuItem, messageTexts, test, toast, toastText } from "../test";
 import { cardFile } from "../card";
 
 // Documents: "Attach picture or document" in the "+" of a chat's message field and "Add a document" in a card's "…"
@@ -17,7 +17,7 @@ const row = (page: Page) => page.locator(".document-row");
 async function give(page: Page, opener: () => Promise<void>, name: string, text: string, line = "Add a document"): Promise<void> {
   const chooser = page.waitForEvent("filechooser");
   await opener();
-  await page.getByRole("menuitem", { name: line, exact: true }).click();
+  await menuItem(page, line).click();
   await (await chooser).setFiles({ name, mimeType: "text/plain", buffer: Buffer.from(text) });
 }
 
@@ -33,7 +33,7 @@ test("a document is added to a chat and to a character, and Knowledge › Docume
   await page.goto("/#/library");
   await page.getByRole("link", { name: "Mira", exact: true }).click();
   await page.getByRole("button", { name: "Start a chat with this message", exact: true }).click();
-  await expect(page.locator(".message .text")).toHaveText(["The lamp is lit."]);
+  await expect(messageTexts(page)).toHaveText(["The lamp is lit."]);
   const attach = "Attach picture or document";
   await give(page, () => page.getByRole("button", { name: "Attach, or let the AI write" }).click(), "Coast notes.txt", "The tide turns at nine.", attach);
   await expect(page.locator(".waiting-attachments .attached-file")).toContainText("Coast notes.txt");
@@ -44,7 +44,7 @@ test("a document is added to a chat and to a character, and Knowledge › Docume
   await page.goto("/#/library");
   await page.locator(".card-row").hover();
   await give(page, () => page.locator(".card-row").getByRole("button", { name: "More" }).click(), "Saltmere.md", "# Saltmere\nA town by the sea.");
-  await expect(page.locator("#toast span")).toHaveText("“Saltmere.md” added to Mira.");
+  await expect(toastText(page)).toHaveText("“Saltmere.md” added to Mira.");
 
   await page.locator("#rail").getByRole("link", { name: "Documents" }).click();
   await expect(page.locator("#rail [aria-current]")).toHaveText("Documents");
@@ -57,10 +57,10 @@ test("a document is added to a chat and to a character, and Knowledge › Docume
   // Delete, and Undo.
   await row(page).first().hover();
   await row(page).first().getByRole("button", { name: "More" }).click();
-  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  await menuItem(page, "Delete").click();
   await expect(row(page)).toHaveCount(1);
-  await expect(page.locator("#toast span")).toHaveText("Document deleted.");
-  await page.locator("#toast").getByRole("button", { name: "Undo" }).click();
+  await expect(toastText(page)).toHaveText("Document deleted.");
+  await toast(page).getByRole("button", { name: "Undo" }).click();
   await expect(row(page)).toHaveCount(2);
 });
 
@@ -75,6 +75,6 @@ test("“Add a document” of Knowledge › Documents asks for a file, then for 
   await owner.click();
   await linesOf(owner).filter({ hasText: /^Mira$/ }).last().click();
   await dialog.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(page.locator("#toast span")).toHaveText("“Harbour.txt” added to Mira.");
+  await expect(toastText(page)).toHaveText("“Harbour.txt” added to Mira.");
   await expect(row(page).filter({ hasText: "Harbour" })).toContainText("For the character Mira");
 });

@@ -6,7 +6,6 @@ returns 124 within seconds and no program from that folder runs on; `timed_out` 
 
 import shutil
 import subprocess
-import sys
 import tempfile
 import time
 from pathlib import Path
@@ -58,8 +57,6 @@ def test_timed_out_names_the_limit_and_the_long_tests():
 
 
 if __name__ == "__main__":
-    for name, test in list(globals().items()):
-        if name.startswith("test_"):
-            test()
-    print("ok")
-    sys.exit(0)
+    import testmain
+
+    testmain.run(globals(), "limited")

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { button, expect, test } from "../test";
+import { button, expect, messageTexts, send, test } from "../test";
 import { cardFile } from "../card";
 
 // The pretend model (crates/cw-provider/src/pretend.rs): a key that begins `sk-cardwave-fake-` is taken for it in
@@ -33,8 +33,6 @@ test("a pretend key sets up the pretend model in first run, and a chat gets its 
   const started = await request.post("/api/chats", { data: { characters: [{ version_id: card.version_id, character: "mira" }] } });
   expect(started.status(), await started.text()).toBe(201);
   await page.goto(`/#/chats/${(await started.json()).chat.id}`);
-  const composer = page.getByLabel("Message", { exact: true });
-  await composer.fill("Hello there.");
-  await composer.press("Enter");
-  await expect(page.locator(".message .text").last()).toHaveText(REPLY);
+  await send(page, "Hello there.");
+  await expect(messageTexts(page).last()).toHaveText(REPLY);
 });

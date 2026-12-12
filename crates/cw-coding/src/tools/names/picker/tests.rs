@@ -66,7 +66,7 @@ fn pick_on(names: &Names, given: &[(&'static str, &[&str])], used: &mut Used) ->
         &mut |_| 0,
     )
     .unwrap();
-    serde_json::from_str(&answer::of(&picked)).unwrap()
+    serde_json::from_str(&answer::of(&picked, true)).unwrap()
 }
 
 fn fresh(names: &Names, given: &[(&'static str, &[&str])]) -> Value {

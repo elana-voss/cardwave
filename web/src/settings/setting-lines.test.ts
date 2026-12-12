@@ -11,8 +11,8 @@ test("the second switch of a runner shows what the server holds when its change 
   let answer!: (settings: unknown) => void;
   vi.mocked(changeSettings).mockReturnValueOnce(new Promise((done) => (answer = done)) as never);
   const attempt = oneAtATime(noticeBox());
-  const watch = settingSwitch(attempt, "Watch", "watch");
-  const recycle = settingSwitch(attempt, "Recycle", "recycle");
+  const watch = settingSwitch(attempt, "Watch", (s) => s.card_folder.watch, (on) => ({ card_folder: { watch: on } }));
+  const recycle = settingSwitch(attempt, "Recycle", (s) => s.card_folder.recycle, (on) => ({ card_folder: { recycle: on } }));
   const held = { card_folder: { watch: true, recycle: false } };
   watch.show({ card_folder: { watch: false, recycle: false } } as never);
   recycle.show(held as never);

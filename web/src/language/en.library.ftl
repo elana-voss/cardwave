@@ -326,6 +326,10 @@ card-pictures-show-all = Show all pictures
 ## importing (library/importing.ts)
 
 importing-why = Why?
+importing-prompts-done = { $failed ->
+    [0] { $count } prompts imported
+   *[other] { $count } prompts: { $imported } imported, { $failed } failed
+}
 
 ## lorebook-entry (lorebook/lorebook-entry.ts)
 
@@ -368,6 +372,7 @@ list-screen-last-seen = { $about }: { $at }
 list-screen-chats = chats
 list-screen-lorebooks = lorebooks
 list-screen-personas = personas
+list-screen-prompts = prompts
 
 sort-filter-sort-and-filter = Sort and filter
 sort-filter-sort = Sort
@@ -444,6 +449,11 @@ importing-some = { $kind ->
         [0] No lorebooks
         [one] 1 lorebook
        *[other] { $count } lorebooks
+    }
+    [prompt] { $count ->
+        [0] No prompts
+        [one] 1 prompt
+       *[other] { $count } prompts
     }
    *[file] { $count ->
         [0] No files
@@ -666,6 +676,102 @@ lorebooks-used-by-in-chats = Used by { $names } · { $count ->
    *[other] in { $count } chats
 }
 lorebooks-not-used = Not used yet
+prompts-default = Default
+prompts-default-line = The card's own texts in their usual order · every card without a prompt goes by it
+prompt-card-about = What the AI is given in this character's chats, and in what order
+prompt-open = Open “{ $name }”
+prompts-entries-on = { $on } of { $count } entries on
+prompts-used-by = { $count ->
+    [0] used by no card
+    [one] used by 1 card
+   *[other] used by { $count } cards
+}
+prompts-delete-ask = Delete “{ $name }”?
+prompts-delete-ask-cards = Delete “{ $name }”? { $count ->
+    [one] Its card goes by Default from then on.
+   *[other] Its { $count } cards go by Default from then on.
+}
+prompts-deleted = “{ $name }” deleted.
+prompts-only-default = Import SillyTavern presets, a JSON file each, several at once, or make your own.
+prompts-couldnt-load = Couldn't load your prompts.
+prompts-search = Search prompts
+prompts-name-or-entry = Name or entry
+prompts-prefer-prompt = Prefer the card's instructions for the AI
+prompts-prefer-instructions = Prefer the card's instructions after the latest messages
+prompts-prefer-hint = Where a card has them, they take the place of the prompt's
+prompts-came = { $count ->
+    [one] 1 entry
+   *[other] { $count } entries
+} · { $on } on
+prompts-renamed = Imported as “{ $name }”: “{ $taken }” was taken
+prompts-refused-text-completion = This is a text completion preset; only chat completion presets have entries.
+prompts-refused-not-a-preset = Not a SillyTavern preset
+prompts-refused-broken = The file could not be read
+prompt-entry = Entry
+prompt-entries-label = Entries
+prompt-entries = Entries · { $on } of { $all } on
+prompt-entries-all = Entries · { $all }
+prompt-new-entry = New entry
+prompt-find-entry = Find an entry
+prompt-no-entry-found = No entry matches
+prompt-head-entry = Entry, in the order the AI reads them
+prompt-head-on = On
+prompt-on = On
+prompt-off = Off
+prompt-drag = Drag to move
+prompt-default-meta = Every card without a prompt
+prompt-default-line = Default can't be changed. Duplicate it to make your own.
+prompt-name = Prompt's name
+prompt-rename = Rename
+prompt-gone = This prompt no longer exists.
+prompt-entry-name = Entry name
+prompt-entry-menu = Entry menu
+prompt-delete-entry = Delete entry
+prompt-main = Instructions for the AI
+prompt-post-history = Instructions after the latest messages
+prompt-special-about = Every prompt has it; it can be emptied and switched off, not deleted.
+prompt-role-system = System
+prompt-role-user = You
+prompt-role-assistant = AI
+prompt-said-as = Said as
+prompt-where = Where
+prompt-in-place = In its place
+prompt-in-chat = In the chat
+prompt-where-hint = In its place: where it stands in the list. In the chat: between the chat's messages, as many back as set below.
+prompt-messages-back = Messages back
+prompt-messages-back-hint = 0: after the newest message. 4: four messages back.
+prompt-text = Text
+prompt-empty = Empty · the AI is told nothing here
+prompt-empty-special = Empty · the AI is told nothing here, unless the card has instructions of its own
+prompt-card-may-replace = Card may replace this
+prompt-may-replace-main = A card's own instructions for the AI take this text's place, while “Prefer the card's instructions for the AI” is on
+prompt-may-replace-post = A card's own instructions after the latest messages take this text's place, while “Prefer the card's instructions after the latest messages” is on
+prompt-off-main = Off for every prompt: “Prefer the card's instructions for the AI” is off
+prompt-off-post = Off for every prompt: “Prefer the card's instructions after the latest messages” is off
+prompt-from-card = From the card
+prompt-from-persona = From your persona
+prompt-from-lorebooks = From the lorebooks
+prompt-from-chat = The chat's messages
+prompt-slot-description = Description
+prompt-slot-personality = Personality
+prompt-slot-scenario = Scenario
+prompt-slot-persona = Persona
+prompt-slot-lorebook = Lorebooks
+prompt-slot-examples = Dialogue examples
+prompt-slot-chat = Chat
+prompt-slot-description-about = The card's description, as written on its page.
+prompt-slot-personality-about = The card's personality, as written on its page.
+prompt-slot-scenario-about = The card's scenario, as written on its page.
+prompt-slot-examples-about = The card's dialogue examples, as written on its page.
+prompt-slot-persona-about = The persona you chat as, as written on its page.
+prompt-slot-lorebook-about = The lorebooks' entries the latest messages call up.
+prompt-slot-chat-about = The chat's messages, the latest last.
+prompt-line-special = { $role } · card may replace
+prompt-line-in-place = { $role } · in its place
+prompt-line-back = { $role } · { $count ->
+    [one] { $count } message back
+   *[other] { $count } messages back
+}
 
 ## lorebook (views/lorebook.ts)
 

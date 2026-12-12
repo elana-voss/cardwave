@@ -326,6 +326,10 @@ card-pictures-show-all = Показать все картинки
 ## importing (library/importing.ts)
 
 importing-why = Почему?
+importing-prompts-done = { $failed ->
+    [0] Импортировано промптов: { $count }
+   *[other] Промптов: { $count }; импортировано: { $imported }, не удалось: { $failed }
+}
 
 ## lorebook-entry (lorebook/lorebook-entry.ts)
 
@@ -368,6 +372,7 @@ list-screen-last-seen = { $about }: { $at }
 list-screen-chats = чатов
 list-screen-lorebooks = лорбуков
 list-screen-personas = персон
+list-screen-prompts = промптов
 
 sort-filter-sort-and-filter = Сортировка и фильтр
 sort-filter-sort = Сортировка
@@ -452,6 +457,13 @@ importing-some = { $kind ->
         [few] { $count } лорбука
         [many] { $count } лорбуков
        *[other] { $count } лорбука
+    }
+    [prompt] { $count ->
+        [0] ни одного промпта
+        [one] { $count } промпт
+        [few] { $count } промпта
+        [many] { $count } промптов
+       *[other] { $count } промпта
     }
    *[file] { $count ->
         [0] ни одного файла
@@ -698,6 +710,110 @@ lorebooks-used-by-in-chats = Используют: { $names } · { $count ->
    *[other] в { $count } чата
 }
 lorebooks-not-used = Пока не используется
+prompts-default = По умолчанию
+prompts-default-line = Собственные тексты карточки в обычном порядке · по нему идёт каждая карточка без промпта
+prompt-card-about = Что получает ИИ в чатах этого персонажа и в каком порядке
+prompt-open = Открыть «{ $name }»
+prompts-entries-on = Включено { $on } из { $count } записей
+prompts-used-by = { $count ->
+    [0] не используется ни одной карточкой
+    [one] используется { $count } карточкой
+    [few] используется { $count } карточками
+    [many] используется { $count } карточками
+   *[other] используется { $count } карточками
+}
+prompts-delete-ask = Удалить «{ $name }»?
+prompts-delete-ask-cards = Удалить «{ $name }»? { $count ->
+    [one] Его { $count } карточка с этого момента идёт по умолчанию.
+    [few] Его { $count } карточки с этого момента идут по умолчанию.
+    [many] Его { $count } карточек с этого момента идут по умолчанию.
+   *[other] Его { $count } карточек с этого момента идут по умолчанию.
+}
+prompts-deleted = «{ $name }» удалён.
+prompts-only-default = Импортируйте пресеты SillyTavern, по JSON-файлу на каждый, несколько сразу, или создайте свой.
+prompts-couldnt-load = Не удалось загрузить ваши промпты.
+prompts-search = Искать промпты
+prompts-name-or-entry = Название или запись
+prompts-prefer-prompt = Предпочитать инструкции карточки для ИИ
+prompts-prefer-instructions = Предпочитать инструкции карточки после последних сообщений
+prompts-prefer-hint = Если они есть у карточки, они заменяют инструкции промпта
+prompts-came = { $count ->
+    [one] Записей: { $count } · включено: { $on }
+    [few] Записей: { $count } · включено: { $on }
+    [many] Записей: { $count } · включено: { $on }
+   *[other] Записей: { $count } · включено: { $on }
+}
+prompts-renamed = Импортирован как «{ $name }»: «{ $taken }» уже занято
+prompts-refused-text-completion = Это пресет text completion; записи есть только у пресетов chat completion.
+prompts-refused-not-a-preset = Не пресет SillyTavern
+prompts-refused-broken = Не удалось прочитать файл
+prompt-entry = Запись
+prompt-entries-label = Записи
+prompt-entries = Записи · включено { $on } из { $all }
+prompt-entries-all = Записи · { $all }
+prompt-new-entry = Новая запись
+prompt-find-entry = Найти запись
+prompt-no-entry-found = Нет подходящих записей
+prompt-head-entry = Запись, в порядке, в котором их читает ИИ
+prompt-head-on = Вкл.
+prompt-on = Вкл.
+prompt-off = Выкл.
+prompt-drag = Перетащите, чтобы переместить
+prompt-default-meta = Каждая карточка без промпта
+prompt-default-line = Default нельзя изменить. Сделайте копию, чтобы создать свой.
+prompt-name = Название промпта
+prompt-rename = Переименовать
+prompt-gone = Этого промпта больше нет.
+prompt-entry-name = Название записи
+prompt-entry-menu = Меню записи
+prompt-delete-entry = Удалить запись
+prompt-main = Инструкции для ИИ
+prompt-post-history = Инструкции после последних сообщений
+prompt-special-about = Она есть в каждом промпте; её можно очистить и выключить, но не удалить.
+prompt-role-system = Система
+prompt-role-user = Вы
+prompt-role-assistant = ИИ
+prompt-said-as = От имени
+prompt-where = Где
+prompt-in-place = На своём месте
+prompt-in-chat = В чате
+prompt-where-hint = На своём месте: где запись стоит в списке. В чате: между сообщениями чата, на столько назад, сколько указано ниже.
+prompt-messages-back = Сообщений назад
+prompt-messages-back-hint = 0: после самого нового сообщения. 4: четыре сообщения назад.
+prompt-text = Текст
+prompt-empty = Пусто · здесь ИИ ничего не сообщается
+prompt-empty-special = Пусто · здесь ИИ ничего не сообщается, если у карточки нет своих инструкций
+prompt-card-may-replace = Карточка может заменить это
+prompt-may-replace-main = Собственные инструкции карточки для ИИ заменяют этот текст, пока включено «Предпочитать инструкции карточки для ИИ»
+prompt-may-replace-post = Собственные инструкции карточки после последних сообщений заменяют этот текст, пока включено «Предпочитать инструкции карточки после последних сообщений»
+prompt-off-main = Выключено для всех промптов: «Предпочитать инструкции карточки для ИИ» выключено
+prompt-off-post = Выключено для всех промптов: «Предпочитать инструкции карточки после последних сообщений» выключено
+prompt-from-card = Из карточки
+prompt-from-persona = Из вашей персоны
+prompt-from-lorebooks = Из лорбуков
+prompt-from-chat = Сообщения чата
+prompt-slot-description = Описание
+prompt-slot-personality = Характер
+prompt-slot-scenario = Сценарий
+prompt-slot-persona = Персона
+prompt-slot-lorebook = Лорбуки
+prompt-slot-examples = Примеры диалогов
+prompt-slot-chat = Чат
+prompt-slot-description-about = Описание карточки, как написано на её странице.
+prompt-slot-personality-about = Характер карточки, как написано на её странице.
+prompt-slot-scenario-about = Сценарий карточки, как написано на её странице.
+prompt-slot-examples-about = Примеры диалога карточки, как написано на её странице.
+prompt-slot-persona-about = Персона, от лица которой вы общаетесь, как написано на её странице.
+prompt-slot-lorebook-about = Записи лорбуков, которые вызывают последние сообщения.
+prompt-slot-chat-about = Сообщения чата, последнее — в конце.
+prompt-line-special = { $role } · карточка может заменить
+prompt-line-in-place = { $role } · на своём месте
+prompt-line-back = { $role } · { $count ->
+    [one] { $count } сообщение назад
+    [few] { $count } сообщения назад
+    [many] { $count } сообщений назад
+   *[other] { $count } сообщения назад
+}
 
 ## lorebook (views/lorebook.ts)
 

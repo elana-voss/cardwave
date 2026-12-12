@@ -1,9 +1,9 @@
 // A lorebook's editor, one screen for a lorebook of the library (`#/library/lorebooks/{id}[/{reference}|/new]`,
 // path "Lorebooks / [name]") and a card's own (`#/library/{card}/lorebook[...]`, or `…/{card}/lorebook.ID[...]`
 // for one that is not the card's first; path "Characters / [card] / [name] · this card's own"): its entries
-// listed and searched at the right, the one chosen in the middle. The screen stays from one entry to the next
+// listed and searched at the right (the panel of ../entry-panel.ts), the one chosen in the middle. The screen stays from one entry to the next
 // (`View.moved`), keeping the list's place, the focus and the notice. From 960 px down list and entry are screens
-// of their own, by app/lorebook.css alone (`.at-entry`).
+// of their own, by app/entry-editor.css alone (`.at-entry`, ../entry-address.ts).
 //
 // The entry's column, saved part by part as it is left, is ../lorebook/lorebook-entry.ts's; the header's AI tools for the
 // whole lorebook are ../lorebook/lore-tools.ts's. A switch in the list is saved at once. The event `lorebook` (of one of
@@ -17,16 +17,17 @@ import { changeLorebook, describeLorebook, exportLorebook, getLorebookEdit, type
 import { setOff } from "../off";
 import type { EditEntry } from "../api/generated/EditEntry";
 import type { LorebookEdit } from "../api/generated/LorebookEdit";
-import { announce, crumbs, el, failure, headButton, newest, noticeBox, oneAtATime, reason, searchField, switchBox, titled, type View } from "../dom";
+import { announce, crumbs, el, failure, headButton, newest, noticeBox, oneAtATime, reason, switchBox, titled, type Child, type View } from "../dom";
+import { entryPanel, panelLine } from "../entry-panel";
 import { menu } from "../dialogs";
-import { entryOf, matches, NEW } from "../lorebook/entry";
-import { icon } from "../icons";
+import { matches, NEW } from "../lorebook/entry";
+import { atEntry, entryMoved, entryOf } from "../entry-address";
 import { archiveLine, deleteLine, exported, starButton, undoable } from "../library/library-actions";
 import { lorebookAddress, ownLines } from "../card/lore-own";
 import { loreTools } from "../lorebook/lore-tools";
 import { libraryNames } from "../lorebook/known-by";
 import { aboutDialog } from "../lorebook/lorebook-dialog";
-import { address, current, drawEntry, linkOf, saveEntry, under, type Book } from "../lorebook/lorebook-entry";
+import { address, current, drawEntry, saveEntry, under, type Book } from "../lorebook/lorebook-entry";
 import { wording } from "../language/language";
 import { cardTitle } from "../card-title";
 
@@ -40,6 +41,8 @@ interface Editor extends Book {
   marks: HTMLElement;
   counted: HTMLElement;
   add: HTMLButtonElement;
+  /** Puts lines in the list, the focus kept on its line (../entry-panel.ts). */
+  draw: (...shown: Child[]) => void;
   /** What the list is searched for. */
   asked: { q: string };
   /** The readings of the lorebook: one answered after a later one is not taken. */
@@ -71,12 +74,10 @@ export function lorebookView(of: LoreOf): View {
     onConnected: () => void reread(b),
     left: () => b.leaving.abort(),
     // From one entry of the lorebook to the next, the screen stays.
-    moved() {
-      if (location.hash !== b.base && !location.hash.startsWith(`${b.base}/`)) return false;
-      b.at = entryOf(location.hash);
+    moved: entryMoved(b.base, (entry) => {
+      b.at = entry;
       show(b);
-      return true;
-    },
+    }),
   };
 }
 
@@ -100,17 +101,16 @@ function editor(of: LoreOf): Editor {
     bar,
     column,
   );
-  const counted = el("span", { className: "label panel-label" }, wording("lorebook-entries"));
-  const add = setOff(el("button", { type: "button", className: "btn btn-quiet btn-fit", onclick: () => (location.hash = address(b, NEW)) }, icon("plus", 16), wording("lorebook-new-entry")), wording("off-wait"));
-  const lines = el("ul", { className: "rows-plain" });
-  const panel = el(
-    "aside",
-    { className: "lore-entries side-panel bb flex f-col g-12", ariaLabel: wording("lorebook-entries") },
-    el("div", { className: "flex ai-c jc-sb" }, counted, add),
-    searchField(wording("lorebook-find-an-entry"), wording("lorebook-find-an-entry"), asked, () => drawLines(b), "w100 bb"),
-    el("div", { className: "entry-heads flex jc-sb", ariaHidden: "true" }, el("span", { className: "meta fs-caption" }, wording("lorebook-entry")), el("span", { className: "meta fs-caption" }, wording("lorebook-on"))),
-    lines,
-  );
+  const words = {
+    label: wording("lorebook-entries"),
+    add: wording("lorebook-new-entry"),
+    find: wording("lorebook-find-an-entry"),
+    entry: wording("lorebook-entry"),
+    on: wording("lorebook-on"),
+  };
+  const shared = entryPanel("lore-entries", words, asked, () => (location.hash = address(b, NEW)), () => drawLines(b));
+  shared.counted.textContent = wording("lorebook-entries");
+  setOff(shared.add, wording("off-wait"));
   const b: Editor = {
     of,
     base,
@@ -122,12 +122,13 @@ function editor(of: LoreOf): Editor {
     queue: Promise.resolve(),
     leaving: new AbortController(),
     proposed: new Map(),
-    node: el("section", { className: "lorebook flex" }, page, panel),
+    node: el("section", { className: "lorebook entry-editor flex" }, page, shared.panel),
     page,
     notice,
     bar,
     column,
-    lines,
+    lines: shared.lines,
+    draw: shared.draw,
     attempt: oneAtATime(notice),
     reload: () => reload(b),
     show: () => show(b),
@@ -139,8 +140,8 @@ function editor(of: LoreOf): Editor {
     name,
     about,
     marks,
-    counted,
-    add,
+    counted: shared.counted,
+    add: shared.add,
     asked,
     readings: newest(),
     unread: null,
@@ -193,14 +194,14 @@ function entryLine(b: Editor, entry: EditEntry): HTMLElement {
   };
   const link = el("a", { className: "entry-link ink-link item-text", href: address(b, entry.reference) }, el("span", { className: "entry-label item-label" }, entry.label), el("span", { className: "meta ellipsis" }, under(b, entry)));
   link.dataset.reference = entry.reference;
-  return el("li", { className: "entry-line item row item-side item-line g-10" }, link, toggle);
+  return panelLine(entry.reference, link, toggle);
 }
 
 /** The line of the new entry while it is named: "New entry", marked. */
 function newLine(b: Editor): HTMLElement {
   const link = el("a", { className: "entry-link ink-link item-text", href: address(b, NEW) }, el("span", { className: "entry-label item-label" }, wording("lorebook-new-entry")));
   link.dataset.reference = NEW;
-  return el("li", { className: "entry-line item row item-side item-line g-10" }, link);
+  return panelLine(NEW, link, null);
 }
 
 /** Draws the list anew: the entries the search leaves, with the one in view marked. */
@@ -208,18 +209,10 @@ function drawLines(b: Editor): void {
   if (!b.book) return;
   const found = b.book.entries.filter((entry) => matches(entry, b.asked.q));
   const none = b.book.entries.length === 0 ? wording("lorebook-no-entries-yet") : wording("lorebook-no-entry-found");
-  // The focus stays on the line it was on, on its link or its switch: the lines are drawn anew after a change
-  // made in another window too.
-  const had = document.activeElement;
-  const focused = had instanceof HTMLElement && b.lines.contains(had) ? had.closest("li")?.querySelector<HTMLElement>(".entry-link")?.dataset.reference : undefined;
-  const onSwitch = had instanceof HTMLElement && had.matches(".switch");
-  // A new entry being named has its line at the end, where it is kept, marked as the one in view.
-  const adding = b.at === NEW ? [newLine(b)] : [];
-  b.lines.replaceChildren(...found.map((entry) => entryLine(b, entry)), ...(found.length === 0 && !adding.length ? [el("li", { className: "meta none" }, none)] : []), ...adding);
-  if (focused !== undefined) {
-    const link = linkOf(b, focused);
-    (onSwitch ? link?.parentElement?.querySelector<HTMLElement>(".switch") : link)?.focus();
-  }
+  // A new entry being named has its line at the end, where it is kept, marked as the one in view. The focus
+  // stays on its line (`draw`): the lines are drawn anew after a change made in another window too.
+  const adding = b.at === NEW;
+  b.draw(...found.map((entry) => entryLine(b, entry)), found.length === 0 && !adding && el("li", { className: "meta none" }, none), adding && newLine(b));
   mark(b);
 }
 
@@ -231,7 +224,7 @@ function mark(b: Editor): void {
 
 /** Shows the entry the address names: its line marked, and its column. */
 function show(b: Editor): void {
-  b.node.classList.toggle("at-entry", b.at !== null);
+  atEntry(b.node, b.at);
   // Drawn anew, not only marked: the new entry's line comes and goes with its address.
   drawLines(b);
   drawEntry(b);

@@ -1,23 +1,18 @@
 //! A card's texts with their history (section 3.3.4): every text block (an
-//! element of the card's with a `text`) keeps its earlier drafts in a
-//! `revision`, in the card's `user/` files. [`record`] adds a draft of each
-//! block a change made or gave other words (not other modes alone); the newest draft is the text as it is, so a
-//! block taken out of the card still has its last words there. A block whose
-//! newest draft is not how it read before (it never had one, or it came with
-//! drafts of other wordings) is given one of that first (at `since`, as
-//! "imported"): an imported card's texts get drafts only once they change.
-//! [`only_history`] is the history alone, for a card exported with it;
-//! [`adopt`] gives blocks the history another document has of them (a
-//! lorebook moved back into its card from the library): words the history
-//! already ends in get no draft again.
+//! element with a `text`) keeps its earlier drafts in a `revision`, in the
+//! card's `user/` files. [`record`] adds a draft of each block a change made
+//! or reworded (not other modes alone); the newest draft is the text as it is,
+//! so a block taken out still has its last words there. A block whose newest
+//! draft is not how it read before is first given one (at `since`, as
+//! "imported"). [`only_history`] is the history alone, for an export with it;
+//! [`adopt`] gives blocks another document's history of them (a lorebook moved
+//! back into its card): words the history already ends in get no draft again.
 //!
 //! Beyond the spec, a draft says what made it in `made`: "imported", "edited",
-//! "restored", "translated" or the AI tool's key (`made_by`). A text an imported
-//! pin stands in for is edited in the pinned draft (edit.rs): `record` gives
-//! that draft its words back and pins the new one, which then stands in. A
-//! new revision goes into [`FILE`]; one a card brought is added to where it
-//! stands, as an ID may be in one file only. [`list`] is a text's drafts as
-//! its "Earlier drafts" shows them, with the greetings taken out of the card.
+//! "restored", "translated" or the AI tool's key (`made_by`). An imported pin's
+//! text is edited in the pinned draft (edit.rs; [`record`] says how). A new
+//! revision goes into [`FILE`], one a card brought stays where it stands (an
+//! ID is in one file only). [`list`] is a text's "Earlier drafts".
 
 use std::collections::BTreeMap;
 
@@ -34,7 +29,7 @@ use crate::Document;
 pub const FILE: &str = "user/0001_revision.toml";
 
 /// What made a draft, as `made` says it.
-pub(crate) const IMPORTED: &str = "imported";
+pub const IMPORTED: &str = "imported";
 pub const EDITED: &str = "edited";
 pub const RESTORED: &str = "restored";
 pub const TRANSLATED: &str = "translated";
@@ -144,7 +139,9 @@ fn draft(at: i64, made: &str, block: &Table, pinned: bool) -> anyhow::Result<tom
 /// `made` at `now`. A block with no drafts yet is first given one of how it
 /// read in `before`, as imported at `since`. Without `before` (a card just
 /// made) every block of `after` gets its first draft. A file is written anew
-/// only where a draft is added to it.
+/// only where a draft is added to it. A text an imported pin stands in for
+/// is edited in the pinned draft (edit.rs): this gives that draft its words
+/// back and pins the new one, which then stands in.
 pub fn record(
     files: &mut Vec<(String, String)>,
     before: Option<&Document>,
@@ -454,6 +451,7 @@ fn payload_at<'a>(document: &'a Document, reference: &str, at: usize) -> Option<
 
 /// Gives each pinned draft in `files` the words it has in `from`, the same card's files as a later version of
 /// an older build had them: that build edited a text a pin stands in for in the pinned draft.
+/// legacy(0.1.0): remove at consolidation.
 pub fn take_pins(files: &mut [(String, String)], from: &Document) -> anyhow::Result<()> {
     let Some(revisions) = from.root.get("revision").and_then(Value::as_table) else {
         return Ok(());

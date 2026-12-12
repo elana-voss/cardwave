@@ -1,25 +1,18 @@
 //! A lorebook as its editor shows it ([`entries`]), and an edit written back
 //! into its files: an entry changed ([`change`]), added ([`add`]), taken out
 //! ([`remove`]) and put back ([`restore`]), and the lorebook's name and
-//! description ([`describe`]); [`empty`] is the file of a lorebook made from
-//! scratch. The files are a library lorebook's one text split by [`files_of`]
-//! (its entries' history apart, joined again by [`joined`]) or a card's, with
-//! the lorebook named (`lorebook.ID`); a block is changed in the file that has
-//! it. Moving a card's own into the library and back is `moving.rs`.
+//! description ([`describe`]); [`empty`] is a new lorebook's file. The files
+//! are a library lorebook's one text split by [`files_of`] (joined again by
+//! [`joined`]) or a card's, given with what they read as; a block is changed in
+//! the file that has it. A card's own moved to the library and back: `moving.rs`.
 //!
-//! An edit is made in the files as they are written, with `toml_edit` through
-//! `set`, `set_list` and `find` of `edit.rs`. Only a key whose value differs
-//! from what the entry reads as is written, and every key the editor does not
-//! show (`priority`, `sticky`, `role`, …) stays; a key that would say what
-//! holds without it (`enabled = true`, a probability of 100) is taken out.
-//! Every function answers with the files and the document they read as, after
-//! it has checked that the entry reads as it was asked.
-//!
-//! [`EditEntry`] is an entry read as the prompt reads it (`mapping::lore_entry`);
-//! its secondary keywords are those that count (`selective`), and `scan_depth`
-//! is 0 where the lorebook's own counts. An entry taken out is answered as
-//! [`RemovedEntry`], all that puts it back; a new entry's ID is its lorebook's
-//! with its name, never one in use, listed, with a history kept or `taken`.
+//! An edit is made in the files as written (`toml_edit`, through `edit.rs`):
+//! only a key whose value differs is written, every key the editor does not
+//! show stays, one that says what holds without it is taken out. Each answers
+//! the files and what they read as, the entry checked to read as asked.
+//! [`EditEntry`] is an entry as the prompt reads it (`mapping::lore_entry`),
+//! `scan_depth` 0 where the lorebook's counts; [`RemovedEntry`] puts one back;
+//! a new entry's ID is its lorebook's with its name, never one in use or `taken`.
 
 use std::collections::HashSet;
 
@@ -32,7 +25,7 @@ use toml::{Table, Value};
 use toml_edit::{DocumentMut, Item, TableLike};
 use ts_rs::TS;
 
-use crate::edit::{find, set, set_list};
+use crate::edit::{Edited, find, set, set_list};
 use crate::mapping::{self, lore_name};
 use crate::{Document, drafts, free_id, one_line, plain, slug_or, split_reference, strings};
 
@@ -151,12 +144,6 @@ pub struct RemovedEntry {
     pub toml: String,
     /// Where it stood among the lorebook's entries, from 0.
     pub position: u32,
-}
-
-/// A lorebook's files after an edit, with the document they read as.
-pub struct Rewritten {
-    pub files: Vec<(String, String)>,
-    pub document: Document,
 }
 
 /// Reads a lorebook's one file.
@@ -423,7 +410,7 @@ fn write_known_by(block: &mut dyn TableLike, known: &KnownBy) {
 /// A lorebook's files, open for an edit: a library lorebook's (`files_of`) or
 /// a card's. A block is changed in the one file that has it; a new entry goes
 /// into the file of the lorebook's own block.
-struct Open {
+struct Open<'d> {
     /// Each file's name, and its text as it was given.
     names: Vec<String>,
     given: Vec<String>,
@@ -431,7 +418,7 @@ struct Open {
     /// How each file is written when nothing was changed in it.
     untouched: Vec<String>,
     /// What the files read as when they were opened.
-    document: Document,
+    document: &'d Document,
     /// The lorebook, `lorebook.ID`, and its ID.
     book: String,
     id: String,
@@ -439,9 +426,10 @@ struct Open {
     listed: Vec<String>,
 }
 
-impl Open {
-    fn of(files: &[(String, String)], book: &str) -> anyhow::Result<Self> {
-        let document = Document::parse(files)?;
+impl<'d> Open<'d> {
+    /// The lorebook `book` of `parsed`.
+    fn of(parsed: &'d Edited, book: &str) -> anyhow::Result<Self> {
+        let Edited { files, document } = parsed;
         let id = split_reference(book)
             .filter(|(kind, _)| *kind == "lorebook" && document.lookup(book).is_some())
             .ok_or(NotFound("lorebook"))?
@@ -515,7 +503,7 @@ impl Open {
 
     /// The ID of the entry `reference`, if the lorebook lists it and has it.
     fn entry<'a>(&self, reference: &'a str) -> anyhow::Result<&'a str> {
-        let listed = mapping::entries(&self.document, &self.book).contains(&reference);
+        let listed = mapping::entries(self.document, &self.book).contains(&reference);
         let id = split_reference(reference).filter(|(kind, _)| listed && *kind == "lore");
         Ok(id.ok_or(NotFound("lorebook entry"))?.1)
     }
@@ -580,7 +568,7 @@ impl Open {
     }
 
     /// The files as they are now, read anew; one the edit did not change as it was given.
-    fn finish(self) -> anyhow::Result<Rewritten> {
+    fn finish(self) -> anyhow::Result<Edited> {
         let mut files = Vec::new();
         let opened = self.files.into_iter().zip(self.untouched);
         for ((name, given), (file, untouched)) in self.names.into_iter().zip(self.given).zip(opened)
@@ -595,13 +583,13 @@ impl Open {
             )
             .with("what", "lorebook_change_breaks"),
         )?;
-        Ok(Rewritten { files, document })
+        Ok(Edited { files, document })
     }
 
     /// The files as they are now, read anew, with the entry `expected` as it
     /// reads there, which has to be as `expected` says: an edit that the files
     /// do not take as asked is refused.
-    fn finish_as(self, expected: &EditEntry) -> anyhow::Result<(Rewritten, EditEntry)> {
+    fn finish_as(self, expected: &EditEntry) -> anyhow::Result<(Edited, EditEntry)> {
         let book = self.book.clone();
         let rewritten = self.finish()?;
         let read = EditEntry::of(&rewritten.document, &expected.reference);
@@ -674,18 +662,18 @@ pub fn entries(document: &Document, book: &str) -> Vec<EditEntry> {
         .collect()
 }
 
-/// Makes `change` to the entry `reference` of the lorebook `book` in `files`.
+/// Makes `change` to the entry `reference` of the lorebook `book` in `parsed`.
 /// No files where the entry reads so already: they stay as they are. Answers
 /// with the entry as it reads then.
 pub fn change(
-    files: &[(String, String)],
+    parsed: &Edited,
     book: &str,
     reference: &str,
     change: &EntryChange,
-) -> anyhow::Result<(Option<Rewritten>, EditEntry)> {
-    let mut open = Open::of(files, book)?;
+) -> anyhow::Result<(Option<Edited>, EditEntry)> {
+    let mut open = Open::of(parsed, book)?;
     let id = open.entry(reference)?;
-    let before = EditEntry::of(&open.document, reference);
+    let before = EditEntry::of(open.document, reference);
     let after = before.with(change)?;
     if after == before {
         return Ok((None, before));
@@ -695,18 +683,18 @@ pub fn change(
     Ok((Some(rewritten), entry))
 }
 
-/// Adds an entry that begins with `change` to the lorebook `book` in `files`,
+/// Adds an entry that begins with `change` to the lorebook `book` in `parsed`,
 /// as its last. Its ID is the lorebook's with its name, with a number behind
 /// it where that is an entry's already (or was, and has its history kept) or
 /// `taken` says so of its reference. Refused: an entry without a name.
 /// Answers with the entry too.
 pub fn add(
-    files: &[(String, String)],
+    parsed: &Edited,
     book: &str,
     change: &EntryChange,
     taken: impl Fn(&str) -> bool,
-) -> anyhow::Result<(Rewritten, EditEntry)> {
-    let mut open = Open::of(files, book)?;
+) -> anyhow::Result<(Edited, EditEntry)> {
+    let mut open = Open::of(parsed, book)?;
     let mut after = EditEntry::blank().with(change)?;
     ensure!(
         !after.name.is_empty(),
@@ -724,15 +712,15 @@ pub fn add(
     open.finish_as(&after)
 }
 
-/// Takes the entry `reference` out of the lorebook `book` in `files`: its
+/// Takes the entry `reference` out of the lorebook `book` in `parsed`: its
 /// block, unless another lorebook of the card lists it too, and its line in
 /// the lorebook's list. Answers with what puts it back.
 pub fn remove(
-    files: &[(String, String)],
+    parsed: &Edited,
     book: &str,
     reference: &str,
-) -> anyhow::Result<(Rewritten, RemovedEntry)> {
-    let mut open = Open::of(files, book)?;
+) -> anyhow::Result<(Edited, RemovedEntry)> {
+    let mut open = Open::of(parsed, book)?;
     let id = open.entry(reference)?;
     let block = match open.listed_elsewhere().contains(reference) {
         true => open.copy(id),
@@ -755,18 +743,18 @@ pub fn remove(
     Ok((open.finish()?, removed))
 }
 
-/// Puts an entry that was taken out back into the lorebook `book` in `files`,
+/// Puts an entry that was taken out back into the lorebook `book` in `parsed`,
 /// at its place among the entries, or as the last where there are fewer now.
 /// Refused: what is no entry's block, and an entry whose ID is another's by
 /// now; one another lorebook of the card lists is listed again as it stands
 /// there. Answers with the entry too.
 pub fn restore(
-    files: &[(String, String)],
+    parsed: &Edited,
     book: &str,
     removed: &RemovedEntry,
-) -> anyhow::Result<(Rewritten, EditEntry)> {
+) -> anyhow::Result<(Edited, EditEntry)> {
     const NO_ENTRY: &str = "this is no lorebook entry that was taken out";
-    let mut open = Open::of(files, book)?;
+    let mut open = Open::of(parsed, book)?;
     let alone: DocumentMut = removed
         .toml
         .parse()
@@ -838,21 +826,21 @@ pub fn empty(name: &str, description: &str) -> String {
     )
 }
 
-/// Writes what the lorebook `book` in `files` says of itself: its `name`, and
+/// Writes what the lorebook `book` in `parsed` says of itself: its `name`, and
 /// its `description`, which is no line where it is empty. What is `None`
 /// stays. `None` where the lorebook says so already: the files stay as they are.
 pub fn describe(
-    files: &[(String, String)],
+    parsed: &Edited,
     book: &str,
     name: Option<&str>,
     description: Option<&str>,
     numbers: [Option<u32>; 2],
-) -> anyhow::Result<Option<Rewritten>> {
-    let mut open = Open::of(files, book)?;
+) -> anyhow::Result<Option<Edited>> {
+    let mut open = Open::of(parsed, book)?;
     let book = open.document.lookup(&open.book);
     let was_called = book.and_then(|book| book.get("name")?.as_str());
     let was_called = was_called.unwrap_or("").to_string();
-    let was_described = crate::lore::description(&open.document, &open.book);
+    let was_described = crate::lore::description(open.document, &open.book);
     let mut changed = false;
     if let Some(name) = name.filter(|name| *name != was_called) {
         set(open.lorebook()?, "name", name);
@@ -867,7 +855,7 @@ pub fn describe(
     for (key, number) in ["scan-depth", "token-budget"].into_iter().zip(numbers) {
         let Some(number) = number else { continue };
         let new = Some(i64::from(number)).filter(|n| *n > 0);
-        if book_number(&open.document, &open.book, key).map(i64::from) != new {
+        if book_number(open.document, &open.book, key).map(i64::from) != new {
             put(open.lorebook()?, key, new.map(Into::into));
             changed = true;
         }
@@ -905,7 +893,8 @@ text = "Y."
     #[test]
     fn an_entry_removed_from_one_lorebook_stays_in_another_that_lists_it_and_comes_back() {
         let files = vec![(FILE.to_string(), TWO.to_string())];
-        let (rewritten, removed) = remove(&files, "lorebook.a", "lore.x").unwrap();
+        let (rewritten, removed) =
+            remove(&Edited::read(files).unwrap(), "lorebook.a", "lore.x").unwrap();
         assert_eq!(
             mapping::entries(&rewritten.document, "lorebook.a"),
             ["lore.y"]
@@ -914,7 +903,7 @@ text = "Y."
             mapping::entries(&rewritten.document, "lorebook.b"),
             ["lore.x"]
         );
-        let (back, _) = restore(&rewritten.files, "lorebook.a", &removed).unwrap();
+        let (back, _) = restore(&rewritten, "lorebook.a", &removed).unwrap();
         assert_eq!(
             mapping::entries(&back.document, "lorebook.a"),
             ["lore.x", "lore.y"]

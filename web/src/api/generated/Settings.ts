@@ -2,6 +2,7 @@
 import type { CardFolder } from "./CardFolder";
 import type { CodingTeam } from "./CodingTeam";
 import type { Companion } from "./Companion";
+import type { Experimental } from "./Experimental";
 import type { ExportFormat } from "./ExportFormat";
 import type { SetupDownload } from "./SetupDownload";
 import type { Style } from "./Style";
@@ -97,4 +98,17 @@ own_css: string,
  * Whether each new reply of a character in a roleplay is edited for its
  * prose after it is written (FairCopy, `cw_chat::after`); off at first.
  */
-fair_copy: boolean, };
+fair_copy: boolean, 
+/**
+ * Whether the card's system prompt replaces the text of its prompt
+ * preset's main entry, where the entry lets it (`cw_chat::prompt_presets`); on at first.
+ */
+prefer_card_prompt: boolean, 
+/**
+ * The same for the card's post-history instructions; on at first.
+ */
+prefer_card_instructions: boolean, 
+/**
+ * The experimental features (NODES, `docs/nodes-spec.md` 11 and 13).
+ */
+experimental: Experimental, };

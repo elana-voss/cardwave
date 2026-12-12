@@ -73,7 +73,6 @@ impl Setup {
                         .into(),
                 },
                 path: WEIGHTS.into(),
-                unpack: None,
             }],
             ears: Ears::Whisper,
         }
@@ -85,7 +84,6 @@ impl Setup {
             parts: vec![Part {
                 file,
                 path: WEIGHTS.into(),
-                unpack: None,
             }],
             ears: Ears::StandIn {
                 says: says.into(),

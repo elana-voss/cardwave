@@ -4,7 +4,7 @@
 // `menuDeleting`: a line's "…" whose last line asks so).
 //
 // Traps: a menu that would be cut off places itself in the window (`float`) and closes when the window changes
-// its size or what its button stands in scrolls; every other menu is kept inside the window as it opens and as the
+// its size or what its button stands in scrolls it out of view (a scroll that keeps it in view takes the menu along); every other menu is kept inside the window as it opens and as the
 // window changes its size (`fit`); a dialog stands in its screen and goes with it.
 import { icon, type IconName } from "./icons";
 import { type Child, closeButton, el, noticeBox, oneAtATime } from "./dom";
@@ -46,6 +46,8 @@ export interface MenuItem {
   narrow?: boolean;
   /** The line begins a group of this name, which stands over it, under a rule unless the menu begins with it. */
   group?: string;
+  /** The group's name stands only in a narrow window (`.narrow-only`): what the page's head shows in a wide one. */
+  groupNarrow?: boolean;
   /** The line is one choice of several, and whether it is the one made: that one is semibold and has a tick at its right. */
   chosen?: boolean;
   /** Why the line cannot be picked now: it is greyed, a press on it does nothing, and this stands in grey under its name. */
@@ -120,7 +122,7 @@ function menuItems(items: MenuItem[], shut: (back: boolean) => void): { list: HT
       if (rule) rule.hidden = items.slice(0, at).every((item) => item.hidden);
     });
   offs();
-  const parted = items.flatMap((item, at) => [rules[at], item.group !== undefined && el("div", { className: "menu-group sec", role: "presentation" }, item.group), lines[at]]);
+  const parted = items.flatMap((item, at) => [rules[at], item.group !== undefined && el("div", { className: item.groupNarrow ? "menu-group sec narrow-only" : "menu-group sec", role: "presentation" }, item.group), lines[at]]);
   const list = el("div", { className: "pop", role: "menu" }, ...parted);
   /** The lines to pick from that the window shows: one of a narrow window alone is not there in a wide one. */
   const shown = () => lines.filter((line) => !isOff(line) && line.getClientRects().length > 0);
@@ -213,8 +215,8 @@ const MENU_GAP = 6;
  * places itself in the window: under the button, from its left edge on, or
  * with `"end"` back from its right edge, and all of it inside the window. That
  * is for a button whose surroundings would cut a menu off, as the rail does;
- * it closes when the button moves away from over it: the window changes its
- * size, or what the button stands in scrolls. A menu that stands in its page
+ * it closes when the window changes its size, or when what the button stands in
+ * scrolls it out of view; a scroll that keeps it in view takes the menu along. A menu that stands in its page
  * has the page move as far as shows all of it.
  */
 export function menuOn(button: HTMLButtonElement, items: MenuItem[], float: boolean | "end" = false): HTMLElement {
@@ -234,11 +236,18 @@ export function menuOn(button: HTMLButtonElement, items: MenuItem[], float: bool
       window.addEventListener("resize", refit, { signal: shut });
     }
     if (float) {
-      const at = button.getBoundingClientRect();
-      place(list, float === "end" ? at.right - list.getBoundingClientRect().width : at.left, at.bottom + MENU_GAP);
+      const follow = () => {
+        const at = button.getBoundingClientRect();
+        place(list, float === "end" ? at.right - list.getBoundingClientRect().width : at.left, at.bottom + MENU_GAP);
+      };
+      follow();
       window.addEventListener("resize", () => open(false), { signal: shut });
+      // A scroll that keeps the button in view (a reply's text scrolling the chat to its bottom) takes the menu along.
       const scrolled = (event: Event) => {
-        if ((event.target as Node).contains(button)) open(false);
+        const target = event.target as Node;
+        if (!target.contains(button)) return;
+        if (inView(button, target instanceof Element ? target.getBoundingClientRect() : null)) follow();
+        else open(false);
       };
       document.addEventListener("scroll", scrolled, { signal: shut, capture: true });
     }
@@ -361,7 +370,8 @@ export function askFirst(place: HTMLElement, question: string, yes: string, acti
 /**
  * Asks as `askFirst` does, on a line of its own under the row that holds `tools` (a list's line), so the row's
  * name stays whole: the tools hide meanwhile, and Cancel takes the line away, shows them again and gives the
- * focus back to `opener`, the button the ask was begun from.
+ * focus back to `opener`, the button the ask was begun from. The line is right-aligned; the prompts' list makes it
+ * a grey band (app/prompts.css).
  */
 export function askUnder(tools: HTMLElement, opener: HTMLElement, question: string, yes: string, action: () => void): void {
   const asking = el("div", { className: "confirm flex ai-c jc-e g-8" });
@@ -428,6 +438,13 @@ function fit(list: HTMLElement, under: boolean): void {
   list.style.right = "";
   const { left } = list.getBoundingClientRect();
   if (left < MENU_EDGE) list.style.right = `${left - MENU_EDGE}px`;
+}
+
+/** Whether any of `node` shows inside `area`, the window where it is null. */
+function inView(node: HTMLElement, area: DOMRect | null): boolean {
+  const at = node.getBoundingClientRect();
+  const { top, bottom, left, right } = area ?? { top: 0, left: 0, bottom: innerHeight, right: innerWidth };
+  return at.bottom > top && at.top < bottom && at.right > left && at.left < right;
 }
 
 /** Puts a menu that stands in the window by itself where its corner is at `left` and `top`, or as near as leaves all of it inside the window. */

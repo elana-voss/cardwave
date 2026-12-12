@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from "@playwright/test";
-import { expect, test } from "../test";
+import { expect, messages, test } from "../test";
 import { startFakeSearch, type FakeSearch } from "../fake-search";
 import { picture, stopClock } from "../pictures";
 import { setSettings, chatWith } from "../stored";
@@ -77,7 +77,7 @@ test("without a voice or dictation's model downloaded, a chat shows no voice con
   await page.goto(`/#/chats/${id}`);
   await expect(page.locator("#composer")).toBeVisible();
   await expect(page.getByRole("button", { name: "Dictate" })).toBeHidden();
-  const message = page.locator("article.message").first();
+  const message = messages(page).first();
   await message.getByRole("button", { name: "Message options" }).click();
   await expect(page.getByRole("menuitem", { name: "Copy" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: /Read aloud|Stop reading/ })).toHaveCount(0);
@@ -117,7 +117,7 @@ test("the voice is downloaded and chosen on the page Voices, and a message is re
   // account's voice and the speech in its character's, until it is stopped.
   const { chat: id, card: mira } = await chat(request);
   await page.goto(`/#/chats/${id}`);
-  const message = page.locator("article.message").first();
+  const message = messages(page).first();
   await message.getByRole("button", { name: "Message options" }).click();
   const asked = (text: string) => page.waitForRequest((one) => one.url().endsWith("/api/voice/speak") && one.postDataJSON().text === text);
   const narration = asked("She looks up from the lamp.");

@@ -1,4 +1,4 @@
-// The transport of client.ts: the request, its failures (`ApiError`), the page's mark, and what the areas share. Imported by ../client.ts alone, which gives it to the screens.
+// The transport of client.ts: the request, its failures (`ApiError`), the page's mark, and what the areas share. Imported by ../client.ts and the other parts alone; client.ts gives it to the screens.
 import type { Code } from "../generated/Code";
 import type { Copied } from "../generated/Copied";
 import { language, wording } from "../../language/language";
@@ -35,6 +35,8 @@ export const PAGE = Array.from({ length: 4 }, () => Math.random().toString(36).s
 
 /** Whether a request was refused as the server waits for the password: its 423. */
 export const isLocked = (error: unknown) => error instanceof ApiError && error.status === 423;
+/** Whether what was asked for is not there (any more): its 404. */
+export const isGone = (error: unknown) => error instanceof ApiError && error.status === 404;
 
 /** The header of a 401 that says the page is to sign in (`SIGN_IN` in server/src/api.rs). */
 const SIGN_IN = "x-cardwave-sign-in";

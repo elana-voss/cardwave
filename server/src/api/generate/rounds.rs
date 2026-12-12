@@ -11,9 +11,7 @@
 //! `Http::refusals` once that answer came; the first round's `chats::FirstRound`
 //! says it went without them, for the count to be held to what went. How the writing ended
 //! (`ReplyEnd`: stopped, or as the provider said of the last round with words) goes to
-//! `writer::finish`, which trims a cut-off end by it. A cut is the chat's Reply
-//! length reached where the round was asked with it, else the model's own limit
-//! (`AtModelLimit`), which the chat tells.
+//! `writer::finish`, which trims a cut-off end by it (`read_reply`).
 
 use std::pin::Pin;
 
@@ -21,7 +19,7 @@ use anyhow::ensure;
 use cw_chat::chats;
 use cw_chat::chats::ReplyEnd;
 use cw_coding::tools::used::CallEnd;
-use cw_coding::tools::{Done, REFUSED, ToolAsk, Toolbox, WrittenRun, chat};
+use cw_coding::tools::{Done, REFUSED, ToolAsk, Toolbox, WrittenRun};
 use cw_core::{Code, Fail};
 use cw_prompt::PromptMessage;
 use cw_provider::images::Picture;
@@ -133,7 +131,16 @@ impl<'a> Asks<'a> {
             {
                 self.messages.remove(at);
             }
-            let providers = (&job.provider, &self.unlimited);
+            // A call's arguments, a file's whole text among them, are not to be cut short.
+            let cuts = !tools_off
+                && job
+                    .toolbox
+                    .as_ref()
+                    .is_some_and(|tools| tools.cuts(&offered));
+            let limited = match cuts {
+                true => &self.unlimited,
+                false => &job.provider,
+            };
             let request = provider::Request {
                 tools: &offered,
                 tools_off,
@@ -141,7 +148,7 @@ impl<'a> Asks<'a> {
                 marks: self.marks,
                 usage: true,
             };
-            match ask_round(writer, providers, &self.messages, request, stopped.as_mut()).await? {
+            match ask_round(writer, limited, &self.messages, request, stopped.as_mut()).await? {
                 Asked::Stopped => return Ok(None),
                 Asked::Refused => self.offers.refused_with(tools_off),
                 Asked::Reply { reply, unlimited } => {
@@ -169,7 +176,9 @@ impl<'a> Asks<'a> {
 /// `pushed` tells after whether the model thought. Returns how the reply's
 /// writing ended: stopped, or finished as the provider said of the last round
 /// that wrote words, those a call follows ended on their own (a round cut off
-/// before its first word leaves them whole). Whether the first round went
+/// before its first word leaves them whole). A cut is the chat's Reply length
+/// reached where the round was asked with it, else the model's own limit
+/// (`AtModelLimit`), which the chat tells. Whether the first round went
 /// without the tools the prompt was built with, and its input as the provider
 /// counted it where it said, go to `first`.
 pub(super) async fn read_reply(
@@ -283,20 +292,15 @@ enum Asked {
     Refused,
 }
 
-/// Asks the model for a round of the reply, offered the tools of `request`,
-/// of `provider`, or of `unlimited` where a call's arguments, a file's whole
-/// text among them, are not to be cut short.
+/// Asks the model `limited` (the chat's, or the one without a Reply length)
+/// for a round of the reply, offered the tools of `request`.
 async fn ask_round(
     writer: &Writer,
-    (provider, unlimited): (&Provider, &Provider),
+    limited: &Provider,
     messages: &[Message],
     request: provider::Request<'_>,
     stopped: Pin<&mut Notified<'_>>,
 ) -> anyhow::Result<Asked> {
-    let limited = match !request.tools_off && chat::cuts(request.tools) {
-        true => unlimited,
-        false => provider,
-    };
     let asked = tokio::select! {
         biased;
         _ = stopped => return Ok(Asked::Stopped),

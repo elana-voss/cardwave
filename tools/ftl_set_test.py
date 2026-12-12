@@ -39,7 +39,6 @@ def test_adds_a_message_after_another_and_removes_one():
 
 
 if __name__ == "__main__":
-    for name, test in sorted(globals().items()):
-        if name.startswith("test_"):
-            test()
-    print("ftl_set: tests passed")
+    import testmain
+
+    testmain.run(globals(), "ftl_set")

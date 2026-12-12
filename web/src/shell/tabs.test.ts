@@ -10,7 +10,9 @@ import { fit, pageOf, samePage, setTabsOn, START, TAB_LEAST, TAB_SLOT, TAB_WIDE,
 let made: string[] = [];
 const make = (address: string): View => {
   made.push(address);
-  return { node: el("section", { className: "page" }), left: vi.fn() };
+  // A prompt's editor follows its own address from one entry to the next, as prompt.ts's `moved`.
+  const follows = address.startsWith("#/library/prompts/") ? { moved: () => true } : {};
+  return { node: el("section", { className: "page" }), left: vi.fn(), ...follows };
 };
 /** The tabs, the screen of the one in view put into `#view` as main.ts does. */
 const tabsOf = () => new Tabs(make, (tab: Tab) => document.querySelector("#view")!.replaceChildren(tab.view!.node));
@@ -83,6 +85,16 @@ test("opening the page in view keeps its screen; a screen let go of no longer co
   tabs.newTab();
   tabs.close(tabs.list[0]);
   expect(library.node.hasAttribute("data-tab")).toBe(false);
+});
+
+test("an address change told late, once a later one went back to the address in view, keeps the screen that follows its address", () => {
+  const tabs = tabsOf();
+  tabs.restore("tabs", "#/library/prompts/1/1");
+  const editor = tabs.now().view;
+  // An entry moved down and at once back up: both hashchanges read the address as it is now, the one the tab has.
+  tabs.go("#/library/prompts/1/1", true);
+  expect(tabs.now().view).toBe(editor);
+  expect(made).toEqual(["#/library/prompts/1/1"]);
 });
 
 test("a scroll kept from the start before stays kept while the page is drawn", () => {

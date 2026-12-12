@@ -18,6 +18,7 @@ use cw_search::kept::Owner;
 use rusqlite::types::Value;
 use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
 
+use crate::vectors::card_pieces;
 use crate::{Db, copies, shown};
 
 const SUMMARY: &str = "select c.id, c.title, c.favorite, c.archived, c.trashed_at is not null, v.id, v.number,
@@ -198,10 +199,11 @@ fn put_index(
     index: &CardIndex,
 ) -> rusqlite::Result<()> {
     conn.execute(
-        "insert into card_index (card_id, version_id, names, tags, excerpt, search, texts, brings) values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+        "insert into card_index (card_id, version_id, names, tags, excerpt, search, texts, brings, characters)
+         values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
          on conflict (card_id) do update set version_id = excluded.version_id, names = excluded.names,
             tags = excluded.tags, excerpt = excluded.excerpt, search = excluded.search, texts = excluded.texts,
-            brings = excluded.brings",
+            brings = excluded.brings, characters = excluded.characters",
         params![
             card_id,
             version_id,
@@ -210,7 +212,8 @@ fn put_index(
             index.excerpt,
             index.search,
             index.texts,
-            index.brings
+            index.brings,
+            index.characters
         ],
     )?;
     let user: i64 = conn.query_row("select user_id from cards where id = ?1", [card_id], |r| {
@@ -295,6 +298,24 @@ impl Storage for Db {
         Ok(self.with(|conn| summaries_on(conn, "and i.brings > 0 order by c.id", &[user]))?)
     }
 
+    fn character_names(&self, user: i64) -> anyhow::Result<Vec<String>> {
+        // In the order of `cw_library::cards::Sort::LastChatted`, as the library's list first is.
+        Ok(self.with(|conn| {
+            conn.prepare(
+                "select j.value from cards c join card_index i on i.card_id = c.id, json_each(i.characters) j
+                 where c.user_id = ?1 and c.trashed_at is null
+                 order by c.archived,
+                    (select max(t.updated_at) from chats t
+                     join chat_characters p on p.chat_id = t.id
+                     join card_versions pv on pv.id = p.version_id
+                     where pv.card_id = c.id and t.trashed_at is null and not t.archived) desc,
+                    c.created_at desc, c.id desc, j.key",
+            )?
+            .query_map([user], |row| row.get(0))?
+            .collect()
+        })?)
+    }
+
     fn find_cards(
         &self,
         user: i64,
@@ -338,14 +359,7 @@ impl Storage for Db {
         let meaning = match (all, near) {
             (Some((all, stamp, vectors)), Some(near)) => {
                 let ids: Vec<i64> = all.iter().map(|card| card.id).collect();
-                let near = cw_search::rank(
-                    vectors
-                        .values()
-                        .map(|p| (p.card, p.model.as_str(), p.embedding.as_slice())),
-                    &ids,
-                    &stamp,
-                    near,
-                );
+                let near = cw_search::rank(card_pieces(&vectors), &ids, &stamp, near);
                 Some(ByMeaning { all, near })
             }
             _ => None,
@@ -517,6 +531,26 @@ impl Storage for Db {
         Ok(self.with(|conn| {
             conn.query_row(
                 "select file_name from cards where id = ?1",
+                [card_id],
+                |row| row.get(0),
+            )
+        })?)
+    }
+
+    fn decline_translation(&self, user: i64, card_id: i64) -> anyhow::Result<bool> {
+        let changed = self.with(|conn| {
+            conn.execute(
+                "update cards set translation_declined = 1 where id = ?1 and user_id = ?2",
+                [card_id, user],
+            )
+        })?;
+        Ok(changed == 1)
+    }
+
+    fn translation_declined(&self, card_id: i64) -> anyhow::Result<bool> {
+        Ok(self.with(|conn| {
+            conn.query_row(
+                "select translation_declined from cards where id = ?1",
                 [card_id],
                 |row| row.get(0),
             )

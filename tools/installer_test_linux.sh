@@ -13,9 +13,9 @@
 # the window's test as that user on tools/linux.sh's virtual screen, so no window reaches the owner's screen; a picture of each program's first screen goes to ROOT's
 # `.checklists/installed-first-run-<deb|AppImage>.png`. The updater's install itself is not shown here: an update is
 # signed with the project's key, which only GitHub holds.
+set -u
 # Traps: root's XDG_RUNTIME_DIR must not reach the user; the AppImage runs extracted (APPIMAGE_EXTRACT_AND_RUN), as FUSE is missing in WSL; the tests'
 # scratch folders are the user's own temp folder, and the release build reads none of the browser tests' stand-ins.
-set -u
 NAME="$(getent passwd 1000 | cut -d: -f1)"
 USERHOME="$(getent passwd 1000 | cut -d: -f6)"
 COPY="$USERHOME/cardwave-next"
@@ -40,8 +40,9 @@ FEED="$(mktemp -d)"
 chmod 755 "$FEED"
 FAILED=0
 
-# The feed of a release with both bundles (empty stand-ins, each with its .sig), as the release's build writes it.
-touch "$FEED/x.AppImage" "$FEED/x.AppImage.sig" "$FEED/x.deb" "$FEED/x.deb.sig"
+# The feed of a release with both bundles (empty stand-ins, each with its .sig and .mldsa87), as the release's build
+# writes it.
+touch "$FEED/x.AppImage" "$FEED/x.AppImage.sig" "$FEED/x.AppImage.mldsa87" "$FEED/x.deb" "$FEED/x.deb.sig" "$FEED/x.deb.mldsa87"
 python3 "$COPY/tools/release_feed.py" "$FEED/latest.json" "$FEED/x.AppImage" https://feed/x.AppImage "$FEED/x.deb" https://feed/x.deb >/dev/null \
   || { echo "release_feed.py failed"; exit 1; }
 

@@ -1,21 +1,19 @@
 #!/bin/sh
-# Runs the checks of CLAUDE.md's "Running things" one after another: per check run its name and seconds, per check
-# failed the end of its output (cargo's: only the failure lines), then "All N checks passed" or "Failed: …"; exit 1 on any.
-# Run from anywhere in Git Bash: sh tools/check.sh; given names, only those checks (sh tools/check.sh layers), which
-# tools/precommit.sh runs before each commit (the global git pre-commit hook).
-#
-# What runs is chosen from the changed files (CHANGED): the uncommitted work, plus `git diff --name-only $SINCE` when
-# SINCE=<commit> is set, less code built only on Linux (LINUX_ONLY: WSL's check, tools/wsl.sh, covers it); ALL=1 runs everything but the desktop window's tests. Always: the layer rules (`layers`), the sentences to the page
-# (tools/sentences.py), the crates' order (`crates`: tools/deps.py), the web interface's areas (tools/web_layers.py)
-# and the small tools' tests (tools/run_tests.py runs every tools/*_test.py). fmt, server-tests, clippy and audit when crates/, server/ or Cargo* changed (SERVER_PATHS);
-# ui-types, stylesheet, ui-tests and browser-tests when web/, e2e/ or what SERVER_PATHS covers did (UI_PATHS: the
-# server writes the page's API types, the browser tests run the whole server), less the server's tests (TEST_PATHS). The desktop window's tests open windows on the owner's screen: only with DESKTOP=1 (or named), never by ALL=1 or a
-# changed file. The run-throughs (RUN_THROUGHS=1) run when what they cover changed (RUN_THROUGH_PATHS); a figure seen (SEEN) never. Strawberry Perl
-# goes first on PATH for SQLCipher's OpenSSL. `fmt` only checks: `cargo fmt --all` lays the code out.
-# Each check runs under a time limit (tools/limited.sh), from its measured seconds with room for a cold build: 1800 s
-# server-tests, clippy and browser-tests, 900 s audit, run-throughs and desktop-tests, 300 s the rest; CHECK_LIMIT=<s>
-# sets one for all. Past it the check fails as "timed out after N s" with the tests running over 60 s, and the
-# programs it left under target\ are stopped.
+# Runs the checks of the skill cardwave-run one by one: per check its name and seconds, per failure the end of its
+# output (cargo's: the failure lines), then "All N checks passed" or "Failed: …"; exit 1 on any. Given names, only those
+# (sh tools/check.sh layers; tools/precommit.sh before each commit). Run from anywhere in Git Bash. What runs follows
+# the changed files (CHANGED): the uncommitted work, plus `git diff --name-only $SINCE` with SINCE=<commit>, less
+# Linux-only code (LINUX_ONLY: tools/wsl.sh covers it); ALL=1 runs all but the desktop window's tests. Always: `layers`,
+# tools/sentences.py, `crates` (tools/deps.py: the order, WRAPS, versions only in the root's Cargo.toml), web_layers.py,
+# legacy.py, rules.py, run_tests.py (every tools/*_test.py), `lengths` (tools/lengths.py: a changed function over 100
+# lines, head over 15, from git). `guide` (tools/card_guide.py check, html) when it or the guide changed, where the
+# guide is (no saved copies: "skipped" said, if wanted). fmt, server-tests (only the changed PROGRAMS where only they changed),
+# clippy when SERVER_PATHS changed, audit when a Cargo file did; ui-types, stylesheet, ui-tests, browser-tests when
+# UI_PATHS did, less TEST_PATHS (UI_TESTS alone: only those; a dry run: tools/check_test.py). Desktop window tests (on
+# the owner's screen): only DESKTOP=1 or named. Run-throughs: RUN_THROUGHS=1 or RUN_THROUGH_PATHS changed; SEEN never.
+# Strawberry Perl goes first on PATH for SQLCipher's OpenSSL; `fmt` only checks. Time limits (tools/limited.sh): 1800 s
+# server-tests, clippy, browser-tests, 900 s audit, run-throughs, desktop-tests, 300 s the rest; CHECK_LIMIT=<s> sets
+# one for all; past it "timed out after N s" with the tests running over 60 s, its programs under target\ stopped.
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # env.sh names where this machine has the build's tools; a clone without it sets the readme's variables.
 [ ! -f "$ROOT/tools/env.sh" ] || . "$ROOT/tools/env.sh"
@@ -27,11 +25,15 @@ failed=""
 count=0
 WANTED="$*"
 CHANGED=$(git -C "$ROOT" -c core.quotePath=false status --porcelain | cut -c4-)
+# CHECK_CHANGED stands in for git's list in a dry run alone (tools/check_test.py), never in a real one.
+[ "$CHECK_DRY" != 1 ] || [ -z "$CHECK_CHANGED" ] || CHANGED=$CHECK_CHANGED
 [ -z "$SINCE" ] || CHANGED=$(printf '%s\n%s' "$CHANGED" "$(git -C "$ROOT" -c core.quotePath=false diff --name-only "$SINCE")")
 LINUX_ONLY='(^|/)linux(/|\.rs$)|_linux\.rs$|^tools/(linux|wsl)\.sh$'
 CHANGED=$(printf '%s\n' "$CHANGED" | grep -vE "$LINUX_ONLY")
 TEST_PATHS='^(server/tests/|crates/[^/]+/tests/)'
 SERVER_PATHS='^(crates/|server/|desktop/|Cargo)'
+PROGRAMS='^(server/tests|crates/[^/]+/tests)/([^/]+/)?[^/]+\.rs$'
+UI_TESTS='^(web/src/.*\.test\.ts|e2e/tests/[^/]+\.spec\.ts)$'
 UI_PATHS='^(web/|e2e/|crates/|server/|Cargo)'
 RUN_THROUGH_PATHS='^(e2e/(tests/9[0-9]-run-through|fake-provider|fake-search|stored|test\.ts|server\.mjs|playwright)|web/src/(views/(setup|providers|settings|chats?|library|character|interview|lorebooks?|personas|trash|profile|prompt-preset|voices|advanced|memories|documents|coding-task|coding-team|written-tools|about)\.ts|interview/|setup/|settings/|chat/|card/|library/|lorebook/|companion/|voice/|shell/|api/client|main\.ts|dom\.ts|in-place|edit-form)|server/src/api/(provider|kinds|cards|chats|generate|find|trash|settings|interview|lorebooks|personas|prompt_presets|presets|accounts|password|voices?|memory|documents|coding|written|companion|app_tools)|crates/cw-(ccv4|provider|prompt|chat|library|find|store|coding|accounts|voice|search)/)'
 
@@ -40,8 +42,9 @@ RUN_THROUGH_PATHS='^(e2e/(tests/9[0-9]-run-through|fake-provider|fake-search|sto
 check() {
   name=$1 dir=$2
   shift 2
-  [ -z "$WANTED" ] || case " $WANTED " in *" $name "*) ran="$ran $name" ;; *) return 0 ;; esac
+  named "$name" || return 0
   count=$((count + 1))
+  [ "$CHECK_DRY" != 1 ] || { echo "would run $name: $*"; return 0; }
   start=$(date +%s)
   limit=${CHECK_LIMIT:-$(limit_of "$name")}
   (cd "$ROOT/$dir" && limited "$limit" "$@") >"$LOG" 2>&1
@@ -61,6 +64,11 @@ check() {
   echo "$name $(($(date +%s) - start)) s"
 }
 
+# named NAME: true when no names were given or NAME is among them, which then counts as run.
+named() {
+  [ -z "$WANTED" ] || case " $WANTED " in *" $1 "*) ran="$ran $1" ;; *) return 1 ;; esac
+}
+
 # limit_of NAME: the check's time limit in seconds.
 limit_of() {
   case $1 in
@@ -69,6 +77,17 @@ limit_of() {
     *) echo 300 ;;
   esac
 }
+
+# only PATHS ONLY [SKIP]: true when no names were given, not ALL=1, and every changed file matching PATHS (less SKIP)
+# matches ONLY and exists (a deleted test is not run by name); then `picked ONLY` lists those files.
+only() {
+  [ -z "$WANTED" ] && [ "$ALL" != 1 ] || return 1
+  printf '%s\n' "$CHANGED" | grep -E "$1" | grep -vE "${3:-^$}" | while read -r f; do
+    printf '%s\n' "$f" | grep -qE "$2" && [ -f "$ROOT/$f" ] || echo x
+  done | grep -q x && return 1
+  printf '%s\n' "$CHANGED" | grep -qE "$2"
+}
+picked() { printf '%s\n' "$CHANGED" | grep -E "$1"; }
 
 # wants PATHS [SKIP]: true when names were given (check() then picks), ALL=1, or a changed file not matching SKIP
 # matches PATHS.
@@ -80,7 +99,7 @@ wants() {
 # it is the check `crates`'): a handler in server/src/api calling the database itself (`db.x(`), not its area; an
 # error in server/src/api made of a bare sentence, not a code (`cw_core::Fail`); a screen in
 # web/src/views importing another; fetch, WebSocket or EventSource used in web/src outside web/src/api/client.ts and client/;
-# a file in docs/ other than CLAUDE.md's four documents, the tickets of docs/tickets/ and the readme's screenshots; a call in crates/ made keyed and sent past cw_provider's `send` in one go (a `let` between hides it), which
+# a part of web/src/api/client/ imported outside client.ts and its sibling parts; a file in docs/ other than CLAUDE.md's four documents, the tickets of docs/tickets/ and the readme's screenshots; a call in crates/ made keyed and sent past cw_provider's `send` in one go (a `let` between hides it), which
 # puts Cardwave's name on it; a control in web/src greyed past off.ts (`.disabled =`, `disabled:`, `ariaDisabled`).
 # stylesheet: stylelint on each CSS file, then on app.css and app/*.css as one, as the duplicate-selector rule sees one
 # file at a time (an exact selector ruled in two files fails; one inside a selector list is not a duplicate to it).
@@ -90,12 +109,14 @@ stylesheet() {
 
 layers() {
   found=$( {
-    git ls-files --cached --others --exclude-standard docs | grep -vxE 'docs/(cardwave-rewrite|design|design-history|worklog)\.md|docs/screenshots/[a-z-]+\.png|docs/similar-apps/.+|docs/tickets/([0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9-]+|TEMPLATE|INDEX)\.md'
+    git ls-files --cached --others --exclude-standard docs | grep -vxE 'docs/(cardwave-rewrite|product|for-the-owner|design|design-history|worklog|card-writing-guide|nodes-spec)\.md|docs/screenshots/[a-z-]+\.png|docs/similar-apps/.+|docs/tickets/([0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9-]+|TEMPLATE|INDEX|INDEX-closed)\.md'
     grep -rnE '\bdb\.[a-z_]+\(|\.db\(\)\.[a-z_]+\(' server/src/api
     grep -rlPz '(anyhow!|bail!|\.context)\(\s*"|ensure!\([^;]*?,\s*"[^"]*"\s*,?\s*\);' server/src/api
     grep -rlPz '\bkeyed\([^;]*?\.send\(\)' crates --include=*.rs
     grep -nE "from ['\"](\./|\.\./views/)" web/src/views/*.ts | grep -v '\.test\.ts:'
     grep -rnE '\bfetch\(|\bWebSocket\b|\bEventSource\b' web/src --include=*.ts | grep -vE '^web/src/api/client(\.ts:|/[a-z]+\.ts:)'
+    # The parts of api/client/ are imported by client.ts and each other alone; the rest of the UI imports client.ts.
+    grep -rnE "(from|import\() *['\"][^'\"]*/client/" web/src --include=*.ts | grep -vE '^web/src/api/client(\.ts:|/[a-z]+\.ts:)'
     # A control is greyed through off.ts alone, which says why (a menu line by dialogs.ts, in its grey sub-line).
     grep -rnE '\.disabled =|\bdisabled:|[{,] *disabled *[,}]|ariaDisabled|Attribute\("(aria-)?disabled"' web/src --include=*.ts | grep -vE '^web/src/(off|dialogs)\.ts:|\.test\.ts:'
   } )
@@ -108,11 +129,28 @@ interview_texts() {
   [ -f "$source" ] || return 0
   python tools/interview_texts.py "$source"
 }
+# Cardwave's ptts (its git and rev) and xn, in the workspace's Cargo.toml, are those Kyutai's checkout pins (crates/cw-pocket).
+pocket_pins() {
+  for key in '^ptts = { git = "[^"]*", rev = "[0-9a-f]*"' '^xn = "[^"]*"'; do
+    ours=$(grep -o "$key" Cargo.toml)
+    theirs=$(grep -o "$key" crates/cw-pocket/kyutai/rust/Cargo.toml)
+    [ -n "$theirs" ] && [ "$ours" = "$theirs" ] || { echo "Cargo.toml has '$ours', Kyutai's checkout '$theirs'"; return 1; }
+  done
+  # The version locked, not only the one asked for: Kyutai's speed and output rest on its lock.
+  ours=$(grep -A1 '^name = "xn"$' Cargo.lock | tail -n 1)
+  theirs=$(grep -A1 '^name = "xn"$' crates/cw-pocket/kyutai/rust/Cargo.lock | tail -n 1)
+  [ -n "$theirs" ] && [ "$ours" = "$theirs" ] || { echo "Cargo.lock locks xn at '$ours', Kyutai's '$theirs'"; return 1; }
+}
 check layers . layers
+check pocket . pocket_pins
 check sentences . python tools/sentences.py
 check tools-tests . python tools/run_tests.py
 check crates . python tools/deps.py --check
 check webimports . python tools/web_layers.py
+check legacy . python tools/legacy.py
+# The rule files' budgets and plain lines; the public tree (tools/clean_repo.py) has neither the lint nor the files.
+[ ! -f tools/rules.py ] || check rules . python tools/rules.py
+check lengths . python tools/lengths.py
 if [ ! -d docs/tickets ]; then
   ran="$ran tickets"  # asked for by name (precommit.sh), it holds nothing to check here
   echo "(the tickets' check skipped: no docs/tickets here, as in tools/clean_repo.py's public tree)"
@@ -121,21 +159,46 @@ elif wants '^(docs/tickets/|tools/tickets|tools/selfcheck|docs/cardwave-rewrite\
 else
   echo "(the tickets' check skipped: they did not change)"
 fi
+# The card writing guide: absent with its script from the public tree; a clone without its saved copies says so.
+if [ -f "$ROOT/docs/card-writing-guide.md" ] && wants '^(docs/card-writing-guide\.md|tools/card_guide)'; then
+  if [ -d "$ROOT/reference/card-creation" ]; then
+    check guide . sh -c 'python tools/card_guide.py check && python tools/card_guide.py html'
+  elif named guide; then
+    echo "guide: skipped, no saved copies"
+  fi
+fi
 check interview-texts . interview_texts
 if wants "$SERVER_PATHS"; then
   check fmt . cargo fmt --all --check
   # The whole workspace, the desktop crate's own tests among them (its build needs desktop/llama and web/dist).
-  check server-tests . cargo test --workspace --no-fail-fast
+  # A change of test programs alone runs those programs: tests/<name>.rs or a module of the folder program
+  # tests/<name>/ is `--test <name>`; one in tests/common/, shared by all, runs all.
+  if only "$SERVER_PATHS" "$PROGRAMS" && ! picked '/tests/common/' >/dev/null; then
+    check server-tests . cargo test --workspace --no-fail-fast $(picked "$PROGRAMS" \
+      | sed -E 's#^.*/tests/([^/]+)(/[^/]+)?\.rs$#--test \1#' | awk '!seen[$0]++')
+  else
+    check server-tests . cargo test --workspace --no-fail-fast
+  fi
   check clippy . cargo clippy --workspace --all-targets -- -D warnings
-  check audit . cargo audit
+  if [ -n "$WANTED" ] || [ "$ALL" = 1 ] || printf '%s\n' "$CHANGED" | grep -qE '(^|/)Cargo\.(toml|lock)$'; then
+    check audit . cargo audit
+  fi
 else
   echo "(fmt, server tests, clippy and audit skipped: nothing they cover changed)"
 fi
 if wants "$UI_PATHS" "$TEST_PATHS"; then
   check ui-types web npx tsc --noEmit
-  check stylesheet web stylesheet
-  check ui-tests web npm test
-  check browser-tests e2e env -u SEEN RUN_THROUGHS=0 npm test
+  if only "$UI_PATHS" "$UI_TESTS" "$TEST_PATHS"; then
+    # Unit tests or browser specs alone: those run, nothing else of the UI's.
+    units=$(picked '^web/src/.*\.test\.ts$' | sed 's#^web/##')
+    specs=$(picked '^e2e/tests/' | sed 's#^e2e/##')
+    [ -z "$units" ] || check ui-tests web npx vitest run $units
+    [ -z "$specs" ] || check browser-tests e2e env -u SEEN RUN_THROUGHS=0 npm test -- $specs
+  else
+    check stylesheet web stylesheet
+    check ui-tests web npm test
+    check browser-tests e2e env -u SEEN RUN_THROUGHS=0 npm test
+  fi
 else
   echo "(UI types, stylesheet, UI and browser tests skipped: nothing they cover changed)"
 fi

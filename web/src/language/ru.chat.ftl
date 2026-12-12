@@ -113,6 +113,127 @@ panel-in-trash = { " " }(в Корзине)
 panel-remove-from-this-chat = Убрать из этого чата
 panel-chat-details = Сведения о чате
 panel-in-trash-locked = В Корзине: восстановите чат, чтобы его изменить.
+nodes-part = Режиссёр сюжета
+nodes-dial = Сила
+nodes-dial-off = Выкл.
+nodes-dial-gentle = Мягко
+nodes-dial-balanced = Сбалансированно
+nodes-dial-bold = Смело
+nodes-dial-total-chaos = Полный хаос
+nodes-rhythm = Как часто срабатывает
+nodes-rhythm-every1 = Каждый ответ
+nodes-rhythm-every2 = Каждый 2-й ответ
+nodes-rhythm-every3 = Каждый 3-й ответ
+nodes-rhythm-every5 = Каждый 5-й ответ
+nodes-show = Показывать, что он делает
+nodes-none = Состояния режиссёра пока нет: следующий ответ его создаст.
+nodes-turn = Ход { $turn }
+nodes-goal = Цель: { $goal }
+nodes-phase = Фаза: { $phase }
+nodes-scene = Сцена: { $place }, { $time }; присутствуют: { $present }
+nodes-characters = Персонажи
+nodes-pool = Набор
+nodes-node = { $kind } · шанс { $chance } · ожидание { $wait } · длится { $lifetime } · затишье до { $quiet }
+nodes-holds = выполняется
+nodes-holds-not = не выполняется
+nodes-record = Этот ход
+nodes-roll = Бросок с вероятностью { $likelihood } (частота { $rate }, давление { $pressure }): { $won ->
+    [yes] выигран
+    [no] проигран
+   *[other] { $won }
+}
+nodes-roll-second = Второй бросок с вероятностью { $likelihood }: { $won ->
+    [yes] выигран
+    [no] проигран
+   *[other] { $won }
+}
+nodes-ready = Готовы: { $nodes }
+nodes-ready-none = Готовы: нет
+nodes-drawn = Выбран: { $node }
+nodes-drawn-none = Выбран: нет
+nodes-fired = Сработали: { $nodes }
+nodes-effects = { $node } изменил: { $changes }
+nodes-effects-none = { $node } ничего не изменил
+nodes-effect-know = знает { $topic }: { $value } (уверенность { $sure })
+nodes-effect-flag = флаг { $name }: { $value }
+nodes-effect-event = журнал событий: { $line }
+nodes-effect-goal = цель: { $goal }
+nodes-effect-phase = фаза: { $phase }
+nodes-effect-scene = сцена меняется
+nodes-phase-ended = Фаза закончилась
+nodes-scene-ended = Сцена сменилась
+nodes-follow-ups = Добавлены продолжения: { $nodes }
+nodes-pushed-out = Вытеснены: { $nodes }
+nodes-not-applied = Не применено: { $changes }
+nodes-dropped-no-character = { $character } нет в чате
+nodes-dropped-locked = { $emotion } заблокировано
+nodes-dropped-flags-full = флаг { $name }: нет места для нового флага
+nodes-block = Блок, как он был отправлен
+nodes-block-none = Ничего не отправлено
+nodes-answer = Ответ режиссёра
+nodes-not-due = В этот ход не по очереди
+nodes-setup-run = Подготовительный запуск
+nodes-outcome = { $outcome ->
+    [ran] Запуск прошёл
+    [failed] Сбой: вызов не удался
+    [timed_out] Сбой: время вышло
+    [unreadable] Сбой: ответ не удалось прочитать
+    [cut] Сбой: ответ обрезан
+    [played_again] Сыграно заново: сохранённый ответ
+   *[other] { $outcome }
+}
+nodes-unread = Почему не удалось прочитать: { $why ->
+    [no_object] в нём нет JSON-объекта
+    [not_json] его объект — не корректный JSON
+   *[other] { $why }
+}
+nodes-verdict = { $verdict ->
+    [mended] исправлено
+    [refused] отклонено
+    [dropped] отброшено
+    [cut] урезано
+   *[other] { $verdict }
+}
+nodes-why = { $code ->
+    [not_a_part] ни один ответ не содержит этой части
+    [not_a_list] не список
+    [not_a_text] не текст
+    [not_true_or_false] ни истина, ни ложь
+    [not_an_object] не объект
+    [unreadable] его форму не удалось прочитать
+    [not_a_phase] не фаза
+    [not_a_time_of_day] не время суток
+    [not_in_pool] в наборе нет узла с таким именем
+    [no_text] у него нет текста
+    [condition_not_a_text] его условие не текст
+    [not_a_value] не значение, которое может менять узел
+    [not_a_flag] не флаг чата или персонажа
+    [unknown_name] называет то, что не может прочесть ни одно условие
+    [no_character] называет персонажа, которого нет в чате
+    [bad_name] имя слишком длинное или со знаками помимо букв, цифр и подчёркиваний
+    [condition_unreadable] его условие не удалось прочитать
+    [usual_taken] не прочитано: взято обычное значение
+    [limited] доведено до ближайшего предела или поднято правилом
+    [unknown_word] слово не из допустимых: взято обычное значение
+    [name_missing_or_taken] имени не было или оно занято: дано новое
+    [scene_change_at_gentle] смена сцены, убрана на уровне «{ nodes-dial-gentle }»
+    [over_follow_ups] сверх наибольшего числа продолжений узла
+    [follow_up_of_follow_up] продолжение ниже продолжения продолжения
+    [wrong_type] эффект неверного типа
+   *[other] { $code }
+}
+nodes-left = { $why ->
+    [over_count] сверх допустимого числа узлов
+    [over_drop] сверх наибольшего числа имён к удалению
+    [not_asked] не запрашивалось в этом запуске
+    [quoted] содержало кавычки
+    [line_too_soon] реплика была показана в одном из двух предыдущих ходов
+    [repeated] имя к удалению названо повторно
+   *[other] { $why }
+}
+nodes-no-answer = Не сохранён
+nodes-start-over = Начать заново
+nodes-start-over-ask = Стереть состояние режиссёра во всех ветках этого чата? Это нельзя отменить.
 panel-as-an-assistant = Характер в роли помощника
 panel-kept-with-the-character = Хранится у персонажа, для каждого чата с этим персонажем.
 panel-memory = Память
@@ -122,8 +243,6 @@ panel-in-speaking-order = В порядке реплик
 panel-options-for = Параметры: { $name }
 panel-user = { card-user-stand-in }
 panel-new-persona = Новая персона…
-panel-from-settings = { $inUse } (из настроек)
-panel-default-the-characters-own = По умолчанию (от персонажа)
 panel-not-used-this-model = Не используется: эта модель сама решает длину ответа
 panel-not-used-while-a = Не используется, пока ИИ работает с инструментами
 panel-very-short = Очень короткий
@@ -195,6 +314,7 @@ split-this-card-is-in = Этот персонаж в Корзине.
 ## stats (chat/stats.ts)
 
 stats-chat-history = Предыдущие сообщения
+stats-story-director = Режиссёр истории
 stats-reply-statistics = Об этом ответе
 stats-context-used = Сколько из того, что может прочесть ИИ, уже занято
 stats-sent-to-the-ai = Отправлено ИИ · токенов: { $count }
@@ -465,7 +585,7 @@ make-voice-the-recording-is-too = Запись слишком короткая: 
 make-voice-cardwave-cant-read-choose = Cardwave не может прочитать «{ $name }». Выберите файл WAV или MP3.
 make-voice-recording = Запись
 make-voice-a-short-recording-of = Короткая запись, где один человек говорит чётко: от 10 до { $LONGEST } с. WAV или MP3.
-make-voice-use-only-a-voice = Используйте только голос, на который у вас есть право: свой или чужой с согласия его владельца.
+make-voice-consent = Используйте только свой голос или голос человека, который явно согласился, чтобы его скопировали.
 make-voice-give-the-voice-a = Дайте голосу название.
 
 ## voice-setup (voice/voice-setup.ts)
@@ -628,6 +748,11 @@ models-on-this-computer = { $name } · Этот компьютер{ $reading }
 voice-setup-voice-download = Читает ответы вслух · { $name } ({ $about }) · загрузка { $size }
 voice-setup-downloading = Скачивается { $percent }%
 panel-persona-default = Для новых чатов
+panel-prompt-about = Что получает ИИ и в каком порядке
+panel-prompt-cards = { $name } (из карточки)
+panel-prompt-default-cards = По умолчанию (из карточки)
+panel-prompt-each-own = У каждого персонажа свой
 panel-who-you-are-in-this-chat = Кто вы в этом чате
 panel-use-in-this-chat = Использовать в этом чате
 panel-click-a-reply = Нажмите на ответ, чтобы увидеть, что он использовал.
+chat-translate-offer = Этот персонаж на языке: { $name }. Перевести карточку?

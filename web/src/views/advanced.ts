@@ -1,22 +1,11 @@
-// Account settings, the page "Advanced" (board "Settings › Advanced"), what is seldom changed (the split into
-// basic and advanced, milestone 70): the groups "Helper model" (the server's `worker_model`;
-// ../models/models-group.ts), "Chat without a character" (`plainGroup`), "Tighter
-// prose" (`fairCopyGroup`: the switch `fair_copy` and the editing model, the kind `edits`), Library (`describeLines`), "Tools for the
-// AI" (../settings/tools.ts; the owner, 2026-11-15, milestone 144), Data
-// (`dataGroup`: export; the thumbnails keep in check by themselves, so the cache has no line), then
-// "Sampling", the account's values for a reply for the chat model, the model presets (../settings/presets.ts) and the
-// prompt presets (../settings/prompt-presets.ts), and last "Your own CSS" (../settings/own-css.ts) in a box of its own. Each
-// setting stands here or in Settings, never in both.
-//
-// At `#/settings/advanced`: a page under the settings as the Trash is, with the path "Settings / Advanced", to
-// which the settings' last box leads (`advancedGroup` in settings.ts). Sampling's eight values stand in two
-// columns (`.sampling`), one in a narrow window, each a text field for a number with a decimal point (a whole
-// number's digits alone), kept as it is typed: no Save. A value out of its range, or no number, is red (`.wrong`), with its range under it, and
-// is not kept; the others are, each change a store of all of them (`setSampling`), the last typed going last.
-// A preset put in use, a store in another window (the event `provider`) and the server heard again have the
-// values and the background model read anew, a field typed into since keeping what was typed; the settings
-// changed in another window (the event `settings`) every line that shows one. One store at a time (`oneStore`)
-// for a preset put in use; the presets are read anew after the values, as which is in use goes by them.
+// Account settings, the page "Advanced" (board "Settings › Advanced"), what is seldom changed (the split into basic
+// and advanced, milestone 70): the groups "Helper model" (the server's `worker_model`; ../models/models-group.ts),
+// "Chat without a character" (`plainGroup`), "Tighter prose" (`fairCopyGroup`: the switch `fair_copy` and the editing
+// model, the kind `edits`), Library (`describeLines`), "Tools for the AI" (../settings/tools.ts; the owner,
+// 2026-11-15, milestone 144), Data (`dataGroup`: export; the thumbnails keep in check by themselves, so the cache has
+// no line), then "Sampling", the account's values for a reply for the chat model, the model presets
+// (../settings/presets.ts), and last "Your own CSS" (../settings/own-css.ts) in a box of its own. Each setting stands
+// here or in Settings, never in both.
 import { wording } from "../language/language";
 import { setOff, setFieldOff } from "../off";
 import { failureWords } from "../language/errors";
@@ -44,13 +33,24 @@ import { modelsGroup } from "../models/models-group";
 import { ownCssGroup } from "../settings/own-css";
 import { lineFiller, settingSwitch } from "../settings/setting-lines";
 import { presetsGroup } from "../settings/presets";
-import { promptPresetsGroup } from "../settings/prompt-presets";
 import { textLine } from "../settings/text-line";
 import { toolsGroup } from "../settings/tools";
 import { field } from "../models/provider-form";
 import { LABELS } from "../setting-labels";
 
-/** The sampling values, in the order of the page, with their ranges; whole numbers have none after the point. */
+/**
+ * The sampling values, in the order of the page, with their ranges; whole numbers have none after the point.
+ *
+ * At `#/settings/advanced`: a page under the settings as the Trash is, with the path "Settings / Advanced", to which
+ * the settings' last box leads (`advancedGroup` in settings.ts). Sampling's eight values stand in two columns
+ * (`.sampling`), one in a narrow window, each a text field for a number with a decimal point (a whole number's digits
+ * alone), kept as it is typed: no Save. A value out of its range, or no number, is red (`.wrong`), with its range
+ * under it, and is not kept; the others are, each change a store of all of them (`setSampling`), the last typed going
+ * last. A preset put in use, a store in another window (the event `provider`) and the server heard again have the
+ * values and the background model read anew, a field typed into since keeping what was typed; the settings changed in
+ * another window (the event `settings`) every line that shows one. One store at a time (`oneStore`) for a preset put
+ * in use; the presets are read anew after the values, as which is in use goes by them.
+ */
 export const SAMPLING: { key: keyof Sampling; label: () => string; whole: boolean; min?: number; max?: number; hint?: () => string }[] = [
   { key: "context_size", label: () => wording("advanced-context-size"), whole: true, min: 512, hint: () => wording("advanced-context-hint") },
   { key: "temperature", label: () => wording("advanced-temperature"), whole: false, min: 0, max: 2, hint: () => wording("advanced-temperature-about") },
@@ -257,7 +257,7 @@ function describeLines(): { lines: HTMLElement[]; read(): void; readSwitch(): vo
   const wrong = el("div", { className: "item-wrong" });
   const attempt = oneAtATime(wrong);
   const label = LABELS.advanced.describe;
-  const { toggle, show: showSwitch } = settingSwitch(attempt, label, "describe_imported");
+  const { toggle, show: showSwitch } = settingSwitch(attempt, label, (s) => s.describe_imported, (on) => ({ describe_imported: on }));
   const says = el("span", { className: "meta" });
   const cost = el("span", { className: "meta" });
   const why = el("div", { className: "item-wrong" });
@@ -337,7 +337,7 @@ export function plainGroup(): { node: HTMLElement; read(): void; left(): void } 
  */
 export function fairCopyGroup(): { node: HTMLElement; read(): void; readModels(): void } {
   const notice = noticeBox();
-  const tighten = settingSwitch(oneAtATime(notice), LABELS.advanced.tighten, "fair_copy");
+  const tighten = settingSwitch(oneAtATime(notice), LABELS.advanced.tighten, (s) => s.fair_copy, (on) => ({ fair_copy: on }));
   const models = modelsGroup({
     title: wording("advanced-tighten"),
     kinds: [["edits", wording("advanced-the-editor")]],
@@ -378,7 +378,7 @@ function dataGroup(): { node: HTMLElement; read(): void } {
   );
   setOff(format.field, wording("off-wait"));
   const historyLabel = LABELS.advanced.history;
-  const history = settingSwitch(attempt, historyLabel, "export_history");
+  const history = settingSwitch(attempt, historyLabel, (s) => s.export_history, (on) => ({ export_history: on }));
   /** The format the server holds. */
   let kept: ExportFormat;
   const read = lineFiller(notice)(getSettings, (settings) => {
@@ -412,7 +412,6 @@ export function advancedView(): View {
     alone,
     stored: () => void sampling.read(false),
   });
-  const prompts = promptPresetsGroup();
   const background = modelsGroup({
     title: wording("advanced-helper"),
     kinds: [["background", wording("advanced-the-helper")]],
@@ -434,12 +433,11 @@ export function advancedView(): View {
       { className: "pbar" },
       crumbs([wording("page-settings"), "#/settings"], wording("page-advanced")),
     ),
-    el("div", { className: "page-col mt-12" }, background.node, plain.node, fairCopy.node, library, tools.node, data.node, sampling.node, presets.node, prompts.node, own.node),
+    el("div", { className: "page-col mt-12" }, background.node, plain.node, fairCopy.node, library, tools.node, data.node, sampling.node, presets.node, own.node),
   );
   // The presets are read after the values, as which is in use goes by them.
   const reread = (typed = true) => void sampling.read(typed).then(presets.read);
   reread(false);
-  void prompts.read();
   /** Every line that shows a setting reads it anew. */
   const settled = () => {
     plain.read();
@@ -468,7 +466,6 @@ export function advancedView(): View {
     },
     onConnected: () => {
       reread();
-      void prompts.read();
       background.read();
       fairCopy.readModels();
       described.read();

@@ -78,6 +78,26 @@ pub(crate) enum ReplyEvent {
     },
 }
 
+impl ReplyEvent {
+    /// The end of the reply in the message `message_id` (`ReplyEnded`).
+    pub(crate) fn ended(
+        (chat_id, message_id): (i64, i64),
+        message: Option<MessageView>,
+        fresh: bool,
+        error: Option<ErrorBody>,
+        notices: Vec<ReplyNotice>,
+    ) -> Self {
+        Self::ReplyEnded {
+            chat_id,
+            message_id,
+            message: message.map(Box::new),
+            fresh,
+            error,
+            notices,
+        }
+    }
+}
+
 /// That a registrant of the hook (`cw_chat::after`) left a reply as written:
 /// who (`fair_copy`), why, and the failure where one was the cause.
 #[derive(Serialize, TS)]

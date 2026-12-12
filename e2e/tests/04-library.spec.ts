@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from "@playwright/test";
-import { expect, test } from "../test";
+import { expect, menuItem, test, toast } from "../test";
 import { cardFile, ccv4File } from "../card";
 
 // The library's list of characters: the search, Delete with its Undo, and a card's page opened from its
@@ -9,11 +9,9 @@ import { cardFile, ccv4File } from "../card";
 // The test of Delete builds on the test before it (`quillsWithout`) and fails alone.
 test.describe.configure({ mode: "serial" });
 
-const item = (page: Page, name: string) => page.getByRole("menuitem", { name, exact: true });
 const search = (page: Page) => page.getByLabel("Search characters");
 const titles = (page: Page) => page.locator(".card-row .row-title");
 const row = (page: Page, title: string) => page.locator(".card-row", { hasText: title });
-const toast = (page: Page) => page.locator("#toast");
 /** A part of the character page, by its heading. */
 const part = (page: Page, name: string) => page.locator(".reading section", { has: page.getByRole("heading", { name, exact: true }) });
 
@@ -140,7 +138,7 @@ test("Move to Trash moves a card to the trash and Undo brings it back", async ({
   const zelda = row(page, "Zelda Quill");
   const remove = async () => {
     await zelda.getByRole("button", { name: "More" }).click();
-    await item(page, "Move to Trash").click();
+    await menuItem(page, "Move to Trash").click();
     await expect(toast(page)).toContainText("“Zelda Quill” moved to Trash.");
     await expect(zelda).toHaveCount(0);
   };

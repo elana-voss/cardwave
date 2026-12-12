@@ -28,6 +28,6 @@ def test_the_release_state_is_read_from_gh_and_any_other_failure_of_gh_is_no_sta
 
 
 if __name__ == "__main__":
-    test_only_the_workspace_versions_tag_with_no_release_or_a_draft_passes()
-    test_the_release_state_is_read_from_gh_and_any_other_failure_of_gh_is_no_state()
-    print("ok")
+    import testmain
+
+    testmain.run(globals(), "release_guard")

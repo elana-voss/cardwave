@@ -113,6 +113,127 @@ panel-in-trash = { " " }(na Lixeira)
 panel-remove-from-this-chat = Remover deste chat
 panel-chat-details = Detalhes do chat
 panel-in-trash-locked = Na Lixeira: restaure o chat para alterá-lo.
+nodes-part = Diretor da história
+nodes-dial = Intensidade
+nodes-dial-off = Desligado
+nodes-dial-gentle = Suave
+nodes-dial-balanced = Equilibrado
+nodes-dial-bold = Ousado
+nodes-dial-total-chaos = Caos total
+nodes-rhythm = Com que frequência atua
+nodes-rhythm-every1 = Toda resposta
+nodes-rhythm-every2 = A cada 2 respostas
+nodes-rhythm-every3 = A cada 3 respostas
+nodes-rhythm-every5 = A cada 5 respostas
+nodes-show = Mostrar o que ele faz
+nodes-none = Ainda não há estado do diretor: a próxima resposta o prepara.
+nodes-turn = Turno { $turn }
+nodes-goal = Objetivo: { $goal }
+nodes-phase = Fase: { $phase }
+nodes-scene = Cena: { $place }, { $time }; presentes: { $present }
+nodes-characters = Personagens
+nodes-pool = Reserva
+nodes-node = { $kind } · chance { $chance } · espera { $wait } · dura { $lifetime } · quieto até { $quiet }
+nodes-holds = vale agora
+nodes-holds-not = não vale
+nodes-record = Esse turno
+nodes-roll = Rolagem com probabilidade { $likelihood } (taxa { $rate }, pressão { $pressure }): { $won ->
+    [yes] ganhou
+    [no] perdeu
+   *[other] { $won }
+}
+nodes-roll-second = Segunda rolagem com probabilidade { $likelihood }: { $won ->
+    [yes] ganhou
+    [no] perdeu
+   *[other] { $won }
+}
+nodes-ready = Prontos: { $nodes }
+nodes-ready-none = Prontos: nenhum
+nodes-drawn = Sorteado: { $node }
+nodes-drawn-none = Sorteado: nenhum
+nodes-fired = Disparados: { $nodes }
+nodes-effects = { $node } mudou: { $changes }
+nodes-effects-none = { $node } não mudou nada
+nodes-effect-know = sabe { $topic }: { $value } (certeza { $sure })
+nodes-effect-flag = marcador { $name }: { $value }
+nodes-effect-event = registro de eventos: { $line }
+nodes-effect-goal = objetivo: { $goal }
+nodes-effect-phase = fase: { $phase }
+nodes-effect-scene = a cena muda
+nodes-phase-ended = A fase terminou
+nodes-scene-ended = A cena mudou
+nodes-follow-ups = Continuações adicionadas: { $nodes }
+nodes-pushed-out = Removidos: { $nodes }
+nodes-not-applied = Não aplicado: { $changes }
+nodes-dropped-no-character = { $character } não está no chat
+nodes-dropped-locked = { $emotion } está bloqueado
+nodes-dropped-flags-full = marcador { $name }: sem espaço para um novo marcador
+nodes-block = O bloco como foi enviado
+nodes-block-none = Nenhum foi enviado
+nodes-answer = A resposta do diretor
+nodes-not-due = Não era a vez neste turno
+nodes-setup-run = A execução de preparação
+nodes-outcome = { $outcome ->
+    [ran] Foi executado
+    [failed] Falhou: a chamada falhou
+    [timed_out] Falhou: o tempo esgotou
+    [unreadable] Falhou: a resposta não pôde ser lida
+    [cut] Falhou: a resposta foi cortada
+    [played_again] Reproduzida de novo: a resposta guardada
+   *[other] { $outcome }
+}
+nodes-unread = Por que não pôde ser lida: { $why ->
+    [no_object] não contém nenhum objeto JSON
+    [not_json] seu objeto não é JSON válido
+   *[other] { $why }
+}
+nodes-verdict = { $verdict ->
+    [mended] corrigido
+    [refused] recusado
+    [dropped] descartado
+    [cut] cortado
+   *[other] { $verdict }
+}
+nodes-why = { $code ->
+    [not_a_part] nenhuma resposta tem esta parte
+    [not_a_list] não é uma lista
+    [not_a_text] não é um texto
+    [not_true_or_false] nem verdadeiro nem falso
+    [not_an_object] não é um objeto
+    [unreadable] sua forma não pôde ser lida
+    [not_a_phase] não é uma fase
+    [not_a_time_of_day] não é um período do dia
+    [not_in_pool] nenhum nó da reserva tem este nome
+    [no_text] não tem texto
+    [condition_not_a_text] sua condição não é um texto
+    [not_a_value] não é um valor que um nó possa mudar
+    [not_a_flag] não é um marcador do chat nem de um personagem
+    [unknown_name] cita algo que nenhuma condição pode ler
+    [no_character] cita um personagem que não está no chat
+    [bad_name] um nome longo demais ou com sinais além de letras, algarismos e sublinhados
+    [condition_unreadable] sua condição não pôde ser lida
+    [usual_taken] ilegível: o valor de costume foi usado
+    [limited] levado ao limite mais próximo, ou elevado por uma regra
+    [unknown_word] uma palavra que não é das suas: o valor de costume foi usado
+    [name_missing_or_taken] seu nome faltava ou já existia: recebeu um
+    [scene_change_at_gentle] uma mudança de cena, omitida em { nodes-dial-gentle }
+    [over_follow_ups] além do máximo de continuações de um nó
+    [follow_up_of_follow_up] uma continuação abaixo da continuação de uma continuação
+    [wrong_type] um efeito de tipo errado
+   *[other] { $code }
+}
+nodes-left = { $why ->
+    [over_count] além do número de nós permitido
+    [over_drop] além do máximo de nomes a remover
+    [not_asked] não pedido nesta execução
+    [quoted] continha aspas
+    [line_too_soon] uma fala foi mostrada em um dos dois turnos anteriores
+    [repeated] um nome a remover dado de novo
+   *[other] { $why }
+}
+nodes-no-answer = Nenhuma guardada
+nodes-start-over = Recomeçar
+nodes-start-over-ask = Apagar o estado do diretor em todos os ramos deste chat? Isso não pode ser desfeito.
 panel-as-an-assistant = Personalidade como assistente
 panel-kept-with-the-character = Fica com o personagem, para todo chat com este personagem.
 panel-memory = Memória
@@ -122,8 +243,6 @@ panel-in-speaking-order = Na ordem em que falam
 panel-options-for = Opções de { $name }
 panel-user = { card-user-stand-in }
 panel-new-persona = Nova persona…
-panel-from-settings = { $inUse } (das Configurações)
-panel-default-the-characters-own = Padrão (o do personagem)
 panel-not-used-this-model = Não usado: este modelo decide o tamanho da própria resposta
 panel-not-used-while-a = Não usado enquanto a IA usa ferramentas
 panel-very-short = Muito curta
@@ -195,6 +314,7 @@ split-this-card-is-in = Este personagem está na Lixeira.
 ## stats (chat/stats.ts)
 
 stats-chat-history = Mensagens anteriores
+stats-story-director = Diretor da história
 stats-reply-statistics = Sobre esta resposta
 stats-context-used = Quanto do que a IA consegue ler está em uso
 stats-sent-to-the-ai = Enviado à IA · { $count } tokens
@@ -461,7 +581,7 @@ make-voice-the-recording-is-too = A gravação é curta demais: no mínimo { $SH
 make-voice-cardwave-cant-read-choose = O Cardwave não consegue ler “{ $name }”. Escolha um arquivo WAV ou MP3.
 make-voice-recording = Gravação
 make-voice-a-short-recording-of = Uma gravação curta de uma pessoa falando com clareza: de 10 a { $LONGEST } segundos. WAV ou MP3.
-make-voice-use-only-a-voice = Use só uma voz que você tem o direito de usar: a sua, ou uma cujo dono ou dona concordou.
+make-voice-consent = Use só a sua própria voz ou a de alguém que concordou expressamente com a cópia dela.
 make-voice-give-the-voice-a = Dê um nome à voz.
 
 ## voice-setup (voice/voice-setup.ts)
@@ -611,6 +731,11 @@ models-on-this-computer = { $name } · Este computador{ $reading }
 voice-setup-voice-download = Lê as respostas em voz alta · { $name } ({ $about }) · download de { $size }
 voice-setup-downloading = Baixando { $percent }%
 panel-persona-default = Usada em novos chats
+panel-prompt-about = O que a IA recebe, e em que ordem
+panel-prompt-cards = { $name } (o do cartão)
+panel-prompt-default-cards = Padrão (o do cartão)
+panel-prompt-each-own = O de cada personagem
 panel-who-you-are-in-this-chat = Quem você é neste chat
 panel-use-in-this-chat = Usar neste chat
 panel-click-a-reply = Clique em uma resposta para ver o que ela usou.
+chat-translate-offer = Este personagem está em { $name }. Traduzir o cartão?

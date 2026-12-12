@@ -46,6 +46,10 @@ describe("Search Cardwave's hits", () => {
     expect(pageHits("settings voices voices voices voices voices voices voices nine").map((one) => one.name)).toContain("Settings › Voices");
   });
 
+  it("do not find Settings' Experimental section or its switch, hidden until it has appeared", () => {
+    expect([...pageHits("experimental"), ...pageHits("story director"), ...pageHits("behind the scenes")]).toEqual([]);
+  });
+
   it("are grouped in the order of the kinds, a group only where it has hits", () => {
     const hits = [shown(hit({ kind: "persona" })), ...pageHits("trash"), shown(hit({}))];
     expect(grouped(hits).map(([heading, of]) => [heading, of.length])).toEqual([

@@ -2,7 +2,8 @@
 //! the `{{.x}}` / `{{$x}}` variable shorthand, `{{if}}` blocks and so on. One
 //! left-to-right pass, so a variable written on the left is visible to a read on the
 //! right and the dropped branch of an `{{if}}` never runs. `render` also
-//! tells whether the text read the clock or drew by chance without a seed.
+//! tells whether the text read the clock or drew by chance without a seed;
+//! it is `render_each` (several texts in turn as one) over one text.
 
 use std::borrow::Cow;
 use std::cmp::Ordering;
@@ -55,6 +56,22 @@ static IF_HEAD: LazyLock<Regex> = LazyLock::new(|| compile(r"(?i)^\s*if\b"));
 static TRIM_TAG: LazyLock<Regex> = LazyLock::new(|| compile(r"(?i)\{\{\s*(/)?\s*trim\s*\}\}"));
 static COND_TAG: LazyLock<Regex> =
     LazyLock::new(|| compile(r"(?i)\{\{\s*(?:(if)\b|(else)\s*\}\}|/\s*if\s*\}\})"));
+static ORIGINAL: LazyLock<Regex> = LazyLock::new(|| compile(r"(?i)\{\{\s*original\s*\}\}"));
+
+/// The card's text that replaces a preset's (`original`): its first
+/// `{{original}}` is that text, any later one nothing, as in SillyTavern.
+pub fn with_original(text: &str, original: &str) -> String {
+    let mut first = true;
+    ORIGINAL
+        .replace_all(text, |_: &Captures<'_>| {
+            if std::mem::take(&mut first) {
+                original.to_string()
+            } else {
+                String::new()
+            }
+        })
+        .into_owned()
+}
 
 /// What the macros in one text resolve against.
 pub struct MacroContext<'a> {
@@ -86,12 +103,17 @@ pub struct Rendered {
 /// Replaces every macro in `text`, telling whether the text drew anew
 /// ([`Rendered`]). Unknown macros and unbalanced braces are left as they are.
 pub fn render(text: &str, ctx: &mut MacroContext<'_>) -> Rendered {
-    if !text.contains("{{") {
-        return Rendered {
-            text: text.to_string(),
-            drawn_anew: false,
-        };
+    let (mut texts, drawn_anew) = render_each(&[text], ctx);
+    Rendered {
+        text: texts.pop().unwrap_or_default(),
+        drawn_anew,
     }
+}
+
+/// Renders each of `texts` in turn with one engine, so variables set in one
+/// are read in the next and the `{{pick}}`s are counted as in one text; a
+/// text without `{{` is kept as it is. Tells whether any drew anew.
+pub(crate) fn render_each(texts: &[&str], ctx: &mut MacroContext<'_>) -> (Vec<String>, bool) {
     let rng = ctx.seed.map(StdRng::seed_from_u64);
     let mut engine = Engine {
         ctx,
@@ -100,11 +122,14 @@ pub fn render(text: &str, ctx: &mut MacroContext<'_>) -> Rendered {
         evaluated: 0,
         drawn_anew: false,
     };
-    let text = engine.render(text, 0, 0);
-    Rendered {
-        text,
-        drawn_anew: engine.drawn_anew,
-    }
+    let rendered = texts
+        .iter()
+        .map(|text| match text.contains("{{") {
+            true => engine.render(text, 0, 0),
+            false => text.to_string(),
+        })
+        .collect();
+    (rendered, engine.drawn_anew)
 }
 
 struct Engine<'e, 'a> {

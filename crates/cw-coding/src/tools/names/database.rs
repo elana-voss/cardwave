@@ -7,7 +7,7 @@
 //! gender is one value or, for a first name of several sexes, a list.
 //! The twelve tags are named once, in `TAGS` (with what the model is told of
 //! each and where it is dropped); `Entry`'s fields and `Entry::values` follow
-//! it, which a test checks.
+//! it, which a test checks. A tag's values are scanned once and kept (`values`).
 
 use std::sync::LazyLock;
 
@@ -240,6 +240,16 @@ impl Names {
         all.dedup();
         all
     }
+}
+
+/// Every value the first names hold of the tag `field` (one of `TAGS`), sorted, each once: found by a
+/// scan of the database on first use and kept, as the names tool's definition is built in each round.
+pub(crate) fn values(field: &str) -> &'static [&'static str] {
+    static VALUES: LazyLock<Vec<Vec<&'static str>>> =
+        LazyLock::new(|| TAGS.iter().map(|tag| names().values_of(tag.name)).collect());
+    TAGS.iter()
+        .position(|tag| tag.name == field)
+        .map_or(&[], |at| &VALUES[at])
 }
 
 /// The database, read on first use.

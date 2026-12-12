@@ -1,7 +1,9 @@
 // A reply's statistics (board "Chat · a reply's statistics"): the (i) beside a reply's "…" (`statsButton`), there
 // only on a reply a model wrote (one with its model kept), and the dialog "Reply statistics" it opens: Model, Response
-// time, Context with its bar, and "Sent to the AI" with the prompt's parts (`statLines`, `sentParts`). A line the
-// reply has nothing for stays out (a reply written before this was built has no times or provider) (Claude).
+// time, Context with its bar, and "Sent to the AI" with the prompt's parts (`statLines`, `sentParts`; "Story director"
+// only where NODES sent its block and the account's switch is on, else its tokens count in the chat's history,
+// Claude). A line the reply has nothing for stays out (a reply written before this was built has no times or
+// provider) (Claude).
 import type { MessageView } from "../api/generated/MessageView";
 import type { Sent } from "../api/generated/Sent";
 import { el } from "../dom";
@@ -35,19 +37,26 @@ export function statLines(reply: MessageView): StatLine[] {
   return lines;
 }
 
-/** "Sent to the AI": its five parts by name with their tokens, and their sum. */
-export function sentParts(sent: Sent): { total: number; parts: [string, number][] } {
-  const parts: [string, number][] = [[wording("page-card"), sent.card], [wording("trash-persona"), sent.persona], [wording("panel-memory"), sent.memory], [wording("page-lorebook"), sent.lorebook], [wording("stats-chat-history"), sent.history]];
+/**
+ * "Sent to the AI": its five parts by name with their tokens, the story director's block a sixth where one was sent
+ * and the director is on (`nodesOn`), and their sum. With the director off its block, which stands among the chat's
+ * messages, counts in the chat's history, so nothing of it is named and the sum holds.
+ */
+export function sentParts(sent: Sent, nodesOn: boolean): { total: number; parts: [string, number][] } {
+  const named = nodesOn && sent.story > 0;
+  const history = named ? sent.history : sent.history + sent.story;
+  const parts: [string, number][] = [[wording("page-card"), sent.card], [wording("trash-persona"), sent.persona], [wording("panel-memory"), sent.memory], [wording("page-lorebook"), sent.lorebook], [wording("stats-chat-history"), history]];
+  if (named) parts.push([wording("stats-story-director"), sent.story]);
   return { total: parts.reduce((sum, [, tokens]) => sum + tokens, 0), parts };
 }
 
-/** The (i) that opens the reply's statistics in `home`; none on a message no model wrote. */
-export function statsButton(home: HTMLElement, reply: MessageView): HTMLButtonElement | null {
+/** The (i) that opens the reply's statistics in `home`; none on a message no model wrote. `nodesOn` is read on the click. */
+export function statsButton(home: HTMLElement, reply: MessageView, nodesOn: () => boolean): HTMLButtonElement | null {
   if (reply.role !== "assistant" || !reply.model) return null;
-  return el("button", { type: "button", className: "btn btn-quiet btn-icon stats", ariaLabel: wording("stats-reply-statistics"), title: wording("stats-reply-statistics"), onclick: () => showStats(home, reply) }, icon("info", 16));
+  return el("button", { type: "button", className: "btn btn-quiet btn-icon stats", ariaLabel: wording("stats-reply-statistics"), title: wording("stats-reply-statistics"), onclick: () => showStats(home, reply, nodesOn()) }, icon("info", 16));
 }
 
-function showStats(home: HTMLElement, reply: MessageView): void {
+function showStats(home: HTMLElement, reply: MessageView, nodesOn: boolean): void {
   const rows = statLines(reply).map(({ name, says, filled }) => {
     const text = el("div", { className: "item-text" }, el("span", { className: "item-label" }, name), el("span", { className: "meta" }, says));
     if (filled === undefined) return el("div", { className: "item" }, text);
@@ -56,7 +65,7 @@ function showStats(home: HTMLElement, reply: MessageView): void {
     return el("div", { className: "item context f-col ai-st g-6" }, text, el("div", { className: "bar f-none on-box", role: "progressbar", ariaLabel: wording("stats-context-used"), ariaValueNow: String(Math.round(filled)) }, bar));
   });
   if (reply.sent) {
-    const { total, parts } = sentParts(reply.sent);
+    const { total, parts } = sentParts(reply.sent, nodesOn);
     rows.push(
       el(
         "div",

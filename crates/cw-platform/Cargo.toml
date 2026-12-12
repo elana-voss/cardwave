@@ -10,6 +10,8 @@ doctest = false
 
 [dependencies]
 reqwest.workspace = true
+rustls.workspace = true
+rustls-platform-verifier.workspace = true
 http.workspace = true
 chrono.workspace = true
 tracing.workspace = true
@@ -26,3 +28,6 @@ windows.workspace = true
 [target.'cfg(target_os = "linux")'.dependencies]
 libc.workspace = true
 trash.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

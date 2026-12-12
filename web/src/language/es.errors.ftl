@@ -226,6 +226,7 @@ error-not-readable = { $what ->
     [backup] Este archivo no es una copia de seguridad de Cardwave.
     [backup_damaged] Esta copia de seguridad está dañada.
     [backup_newer] Esta copia de seguridad se hizo con un Cardwave más nuevo. Actualiza Cardwave para restaurarla.
+    [backup_older] Esta copia de seguridad se hizo con un Cardwave anterior a { $floor }, que esta versión no puede leer. Restáurala primero en Cardwave { $floor } y haz allí una copia nueva.
     [backup_key] Esta copia de seguridad está dañada: su clave no se puede leer.
     [base64] Eso no es base64.
     [base64_file] { $name } no es base64.

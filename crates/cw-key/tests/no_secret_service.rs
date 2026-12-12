@@ -9,8 +9,8 @@ use cw_key::Place;
 
 #[test]
 fn without_a_secret_service_the_key_is_a_file_only_the_user_reads() {
-    let scratch = std::env::temp_dir().join(format!("cw-key-no-service-{}", std::process::id()));
-    let (config, data) = (scratch.join("config"), scratch.join("data"));
+    let scratch = tempfile::tempdir().unwrap();
+    let (config, data) = (scratch.path().join("config"), scratch.path().join("data"));
     // SAFETY: this program's one test, so no other thread reads the environment.
     unsafe {
         std::env::set_var("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/bus");
@@ -30,5 +30,4 @@ fn without_a_secret_service_the_key_is_a_file_only_the_user_reads() {
     assert_eq!(place.load_or_create(&data).unwrap(), key);
     place.forget(&data).unwrap();
     assert!(!files[0].exists());
-    std::fs::remove_dir_all(&scratch).unwrap();
 }

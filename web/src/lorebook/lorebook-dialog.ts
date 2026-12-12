@@ -1,8 +1,10 @@
 // The dialogs of a lorebook's name and description: `aboutDialog`, which the editor (views/lorebook.ts) opens
 // as "Lorebook settings" with the lorebook's own numbers and, of one of the library, "Use in every chat", and `newLorebook`, the window "New lorebook" (without
-// the numbers), which the list of lorebooks and Create open.
+// the numbers), which the list of lorebooks and Create open. A number below 0 is red with its range under its field
+// (../edit-form.ts `count`, design.md A17), never the browser's message; empty is none.
 import { createLorebook } from "../api/client";
 import { atMost, el, moreOpener, switchBox } from "../dom";
+import { count, describes } from "../edit-form";
 import { formDialog } from "../dialogs";
 import { NEW } from "./entry";
 import { wording } from "../language/language";
@@ -29,14 +31,16 @@ export function aboutDialog(
   const called = el("input", { id: "lorebook-name", className: "field", value: name, required: true });
   atMost(called, MAX_NAME);
   const described = el("textarea", { id: "lorebook-description", className: "field", rows: 5, value: description });
-  const number = (id: string, value: number | null) => el("input", { id, type: "number", min: "0", step: "1", className: "field number", value: value ? String(value) : "" });
-  const depth = number("lorebook-scan-depth", numbers?.scan_depth ?? null);
-  const budget = number("lorebook-token-budget", numbers?.token_budget ?? null);
+  // `count` tells each right number as it is typed (empty is 0); Save sends those.
+  const typed = { scan_depth: numbers?.scan_depth ?? 0, token_budget: numbers?.token_budget ?? 0 };
+  const number = (id: string, of: keyof typeof typed) => Object.assign(count(typed[of] || null, (now) => (typed[of] = now), { least: 0, empty: 0 }), { id });
+  const depth = number("lorebook-scan-depth", "scan_depth");
+  const budget = number("lorebook-token-budget", "token_budget");
   // The token limit stands behind "More settings", open where one is set (Claude, 2026-11-15).
   const more = el(
     "div",
     { className: "flex f-col g-20", id: "lorebook-more" },
-    el("div", { className: "fld" }, el("label", { htmlFor: budget.id }, wording("lorebook-dialog-token-limit")), budget, el("p", { className: "meta" }, wording("lorebook-dialog-the-most-tokens-its"))),
+    el("div", { className: "fld" }, el("label", { htmlFor: budget.id }, wording("lorebook-dialog-token-limit")), budget, describes(el("p", { className: "meta" }, wording("lorebook-dialog-the-most-tokens-its")), budget)),
   );
   const everywhere = switchBox({ id: "lorebook-everywhere", checked: numbers?.everywhere ?? false });
   const fields = [
@@ -44,7 +48,7 @@ export function aboutDialog(
     el("div", { className: "fld" }, el("label", { htmlFor: described.id }, wording("persona-form-description")), described),
     ...(numbers
       ? [
-          el("div", { className: "fld" }, el("label", { htmlFor: depth.id }, wording("lorebook-dialog-messages-searched")), depth, el("p", { className: "meta" }, wording("lorebook-dialog-how-many-of-the"))),
+          el("div", { className: "fld" }, el("label", { htmlFor: depth.id }, wording("lorebook-dialog-messages-searched")), depth, describes(el("p", { className: "meta" }, wording("lorebook-dialog-how-many-of-the")), depth)),
           moreOpener(wording("lorebook-entry-more-settings"), more, Boolean(numbers.token_budget)),
           more,
         ]
@@ -62,8 +66,8 @@ export function aboutDialog(
   ];
   const box = formDialog(home, title, fields, () =>
     save(called.value, described.value, box, numbers && {
-        scan_depth: Number(depth.value) || 0,
-        token_budget: Number(budget.value) || 0,
+        scan_depth: typed.scan_depth,
+        token_budget: typed.token_budget,
         ...(numbers.everywhere !== undefined && { everywhere: everywhere.checked }),
       },
     ),

@@ -7,7 +7,7 @@
 import type { DepthText } from "../api/generated/DepthText";
 import type { EditCharacter } from "../api/generated/EditCharacter";
 import type { EditText } from "../api/generated/EditText";
-import { textBlock, type Source } from "./card-block";
+import { readBlock, textBlock, type Source } from "./card-block";
 import { firstName } from "./card-languages";
 import { modeTagOf } from "./card-modes";
 import { place } from "./card-tools";
@@ -174,8 +174,8 @@ function groupGreetings(c: Card, one: EditCharacter): HTMLElement[] {
 
 /** The character's talkativeness, a whole percentage written where it stands. */
 function talkativeness(c: Card, one: EditCharacter): HTMLElement {
-  const section = el("section", { className: "tb", ariaLabel: wording("card-texts-talkativeness") }, el("div", { className: "tb-head" }, el("h2", { className: "tb-name" }, wording("card-texts-talkativeness"))));
   const content = el("div", { className: "tb-body" });
+  const section = readBlock(wording("card-texts-talkativeness"), content);
   let held: number | null = null;
   const talk = () => person(c)?.talkativeness ?? one.talkativeness;
   editInPlace(content, {
@@ -192,7 +192,6 @@ function talkativeness(c: Card, one: EditCharacter): HTMLElement {
       void save(c, (card) => (card.characters[SHOWN].talkativeness = value)).then(() => (held = null));
     },
   });
-  section.append(content);
   return section;
 }
 

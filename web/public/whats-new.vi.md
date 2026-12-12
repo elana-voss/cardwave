@@ -1,3 +1,17 @@
+# 0.5.0
+
+Preset của SillyTavern có thể được nhập thành prompt, thẻ của nhân vật bằng ngôn ngữ khác có thể được dịch khi mở chat, và nhân vật tạo cùng nhau theo bộ quy tắc viết dài hơn.
+
+- Thư viện › Prompt liệt kê các prompt. "Nhập preset SillyTavern" trong Tạo đọc các tệp preset, nhiều tệp cùng lúc. Các mục của một prompt có thể bật hoặc tắt, di chuyển, sửa, thêm và xóa. "Default" không thể thay đổi; hãy nhân bản để tạo prompt của riêng bạn.
+- Một thẻ có thể có prompt riêng, và một chat có thể chọn một prompt trong bảng bên. Thẻ nào không có prompt riêng sẽ dùng Default.
+- Khi thẻ của nhân vật bằng ngôn ngữ khác với Cardwave, chat hiện "Nhân vật này bằng [ngôn ngữ]. Dịch thẻ?" cùng "Dịch" và "Để sau".
+- "Cùng nhau tạo nhân vật" viết theo bộ quy tắc viết dài hơn và kiểm tra từng lời chào xem nó bắt bạn làm, thấy, cảm thấy hay nói gì. Thẻ trò chơi ngắn không còn bị gửi đi sửa vì độ dài.
+- Cài đặt › Giọng nói đọc bằng các mô hình Pocket TTS mới hơn của Kyutai cho tiếng Anh, Pháp, Đức, Ý, Bồ Đào Nha và Tây Ban Nha. Khi tạo giọng từ bản ghi âm, có lời nhắc chỉ dùng giọng được phép sao chép.
+- Cài đặt › Công cụ có "Số tên mỗi câu trả lời" và "Gửi thẻ của tên cho AI" cho công cụ đặt tên.
+- Khi một bản cập nhật không mở được dữ liệu của bạn, Cardwave cho biết cần cài phiên bản nào trước. "Vẫn cập nhật" để dữ liệu của bạn nguyên vẹn trên máy.
+- Tài khoản › Chia sẻ cho biết khi thiết bị khác truy cập Cardwave mà không mã hóa.
+- Đã sửa nhiều lỗi nhỏ.
+
 # 0.4.2
 
 Mục lorebook có thể được giữ bí mật với một số nhân vật, và mô hình biên tập có thể làm gọn câu trả lời của nhân vật trước khi hiện ra.

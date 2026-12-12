@@ -326,6 +326,10 @@ card-pictures-show-all = Tampilkan semua gambar
 ## importing (library/importing.ts)
 
 importing-why = Mengapa?
+importing-prompts-done = { $failed ->
+    [0] { $count } prompt diimpor
+   *[other] { $count } prompt: { $imported } diimpor, { $failed } gagal
+}
 
 ## lorebook-entry (lorebook/lorebook-entry.ts)
 
@@ -368,6 +372,7 @@ list-screen-last-seen = { $about }: { $at }
 list-screen-chats = chat
 list-screen-lorebooks = lorebook
 list-screen-personas = persona
+list-screen-prompts = prompt
 
 sort-filter-sort-and-filter = Urutkan dan saring
 sort-filter-sort = Urutkan
@@ -440,6 +445,10 @@ importing-some = { $kind ->
     [lorebook] { $count ->
         [0] Tidak ada lorebook
        *[other] { $count } lorebook
+    }
+    [prompt] { $count ->
+        [0] Tidak ada prompt
+       *[other] { $count } prompt
     }
    *[file] { $count ->
         [0] Tidak ada berkas
@@ -651,6 +660,98 @@ lorebooks-used-by-in-chats = Dipakai oleh { $names } · { $count ->
    *[other] di { $count } chat
 }
 lorebooks-not-used = Belum dipakai
+prompts-default = Bawaan
+prompts-default-line = Teks kartu sendiri dalam urutan biasanya · setiap kartu tanpa prompt mengikutinya
+prompt-card-about = Apa yang diberikan kepada AI dalam obrolan karakter ini, dan dalam urutan apa
+prompt-open = Buka “{ $name }”
+prompts-entries-on = { $on } dari { $count } entri aktif
+prompts-used-by = { $count ->
+    [0] tidak dipakai kartu mana pun
+   *[other] dipakai { $count } kartu
+}
+prompts-delete-ask = Hapus “{ $name }”?
+prompts-delete-ask-cards = { $count ->
+   *[other] Hapus “{ $name }”? { $count } kartunya akan mengikuti Bawaan sejak itu.
+}
+prompts-deleted = “{ $name }” dihapus.
+prompts-only-default = Impor preset SillyTavern, satu file JSON masing-masing, beberapa sekaligus, atau buat sendiri.
+prompts-couldnt-load = Prompt kamu tidak dapat dimuat.
+prompts-search = Cari prompt
+prompts-name-or-entry = Nama atau entri
+prompts-prefer-prompt = Utamakan instruksi kartu untuk AI
+prompts-prefer-instructions = Utamakan instruksi kartu setelah pesan terbaru
+prompts-prefer-hint = Jika kartu memilikinya, itu menggantikan milik prompt
+prompts-came = { $count ->
+   *[other] { $count } entri · { $on } aktif
+}
+prompts-renamed = Diimpor sebagai “{ $name }”: “{ $taken }” sudah dipakai
+prompts-refused-text-completion = Ini preset text completion; hanya preset chat completion yang punya entri.
+prompts-refused-not-a-preset = Bukan preset SillyTavern
+prompts-refused-broken = File tidak dapat dibaca
+prompt-entry = Entri
+prompt-entries-label = Entri
+prompt-entries = Entri · { $on } dari { $all } aktif
+prompt-entries-all = Entri · { $all }
+prompt-new-entry = Entri baru
+prompt-find-entry = Cari entri
+prompt-no-entry-found = Tidak ada entri yang cocok
+prompt-head-entry = Entri, sesuai urutan AI membacanya
+prompt-head-on = Aktif
+prompt-on = Aktif
+prompt-off = Nonaktif
+prompt-drag = Seret untuk memindahkan
+prompt-default-meta = Setiap kartu tanpa prompt
+prompt-default-line = Default tidak bisa diubah. Duplikat untuk membuat milikmu sendiri.
+prompt-name = Nama prompt
+prompt-rename = Ganti nama
+prompt-gone = Prompt ini sudah tidak ada.
+prompt-entry-name = Nama entri
+prompt-entry-menu = Menu entri
+prompt-delete-entry = Hapus entri
+prompt-main = Instruksi untuk AI
+prompt-post-history = Instruksi setelah pesan terbaru
+prompt-special-about = Setiap prompt memilikinya; bisa dikosongkan dan dinonaktifkan, tidak dihapus.
+prompt-role-system = Sistem
+prompt-role-user = Kamu
+prompt-role-assistant = AI
+prompt-said-as = Diucapkan sebagai
+prompt-where = Di mana
+prompt-in-place = Di tempatnya
+prompt-in-chat = Di obrolan
+prompt-where-hint = Di tempatnya: posisinya di daftar. Di obrolan: di antara pesan obrolan, sejauh yang diatur di bawah.
+prompt-messages-back = Pesan ke belakang
+prompt-messages-back-hint = 0: setelah pesan terbaru. 4: empat pesan ke belakang.
+prompt-text = Teks
+prompt-empty = Kosong · AI tidak diberi apa pun di sini
+prompt-empty-special = Kosong · AI tidak diberi apa pun di sini, kecuali kartu punya instruksi sendiri
+prompt-card-may-replace = Kartu boleh menggantikan ini
+prompt-may-replace-main = Instruksi kartu sendiri untuk AI menggantikan teks ini, selama “Utamakan instruksi kartu untuk AI” aktif
+prompt-may-replace-post = Instruksi kartu sendiri setelah pesan terbaru menggantikan teks ini, selama “Utamakan instruksi kartu setelah pesan terbaru” aktif
+prompt-off-main = Nonaktif untuk setiap prompt: “Utamakan instruksi kartu untuk AI” nonaktif
+prompt-off-post = Nonaktif untuk setiap prompt: “Utamakan instruksi kartu setelah pesan terbaru” nonaktif
+prompt-from-card = Dari kartu
+prompt-from-persona = Dari persona kamu
+prompt-from-lorebooks = Dari lorebook
+prompt-from-chat = Pesan obrolan
+prompt-slot-description = Deskripsi
+prompt-slot-personality = Kepribadian
+prompt-slot-scenario = Skenario
+prompt-slot-persona = Persona
+prompt-slot-lorebook = Lorebook
+prompt-slot-examples = Contoh dialog
+prompt-slot-chat = Obrolan
+prompt-slot-description-about = Deskripsi kartu, seperti tertulis di halamannya.
+prompt-slot-personality-about = Kepribadian kartu, seperti tertulis di halamannya.
+prompt-slot-scenario-about = Skenario kartu, seperti tertulis di halamannya.
+prompt-slot-examples-about = Contoh dialog kartu, seperti tertulis di halamannya.
+prompt-slot-persona-about = Persona yang kamu pakai mengobrol, seperti tertulis di halamannya.
+prompt-slot-lorebook-about = Entri lorebook yang dipanggil oleh pesan-pesan terbaru.
+prompt-slot-chat-about = Pesan-pesan obrolan, yang terbaru paling akhir.
+prompt-line-special = { $role } · kartu boleh menggantikan
+prompt-line-in-place = { $role } · di tempatnya
+prompt-line-back = { $role } · { $count ->
+   *[other] { $count } pesan ke belakang
+}
 
 ## lorebook (views/lorebook.ts)
 

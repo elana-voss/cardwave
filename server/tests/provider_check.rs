@@ -1,6 +1,8 @@
 //! The test of a model before it is set up: one small question, asked as a chat
 //! asks. No test asks a provider: the API is a server of the test's own.
 
+// Uses a part of common; the program `server` the rest.
+#[allow(dead_code)]
 mod common;
 
 use std::time::{Duration, Instant};

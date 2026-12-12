@@ -31,10 +31,17 @@ async function allNamed(page: Page): Promise<void> {
   expect(found, "controls without a name").toEqual([]);
 }
 
-/** Presses each opener in turn, checks the page while the window it opened shows, or while it says it is open, and closes it with Escape. */
+/**
+ * Presses each opener in turn, checks the page while the window it opened shows, or while it says it is open, and
+ * closes it with Escape. An opener out of view is scrolled to first and pressed once the page has told of that
+ * scroll (its next frame): a menu that places itself closes when what its button stands in scrolls, and the click's
+ * own scroll, told a frame after the click, closed the first "Message options" of a chat in a loaded run.
+ */
 async function opens(page: Page, ...openers: Locator[]): Promise<void> {
   const windows = page.locator("dialog[open]");
   for (const opener of openers) {
+    await opener.scrollIntoViewIfNeeded();
+    await page.evaluate(() => new Promise((told) => requestAnimationFrame(told)));
     await opener.click();
     const open = windows.or(opener.and(page.locator("[aria-expanded=true]")));
     await expect(open.first(), `${opener} opens`).toBeVisible();
@@ -161,11 +168,7 @@ test("Trash", async ({ page }) => {
 
 test("Advanced", async ({ page }) => {
   await screen(page, "/#/settings/advanced", (p) => p.getByRole("textbox", { name: "Temperature" }));
-  await opens(page, button(page, "New preset"), button(page, "More"), button(page, "Change folder"));
-});
-
-test("A prompt preset", async ({ page }) => {
-  await screen(page, "/#/settings/advanced/prompts/new", (p) => p.getByRole("textbox", { name: "System prompt" }));
+  await opens(page, button(page, "New preset"), button(page, "Change folder"));
 });
 
 test("Providers", async ({ page }) => {

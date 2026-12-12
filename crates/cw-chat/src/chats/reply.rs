@@ -5,9 +5,7 @@
 //! `cleaned`); `api::generate` asks the model and streams. Continuing and
 //! writing for the user may be steered by the message field's words, told
 //! inside the instruction (`steered`). A reply where the character writes
-//! first, or answers after a pause, is told the date, the time and how long
-//! since the last message (`time_note`), after the log, where it leaves the
-//! cached beginning of the prompt as it was.
+//! first, or answers after a pause, is told the time (`time_note`).
 //! A prompt with no room for the character (its system message) is refused
 //! (`whole`), never sent without it. Each is fitted into the model's window
 //! (`chats::Window`: its size, and the provider's ratio to the estimate where
@@ -88,6 +86,8 @@ pub struct Given<'a> {
     pub bubble: Option<&'a str>,
     /// The chat model sees no picture: each goes as its description.
     pub blind: bool,
+    /// The story director's block (NODES), sent right before the newest message.
+    pub story: Option<&'a str>,
 }
 
 /// Builds the prompt that has the newest reply continued: the chat down to
@@ -113,11 +113,14 @@ pub fn continue_prompt(
         max_response_length: Some(given.length as usize),
         injected_message: Some((Role::User, &instruction)),
         memory_context: given.memory,
+        story_context: given.story,
         data_context: given.documents,
         tools_advertisement: given.tools,
         tool_definitions: given.definitions,
         blind: given.blind,
         ratio: window.ratio,
+        preset: inputs.preset.as_ref(),
+        after_chat: &inputs.after_chat,
         ..PromptRequest::new(&inputs.character, window.size)
     };
     let built = built(db, &request, &mut inputs.state)?;
@@ -170,6 +173,7 @@ const PAUSE_MS: i64 = 60 * 60 * 1000;
 /// is none), the date, the time and how long since the newest message; where
 /// the user's message came [`PAUSE_MS`] or more after the one before it, the
 /// same of the one before it. Else nothing. `times` are the messages' own.
+/// Told after the log, it leaves the cached beginning of the prompt as it was.
 pub fn time_note(
     messages: &[ChatMessage],
     times: &[i64],
@@ -233,11 +237,14 @@ pub fn prompt_for(
         max_response_length: Some(given.length as usize),
         injected_message: note.as_deref().map(|note| (Role::System, note)),
         memory_context: given.memory,
+        story_context: given.story,
         data_context: given.documents,
         tools_advertisement: given.tools,
         tool_definitions: given.definitions,
         blind: given.blind,
         ratio: window.ratio,
+        preset: inputs.preset.as_ref(),
+        after_chat: &inputs.after_chat,
         ..PromptRequest::new(&inputs.character, window.size)
     };
     let built = built(db, &request, &mut inputs.state)?;
@@ -280,6 +287,7 @@ pub fn sent(segments: &[builder::Segment]) -> chats::Sent {
             Kind::Memory => &mut sent.memory,
             Kind::WorldInfo => &mut sent.lorebook,
             Kind::History | Kind::CurrentMessage | Kind::Injected => &mut sent.history,
+            Kind::Story => &mut sent.story,
             _ => &mut sent.card,
         };
         *part += segment.tokens;
@@ -332,6 +340,8 @@ pub fn draft_prompt(
                 is_impersonating: true,
                 ratio: window.ratio,
                 blind,
+                preset: inputs.preset.as_ref(),
+                after_chat: &inputs.after_chat,
                 ..PromptRequest::new(&inputs.character, window.size)
             };
             built(db, &request, &mut inputs.state)?.messages

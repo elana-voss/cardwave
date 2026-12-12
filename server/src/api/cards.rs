@@ -1,4 +1,4 @@
-//! Cards over HTTP: the library's list and search (by meaning too: `find::reader::near`), import, a card made
+//! Cards over HTTP: the library's list and search (by meaning too: `find::reader::near`), its characters' whole names (`/names`, "Known by"), import, a card made
 //! from scratch ([`cards::create`], by `made`, which the character generator uses too), a card's page with its facts, summary and content level (`describe`),
 //! its chats, the pictures drawn in them (`/chat-pictures`) and texts as written (`/edit`, in one of its languages with `?language=de`, with a text's drafts at `/drafts`), its summary as the user writes it, its pictures and assets, and the card as a file, with its texts'
 //! history where the settings say so (`Settings::export_history`).
@@ -32,8 +32,8 @@ use cw_library::cards::{
     self, CardSummary, CardVersion, Exported, Find, Imported, Show, Sort, TagCount,
 };
 use cw_library::describe::{self, Facts};
-use cw_library::expressions;
 use cw_library::needs::{self, CardNeeds};
+use cw_library::picture_types;
 use cw_library::settings;
 use cw_library::thumbnails::{self, Kept};
 use cw_library::trash;
@@ -62,6 +62,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/cards", get(list).merge(post(import).layer(upload)))
         .route("/api/cards/tags", get(tags))
+        .route("/api/cards/names", get(names))
         .route(
             "/api/cards/new",
             post(create).layer(DefaultBodyLimit::max(MAX_NEW)),
@@ -220,6 +221,14 @@ async fn tags(
     Repeating(query): Repeating<CardQuery>,
 ) -> ApiResult<Json<Vec<TagCount>>> {
     query.found(&state, user, cards::tag_counts).await
+}
+
+/// The library's characters by their whole names, each once ("Known by"); see [`cards::character_names`].
+async fn names(State(state): State<AppState>, User(user): User) -> ApiResult<Json<Vec<String>>> {
+    state
+        .run(move |db| cards::character_names(db, user))
+        .await
+        .map(Json)
 }
 
 /// The pictures a model drew in the chats with the card's characters, archived
@@ -564,7 +573,7 @@ async fn image(
     }
     .ok_or(NotFound("card version"))?;
     // A small picture is kept without its type, so its first bytes say.
-    let content_type = expressions::picture_type(&data).unwrap_or("image/png");
+    let content_type = picture_types::sniff(&data).unwrap_or("image/png");
     Ok(file(content_type, data))
 }
 
@@ -632,13 +641,10 @@ fn content_type(name: &str) -> &'static str {
         .rsplit_once('.')
         .map(|(_, extension)| extension.to_ascii_lowercase())
         .unwrap_or_default();
+    if let Some(picture) = picture_types::by_ending(&extension) {
+        return picture;
+    }
     match extension.as_str() {
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "gif" => "image/gif",
-        "webp" => "image/webp",
-        "avif" => "image/avif",
-        "svg" => "image/svg+xml",
         "mp3" => "audio/mpeg",
         "ogg" => "audio/ogg",
         "wav" => "audio/wav",

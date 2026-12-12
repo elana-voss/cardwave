@@ -3,9 +3,12 @@
 //! switched on only with a folder that is there and is neither Cardwave's
 //! data folder, one that holds it, nor a drive's root (`tools_checked`). So is
 //! the folder of cards, which must be a folder that is there and no drive's
-//! root (`card_folder_checked`). A change tells the user's
-//! other pages (`PageEvent::Settings`).
+//! root (`card_folder_checked`). The experimental section is the user's
+//! alone: a tool's change of it is refused (`app_tools::ByTool`), so no tool
+//! switches on the story director. A change tells the user's other pages
+//! (`PageEvent::Settings`).
 
+use axum::Extension;
 use axum::extract::State;
 use axum::routing::get;
 use axum::{Json, Router};
@@ -32,8 +35,16 @@ async fn change(
     State(state): State<AppState>,
     User(user): User,
     page: Page,
+    tool: Option<Extension<super::app_tools::ByTool>>,
     Json(mut change): Json<ChangeSettings>,
 ) -> ApiResult<Json<Settings>> {
+    if tool.is_some() && change.experimental.is_some() {
+        return Err(Fail::said(
+            Code::NotPossible,
+            "Only the user switches experimental features, in Settings.",
+        )
+        .into());
+    }
     trimmed(
         change
             .tools

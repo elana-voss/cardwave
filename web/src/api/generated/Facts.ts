@@ -10,9 +10,8 @@ export type Facts = { example_dialogue: boolean,
  */
 greetings: number, 
 /**
- * Whether the first greeting writes what the user says or does: a line
- * that begins `{{user}}:`, or `{{user}}` before a word that ends in -s or
- * -ed ("{{user}} walks in").
+ * Whether any greeting acts or speaks for the user, as the check of made
+ * cards reads it ("{{user}} sat down.", "Your hand reaches for the cup.").
  */
 speaks_for_user: boolean, 
 /**

@@ -13,7 +13,7 @@
 import { appendFileSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { APIRequestContext, Page, Request } from "@playwright/test";
-import { expect, test } from "./test";
+import { composer, expect, menuItem, messages, test } from "./test";
 import { cardFile, pictureFile } from "./card";
 import { NOTHING, startFakeProvider, type FakeProvider } from "./fake-provider";
 import { chatWith, setImages, setSettings } from "./stored";
@@ -179,7 +179,7 @@ export async function look(page: Page, english: string[] | null, part?: string):
 }
 
 /** The ids `seed` made, for `addresses`. */
-export interface Seeded { card: number; chat: number; plain: number; lorebook: number; entry: string }
+export interface Seeded { card: number; chat: number; plain: number; lorebook: number; entry: string; prompt: number }
 
 /**
  * One of everything: a card with its lorebook and its chat, which has a memory (18 messages and one reply the helper remembers
@@ -204,20 +204,20 @@ export async function seed(page: Page, request: APIRequestContext, api: FakeProv
   await ok(request.put(`/api/chats/${chat}/reply`, { data: { reply_length: 350, code_mode: true } }));
 
   await page.goto(`/#/chats/${chat}`);
-  const composer = page.getByLabel("Message", { exact: true });
+  const field = composer(page);
   api.remembers("PRESENT: Mira, User\nFACTS:\nuser | sister | The user's sister is called Ana. | personal | Mira | current\nEVENTS:");
   api.calls("make_tool", { name: "word_count", description: "Counts the words of a text.", parameters: { type: "object", properties: { text: { type: "string" } } }, code: "export default function word_count({ text }) {\n  return text.trim().split(/\\s+/).length;\n}" });
   api.calls("word_count", { text: "the lamp is lit" });
   api.next(["It has four words."]);
-  await composer.fill("My sister Ana comes tonight. How many words are in “the lamp is lit”?");
-  await composer.press("Enter");
+  await field.fill("My sister Ana comes tonight. How many words are in “the lamp is lit”?");
+  await field.press("Enter");
   await page.locator(".tool-ask").getByRole("button", { name: "Allow" }).click();
-  await expect(page.locator("article.message").last()).toContainText("It has four words.");
+  await expect(messages(page).last()).toContainText("It has four words.");
   await expect.poll(async () => JSON.stringify(await (await request.get("/api/memories")).json())).toContain("Ana");
   api.remembers(NOTHING);
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: "Attach, or let the AI write" }).click();
-  await page.getByRole("menuitem", { name: "Attach picture or document", exact: true }).click();
+  await menuItem(page, "Attach picture or document").click();
   await (await chooser).setFiles({ name: "Coast notes.txt", mimeType: "text/plain", buffer: Buffer.from("The tide turns at nine.") });
   await expect.poll(async () => JSON.stringify(await (await request.get("/api/documents")).json())).toContain("Coast notes");
   // Archived, and drawn at a provider deleted after, so no other screen changes.
@@ -233,7 +233,8 @@ export async function seed(page: Page, request: APIRequestContext, api: FakeProv
   }
   const offered = (await ok(request.get("/api/provider-list"))).providers as { id: number }[];
   await ok(request.delete(`/api/provider-list/${Math.max(...offered.map(({ id }) => id))}`));
-  return { card: mira.card_id, chat, plain, lorebook, entry };
+  const prompt = (await ok(request.post("/api/prompt-presets", { data: { name: "Story" } }))).id as number;
+  return { card: mira.card_id, chat, plain, lorebook, entry, prompt };
 }
 
 /**
@@ -254,6 +255,8 @@ export const addresses = (ids: Seeded): Record<string, string> => ({
   lorebooks: "/#/library/lorebooks",
   lorebook: `/#/library/lorebooks/${ids.lorebook}`,
   "lorebook entry": `/#/library/lorebooks/${ids.lorebook}/${ids.entry}`,
+  prompts: "/#/library/prompts",
+  prompt: `/#/library/prompts/${ids.prompt}`,
   personas: "/#/library/personas",
   memories: "/#/knowledge/memories",
   documents: "/#/knowledge/documents",
@@ -265,7 +268,6 @@ export const addresses = (ids: Seeded): Record<string, string> => ({
   trash: "/#/settings/trash",
   advanced: "/#/settings/advanced",
   providers: "/#/settings/providers",
-  "prompt preset": "/#/settings/advanced/prompts/new",
   css: "/#/settings/advanced/css",
   "written tools": "/#/settings/tools/written",
   "coding team": "/#/settings/tools/coding",
@@ -416,8 +418,8 @@ export async function openers(page: Page, settle: () => Promise<void>, address: 
 /** The screens of each sweep spec, so each file of them runs near the others' time; together they are `addresses`. */
 export const AREAS = {
   chats: ["chats", "companion", "chat", "chat without a character", "coding task", "personas", "memories", "documents", "generator", "interview"],
-  library: ["library", "card", "card's lorebook", "new card", "lorebooks", "lorebook", "lorebook entry", "setup", "profile", "server"],
-  settings: ["settings", "trash", "advanced", "providers", "prompt preset", "css", "written tools", "coding team", "about", "voices"],
+  library: ["library", "card", "card's lorebook", "new card", "lorebooks", "lorebook", "lorebook entry", "prompts", "prompt", "setup", "profile", "server"],
+  settings: ["settings", "trash", "advanced", "providers", "css", "written tools", "coding team", "about", "voices"],
 } as const;
 
 /**

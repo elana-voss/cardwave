@@ -4,6 +4,8 @@
 //! the last seven deleted. `logs::start` sets the process's one subscriber
 //! and panic hook, so one test starts them.
 
+// Uses a part of common; the program `server` the rest.
+#[allow(dead_code)]
 mod common;
 
 use chrono::{Local, NaiveDate};

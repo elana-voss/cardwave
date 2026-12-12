@@ -3,7 +3,8 @@
 // desktop app the companion and, once one exists, its figure and size, companion-app.ts), Language (the app's, the AI's), Models (the line to
 // Providers, Chat, Images, Voice, Search and Dictation; ../models/models-group.ts), Tools (Web alone; the rest on Advanced, tools.ts), Data (Backup and
 // Restore, backup.ts; the folder of cards, card-folder.ts) and the last box: "Advanced" (advanced.ts, which holds the rest), in the desktop app
-// "Notifications" (notify-line.ts), "Check for updates" and "Check automatically" (update.ts), "Run setup again" (first run, `#/setup`) and "About Cardwave" (about.ts). Its bar has the account's tabs.
+// "Notifications" (notify-line.ts), "Check for updates" and "Check automatically" (update.ts), "Run setup again" (first run, `#/setup`) and "About Cardwave" (about.ts); after it "Experimental", not in the page until asked for
+// (../settings/experimental.ts). Its bar has the account's tabs.
 //
 // Another account than this computer's has no Backup, no Restore and no folder of cards in Data, as they are the
 // database's and this computer's. A line of a
@@ -22,6 +23,7 @@ import { aboutChoice, el, group, item, link, noticeBox, oneAtATime, segmented, s
 import { setTabsOn, tabsOn } from "../shell/tabs";
 import { modelsGroup } from "../models/models-group";
 import { lineFiller, settingSwitch } from "../settings/setting-lines";
+import { experimentalGroup } from "../settings/experimental";
 import { account } from "../account";
 import { accountTabs } from "../shell/account-tabs";
 import { dictationLine } from "../voice/dictation-setup";
@@ -67,7 +69,7 @@ function appearanceGroup(): { node: HTMLElement; read(): void; left(): void } {
   for (const line of [figure?.node, size?.node]) if (line) line.hidden = true;
   const companion = companionLine((exists) => [figure?.node, size?.node].forEach((line) => line && (line.hidden = !exists)));
   const notice = noticeBox();
-  const web = settingSwitch(oneAtATime(notice), LABELS.settings.webPictures, "web_pictures");
+  const web = settingSwitch(oneAtATime(notice), LABELS.settings.webPictures, (s) => s.web_pictures, (on) => ({ web_pictures: on }));
   const readWeb = lineFiller(notice)(getSettings, web.show);
   // The tabs, this browser's own, on at first (the owner, 2026-11-15); the switch shows them at once.
   const tabs = switchBox({ checked: tabsOn(), ariaLabel: LABELS.settings.tabs });
@@ -213,13 +215,12 @@ export function settingsView(): View {
   const [appearance, language, data] = [appearanceGroup(), languageGroup(), dataGroup(() => node)];
   const tabs = accountTabs("#/settings");
   const advanced = advancedGroup(() => node);
-  node.append(
-    tabs.node,
-    el("div", { className: "page-col" }, appearance.node, language.node, models.node, tools.node, data.node, advanced.node),
-  );
+  const column = el("div", { className: "page-col" }, appearance.node, language.node, models.node, tools.node, data.node, advanced.node);
+  node.append(tabs.node, column);
+  const experimental = experimentalGroup(column);
   /** Every line that shows a setting reads it anew. */
   const settled = () => {
-    for (const group of [appearance, language, tools, voice, data]) group.read();
+    for (const group of [appearance, language, tools, voice, data, experimental]) group.read();
   };
   return {
     node: node,

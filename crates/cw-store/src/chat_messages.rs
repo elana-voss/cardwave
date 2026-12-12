@@ -408,7 +408,7 @@ impl Storage for Db {
     fn rewrite_message(&self, user: i64, message_id: i64, content: &str) -> anyhow::Result<bool> {
         let changed = self.with(|conn| {
             conn.execute(
-                "update messages set content = ?2, token_count = null, ending = 'whole'
+                "update messages set content = ?2, token_count = null, ending = 'whole', edited = 1
                  where id = ?1 and complete = 1 and deleted_from is null
                    and chat_id in (select id from chats where user_id = ?3 and trashed_at is null)",
                 params![message_id, content, user],
@@ -442,7 +442,13 @@ impl Storage for Db {
     fn rewrite_reply(&self, user: i64, message_id: i64, content: &str) -> anyhow::Result<()> {
         let changed = self.with(|conn| {
             conn.execute(
-                "update messages set content = ?2
+                // Rewritten whole: all of it is new to the reader (`end_unwritten`),
+                // but where it still begins with the text before a continue.
+                "update messages set content = ?2,
+                   continued_from = case
+                     when substr(cast(?2 as blob), 1, continued_from)
+                        = substr(cast(content as blob), 1, continued_from)
+                     then continued_from else 0 end
                  where id = ?1 and complete = 0 and chat_id in (select id from chats where user_id = ?3)",
                 params![message_id, content, user],
             )

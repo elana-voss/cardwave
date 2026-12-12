@@ -328,6 +328,10 @@ card-pictures-show-all = すべての画像を表示
 ## importing (library/importing.ts)
 
 importing-why = 理由は？
+importing-prompts-done = { $failed ->
+    [0] { $count } 件のプロンプトを読み込みました
+   *[other] { $count } 件のプロンプト: { $imported } 件読み込み、{ $failed } 件失敗
+}
 
 ## lorebook-entry (lorebook/lorebook-entry.ts)
 
@@ -370,6 +374,7 @@ list-screen-last-seen = { $about }：{ $at }
 list-screen-chats = チャット
 list-screen-lorebooks = ロアブック
 list-screen-personas = ペルソナ
+list-screen-prompts = プロンプト
 
 sort-filter-sort-and-filter = 並べ替えと絞り込み
 sort-filter-sort = 並べ替え
@@ -442,6 +447,10 @@ importing-some = { $kind ->
     [lorebook] { $count ->
         [0] ロアブックなし
        *[other] ロアブック{ $count }件
+    }
+    [prompt] { $count ->
+        [0] プロンプトなし
+       *[other] プロンプト{ $count }件
     }
    *[file] { $count ->
         [0] ファイルなし
@@ -652,6 +661,98 @@ lorebooks-used-by-in-chats = 使用中：{ $names } · { $count ->
    *[other] { $count }件のチャット
 }
 lorebooks-not-used = まだ使われていません
+prompts-default = デフォルト
+prompts-default-line = カード自身のテキストをいつもの順で · プロンプトのないカードはすべてこれに従います
+prompt-card-about = このキャラクターのチャットでAIに渡す内容とその順番
+prompt-open = 「{ $name }」を開く
+prompts-entries-on = { $count } 件中 { $on } 件がオン
+prompts-used-by = { $count ->
+    [0] 使っているカードなし
+   *[other] { $count } 枚のカードが使用
+}
+prompts-delete-ask = 「{ $name }」を削除しますか？
+prompts-delete-ask-cards = { $count ->
+   *[other] 「{ $name }」を削除しますか？ この { $count } 枚のカードはそれ以降デフォルトに従います。
+}
+prompts-deleted = 「{ $name }」を削除しました。
+prompts-only-default = SillyTavern のプリセットを読み込みます（1 つにつき JSON ファイル 1 つ、複数まとめて可）。自分で作ることもできます。
+prompts-couldnt-load = プロンプトを読み込めませんでした。
+prompts-search = プロンプトを検索
+prompts-name-or-entry = 名前または項目
+prompts-prefer-prompt = AI への指示はカードのものを優先
+prompts-prefer-instructions = 最新メッセージの後の指示はカードのものを優先
+prompts-prefer-hint = カードにある場合は、プロンプトのものの代わりになります
+prompts-came = { $count ->
+   *[other] { $count } 件 · { $on } 件オン
+}
+prompts-renamed = 「{ $name }」として読み込みました：「{ $taken }」は使用済みです
+prompts-refused-text-completion = これはテキスト補完のプリセットです。項目があるのはチャット補完のプリセットだけです。
+prompts-refused-not-a-preset = SillyTavern のプリセットではありません
+prompts-refused-broken = ファイルを読み込めませんでした
+prompt-entry = 項目
+prompt-entries-label = 項目
+prompt-entries = 項目 · { $all } 件中 { $on } 件オン
+prompt-entries-all = 項目 · { $all }
+prompt-new-entry = 新しい項目
+prompt-find-entry = 項目を探す
+prompt-no-entry-found = 一致する項目はありません
+prompt-head-entry = 項目（AI が読む順）
+prompt-head-on = オン
+prompt-on = オン
+prompt-off = オフ
+prompt-drag = ドラッグして移動
+prompt-default-meta = プロンプトのないすべてのカード
+prompt-default-line = Default は変更できません。複製して自分用にしてください。
+prompt-name = プロンプトの名前
+prompt-rename = 名前を変更
+prompt-gone = このプロンプトはもうありません。
+prompt-entry-name = 項目名
+prompt-entry-menu = 項目のメニュー
+prompt-delete-entry = 項目を削除
+prompt-main = AI への指示
+prompt-post-history = 最新メッセージの後の指示
+prompt-special-about = どのプロンプトにもあります。空にしたりオフにしたりできますが、削除はできません。
+prompt-role-system = システム
+prompt-role-user = あなた
+prompt-role-assistant = AI
+prompt-said-as = 話し手
+prompt-where = 場所
+prompt-in-place = その位置
+prompt-in-chat = チャットの中
+prompt-where-hint = その位置：リスト上の位置。チャットの中：チャットのメッセージの間、下で設定した数だけ前。
+prompt-messages-back = 何件前
+prompt-messages-back-hint = 0：最新のメッセージの後。4：4 件前。
+prompt-text = テキスト
+prompt-empty = 空 · ここでは AI に何も伝えません
+prompt-empty-special = 空 · カードに独自の指示がない限り、ここでは AI に何も伝えません
+prompt-card-may-replace = カードがこれを置き換えてよい
+prompt-may-replace-main = 「AI への指示はカードのものを優先」がオンの間、カード独自の AI への指示がこのテキストの代わりになります
+prompt-may-replace-post = 「最新メッセージの後の指示はカードのものを優先」がオンの間、カード独自の指示がこのテキストの代わりになります
+prompt-off-main = すべてのプロンプトでオフ：「AI への指示はカードのものを優先」がオフです
+prompt-off-post = すべてのプロンプトでオフ：「最新メッセージの後の指示はカードのものを優先」がオフです
+prompt-from-card = カードから
+prompt-from-persona = あなたのペルソナから
+prompt-from-lorebooks = ロアブックから
+prompt-from-chat = チャットのメッセージ
+prompt-slot-description = 説明
+prompt-slot-personality = 性格
+prompt-slot-scenario = シナリオ
+prompt-slot-persona = ペルソナ
+prompt-slot-lorebook = ロアブック
+prompt-slot-examples = 会話の例
+prompt-slot-chat = チャット
+prompt-slot-description-about = カードの説明。そのページに書かれたとおりです。
+prompt-slot-personality-about = カードの性格。そのページに書かれたとおりです。
+prompt-slot-scenario-about = カードのシナリオ。そのページに書かれたとおりです。
+prompt-slot-examples-about = カードの会話例。そのページに書かれたとおりです。
+prompt-slot-persona-about = あなたがチャットで使うペルソナ。そのページに書かれたとおりです。
+prompt-slot-lorebook-about = 最新のメッセージが呼び出すロアブックの項目。
+prompt-slot-chat-about = チャットのメッセージ。最新のものが最後です。
+prompt-line-special = { $role } · カードが置き換え可
+prompt-line-in-place = { $role } · その位置
+prompt-line-back = { $role } · { $count ->
+   *[other] { $count } 件前
+}
 
 ## lorebook (views/lorebook.ts)
 

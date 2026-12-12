@@ -27,5 +27,6 @@ cw-prompt.workspace = true
 cw-modelfiles.workspace = true
 
 [dev-dependencies]
+tempfile.workspace = true
 # The one stand-in HTTP server of the tests, unit and integration.
 wiremock.workspace = true

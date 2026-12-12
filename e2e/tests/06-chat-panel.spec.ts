@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from "@playwright/test";
-import { button, chatPanelPart, composer, expect, linesOf, pickFrom, test } from "../test";
+import { button, chatPanel, chatPanelPart, expect, linesOf, messages, pickFrom, say, test } from "../test";
 import { cardFile, ccv4File } from "../card";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
 import { setSettings, chatWith } from "../stored";
@@ -82,10 +82,8 @@ test.beforeAll(async ({ request }) => {
 });
 test.afterAll(() => provider.close());
 
-const messages = (page: Page) => page.locator(".message");
-const panel = (page: Page) => page.getByRole("complementary", { name: "Chat details" });
-const persona = (page: Page) => panel(page).getByLabel("Persona", { exact: true });
-const lorebook = (page: Page, name: string) => panel(page).getByRole("switch", { name, exact: true });
+const persona = (page: Page) => chatPanel(page).getByLabel("Persona", { exact: true });
+const lorebook = (page: Page, name: string) => chatPanel(page).getByRole("switch", { name, exact: true });
 /** A part of the panel, by its name. */
 const used = (page: Page) => chatPanelPart(page, "Used in last reply").locator(".item.used");
 const lorebookLines = (page: Page) => chatPanelPart(page, "Lorebooks").locator(".item");
@@ -101,16 +99,6 @@ async function open(page: Page, chat: number): Promise<void> {
   await expect(messages(page).first()).toBeVisible();
 }
 
-/** Sends a message and waits for the reply to it to end. */
-async function say(page: Page, text: string): Promise<void> {
-  // The reply is the second message more: before it is there, "Write again" is the one of the message before.
-  const before = await messages(page).count();
-  await composer(page).fill(text);
-  await composer(page).press("Enter");
-  await expect(messages(page)).toHaveCount(before + 2);
-  await expect(button(page, "Write again")).toBeEnabled();
-}
-
 async function regenerate(page: Page): Promise<void> {
   const count = messages(page).last().locator(".count");
   const before = (await count.count()) ? Number((await count.innerText()).split("/")[1]) : 1;
@@ -118,9 +106,6 @@ async function regenerate(page: Page): Promise<void> {
   await expect(count).toHaveText(`${before + 1} / ${before + 1}`);
   await expect(button(page, "Write again")).toBeEnabled();
 }
-
-/** The prompt the provider was last given, as one text. */
-const lastPrompt = () => provider.asked.at(-1)!.body.messages.map((message: { content: string }) => message.content).join("\n");
 
 const chatOf = async (request: APIRequestContext, chat: number) => (await (await request.get(`/api/chats/${chat}`)).json()) as any;
 
@@ -154,14 +139,12 @@ test("who the user is in the chat is chosen in the side panel, and a new persona
   const mine = messages(page).nth(1).locator(".speaker");
   await expect(linesOf(persona(page))).toHaveText(["Guest", "New persona…"]);
   await expect(shown).toHaveText("Guest");
-  // No prompt preset made yet: nothing to choose, so the part is not there.
-  await expect(panel(page).getByLabel("Prompt preset", { exact: true })).toBeHidden();
   await say(page, "Hello");
   await expect(mine).toHaveText("You");
-  expect(lastPrompt()).not.toContain("Ines Fenn");
+  expect(provider.lastPrompt()).not.toContain("Ines Fenn");
 
   // "New persona…" opens a small form; the field goes on showing who the user is until there is another.
-  const form = panel(page).locator(".persona-form");
+  const form = chatPanel(page).locator(".persona-form");
   await expect(form).toBeHidden();
   await pickFrom(persona(page), "New persona…");
   await expect(form).toBeVisible();
@@ -195,7 +178,7 @@ test("who the user is in the chat is chosen in the side panel, and a new persona
   const ines = (await chatOf(request, chat)).chat.persona_id;
   expect(ines).toEqual(expect.any(Number));
   await regenerate(page);
-  expect(lastPrompt()).toContain("Name: Ines Fenn\nA surveyor of the fen.");
+  expect(provider.lastPrompt()).toContain("Name: Ines Fenn\nA surveyor of the fen.");
 
   // A choice the server does not take is not shown as made.
   await page.route("**/api/chats/*/persona", (route) => route.fulfill({ status: 500, json: { code: "internal", error: "no persona today", details: {} } }));
@@ -225,7 +208,7 @@ test("a chat's lorebooks are switches, and one switched off stays out of the rep
   const chat = await start(request, "wren");
   await open(page, chat);
   // Code mode's among them; "Let the AI write tools" shows only in a chat without a character.
-  await expect(panel(page).getByRole("switch")).toHaveCount(3);
+  await expect(chatPanel(page).getByRole("switch")).toHaveCount(3);
   await expect(lorebookLines(page)).toHaveText(["The Fen", "Trade"]);
   await expect(lorebook(page, "The Fen")).toBeChecked();
   await expect(lorebook(page, "Trade")).toBeChecked();
@@ -235,8 +218,8 @@ test("a chat's lorebooks are switches, and one switched off stays out of the rep
 
   const fen = await lorebook(page, "The Fen").elementHandle();
   await say(page, "Hello");
-  expect(lastPrompt()).toContain(HERON);
-  expect(lastPrompt()).toContain(EELS);
+  expect(provider.lastPrompt()).toContain(HERON);
+  expect(provider.lastPrompt()).toContain(EELS);
   await expect(used(page)).toHaveText(["The Grey Heron · The Fen", "Eel season · Trade"]);
   // A part that shows what it showed is left as it is.
   expect(await fen!.evaluate((node) => node.isConnected)).toBe(true);
@@ -250,8 +233,8 @@ test("a chat's lorebooks are switches, and one switched off stays out of the rep
   // What the last reply was given is still what it was given.
   await expect(used(page)).toHaveCount(2);
   await regenerate(page);
-  expect(lastPrompt()).toContain(HERON);
-  expect(lastPrompt()).not.toContain(EELS);
+  expect(provider.lastPrompt()).toContain(HERON);
+  expect(provider.lastPrompt()).not.toContain(EELS);
   await expect(used(page)).toHaveText(["The Grey Heron · The Fen"]);
   // The version before shows what that one was given.
   await messages(page).last().getByRole("button", { name: "Previous version" }).click();
@@ -274,7 +257,7 @@ test("a chat's lorebooks are switches, and one switched off stays out of the rep
   await expect(lorebook(page, "Trade")).toBeChecked();
   await expect(page.getByRole("alert")).toHaveCount(0);
   await regenerate(page);
-  expect(lastPrompt()).toContain(EELS);
+  expect(provider.lastPrompt()).toContain(EELS);
 });
 
 test("a click chooses a reply, whose part of the side panel shows what it was given; a second click or Escape goes back to the newest", async ({ page, request }) => {
@@ -295,7 +278,7 @@ test("a click chooses a reply, whose part of the side panel shows what it was gi
   const first = messages(page).nth(2);
   await first.locator(".text").click();
   await expect(first).toHaveClass(/chosen/);
-  await expect(panel(page).getByText("Click a reply to see what it used.")).toBeHidden();
+  await expect(chatPanel(page).getByText("Click a reply to see what it used.")).toBeHidden();
   await expect(chatPanelPart(page, "Used in this reply").locator(".item.used")).toHaveText(["The Grey Heron · The Fen", "Eel season · Trade"]);
   await first.locator(".text").click();
   await expect(page.locator(".message.chosen")).toHaveCount(0);
@@ -329,16 +312,16 @@ test("in a narrow window the side panel lies over the messages only: its Close, 
   await open(page, await start(request, "wren"));
   const toggle = button(page, "Show side panel");
   await toggle.click();
-  await expect(panel(page)).toBeVisible();
+  await expect(chatPanel(page)).toBeVisible();
   // The panel slides in (narrow.css's `sheet`); its controls are where the user reaches them once it has come to rest.
-  await panel(page).evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
-  for (const control of [panel(page).getByRole("button", { name: "Close", exact: true }), button(page, "Hide side panel"), button(page, "Send")]) {
+  await chatPanel(page).evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  for (const control of [chatPanel(page).getByRole("button", { name: "Close", exact: true }), button(page, "Hide side panel"), button(page, "Send")]) {
     const box = (await control.boundingBox())!;
     const topmost = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest("button")?.ariaLabel ?? null, [box.x + box.width / 2, box.y + box.height / 2]);
     expect(topmost).toBe(await control.getAttribute("aria-label"));
   }
   await page.keyboard.press("Escape");
-  await expect(panel(page)).toBeHidden();
+  await expect(chatPanel(page)).toBeHidden();
   await expect(toggle).toBeFocused();
 });
 

@@ -6,11 +6,11 @@ use std::collections::{HashMap, HashSet};
 
 use anyhow::{anyhow, ensure};
 use cw_ccv4::display;
+use cw_chat::chats::translated::Greeted;
 use cw_chat::chats::{
     CARD_IN_TRASH, Chat, ChatCard, ChatReply, ChatSummary, ChatTalk, LoreSource, NewMessage,
     Opening, Storage,
 };
-use cw_chat::prompt_presets::ChatPromptPreset;
 use cw_core::now_ms;
 use cw_core::{Code, Fail};
 use cw_library::cards::Show;
@@ -27,6 +27,22 @@ pub(super) fn writing(conn: &Connection, chat_id: i64) -> rusqlite::Result<bool>
         [chat_id],
         |r| r.get(0),
     )
+}
+
+/// A message that is a greeting the chat started with (`only_greetings`), as SQL over `messages`.
+const GREETING: &str = "parent_id is null and role = 'assistant' and model is null and edited = 0
+     and continued_from is null and deleted_from is null and complete = 1";
+
+/// How many messages the chat holds where they are only the greetings it started with: each a
+/// first message of the character, none written by a model, edited, continued or deleted; 0 for a
+/// chat without a message. None else.
+fn only_greetings(conn: &Connection, chat_id: i64) -> rusqlite::Result<Option<usize>> {
+    let (all, greetings): (i64, i64) = conn.query_row(
+        &format!("select count(*), coalesce(sum({GREETING}), 0) from messages where chat_id = ?1"),
+        [chat_id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    Ok((all == greetings).then_some(all as usize))
 }
 
 pub(super) fn chat(row: &Row<'_>) -> rusqlite::Result<Chat> {
@@ -46,13 +62,13 @@ pub(super) fn chat(row: &Row<'_>) -> rusqlite::Result<Chat> {
         turn_order: crate::chat_turns::turn_order(row.get_ref(9)?)
             .map_err(|e| crate::json::unreadable(9, e))?,
         replier_id: row.get(10)?,
-        prompt_preset: ChatPromptPreset::of(row.get(11)?, row.get(12)?),
-        mode: row.get(13)?,
-        auto_mode: row.get(14)?,
-        reply_length: row.get(15)?,
-        code_mode: row.get(16)?,
-        talk_pause: row.get(17)?,
-        talk_replies: row.get(18)?,
+        prompt: crate::prompt_presets::chat_choice(row.get(11)?, row.get(18)?),
+        mode: row.get(12)?,
+        auto_mode: row.get(13)?,
+        reply_length: row.get(14)?,
+        code_mode: row.get(15)?,
+        talk_pause: row.get(16)?,
+        talk_replies: row.get(17)?,
     })
 }
 
@@ -70,9 +86,11 @@ pub(super) fn chat_of(
 }
 
 /// What [`chat`] reads of a chat, in its order: the columns to select from `chats`.
-const CHAT: &str = "id, title, persona_id, head_id, favorite, archived, trashed_at, created_at, updated_at,
-    turn_order, replier_id, prompt_preset_own, prompt_preset_id, mode, auto_mode, reply_length, code_mode,
-    talk_pause, talk_replies";
+const CHAT: &str =
+    "id, title, persona_id, head_id, favorite, archived, trashed_at, created_at, updated_at,
+    turn_order, replier_id,
+    (select p.id from prompt_presets p where p.id = chats.prompt_preset_id and p.deleted_at is null),
+    mode, auto_mode, reply_length, code_mode, talk_pause, talk_replies, prompt_default";
 
 impl Storage for Db {
     fn writing(&self, chat_id: i64) -> anyhow::Result<bool> {
@@ -116,8 +134,9 @@ impl Storage for Db {
             }
             let now = now_ms();
             tx.execute(
-                "insert into chats (user_id, title, titled, persona_id, created_at, updated_at) values (?1, ?2, 0, ?3, ?4, ?4)",
-                params![user, title, new.persona_id, now],
+                "insert into chats (user_id, title, titled, persona_id, greeted_group, created_at, updated_at)
+                 values (?1, ?2, 0, ?3, ?4, ?5, ?5)",
+                params![user, title, new.persona_id, new.characters.len() > 1, now],
             )?;
             let chat_id = tx.last_insert_rowid();
             let mut first_speaker = None;
@@ -334,8 +353,8 @@ impl Storage for Db {
         self.with(|conn| {
             let tx = conn.transaction()?;
             tx.execute(
-                "update chats set (turn_order, prompt_preset_own, prompt_preset_id, mode, reply_length, code_mode, talk_pause, talk_replies) =
-                    (select turn_order, prompt_preset_own, prompt_preset_id, mode, reply_length, code_mode, talk_pause, talk_replies
+                "update chats set (turn_order, prompt_preset_id, prompt_default, mode, reply_length, code_mode, talk_pause, talk_replies) =
+                    (select turn_order, prompt_preset_id, prompt_default, mode, reply_length, code_mode, talk_pause, talk_replies
                      from chats where id = ?1)
                  where id = ?2",
                 [from, to],
@@ -383,6 +402,56 @@ impl Storage for Db {
                  order by updated_at desc, id desc"
             ))?;
             query.query_map([user, card_id], chat)?.collect()
+        })?)
+    }
+
+    fn only_greetings(&self, chat_id: i64) -> anyhow::Result<Option<usize>> {
+        Ok(self.with(|conn| only_greetings(conn, chat_id))?)
+    }
+
+    fn greeted_chats(&self, user: i64, card_id: i64) -> anyhow::Result<Vec<Greeted>> {
+        // The character whose greetings they are speaks every message, whatever its place now;
+        // each message a greeting (`only_greetings`, a column's null as `sum` takes it: not one).
+        Ok(self.with(|conn| {
+            let mut query = conn.prepare(&format!(
+                "select c.id, p.id, c.greeted_group from chats c join chat_characters p on p.chat_id = c.id
+                 join card_versions v on v.id = p.version_id
+                 where c.user_id = ?1 and c.trashed_at is null and c.greeted_group is not null and v.card_id = ?2
+                   and exists (select 1 from messages m where m.chat_id = c.id)
+                   and not exists (select 1 from messages m where m.chat_id = c.id
+                     and (m.speaker_id is not p.id or coalesce({GREETING}, 0) = 0))
+                 order by c.id"
+            ))?;
+            query
+                .query_map([user, card_id], |r| {
+                    Ok(Greeted { chat_id: r.get(0)?, speaker_id: r.get(1)?, group: r.get(2)? })
+                })?
+                .collect()
+        })?)
+    }
+
+    fn regreet(
+        &self,
+        chat_id: i64,
+        greetings: &[(String, Option<String>)],
+    ) -> anyhow::Result<bool> {
+        Ok(self.with(|conn| {
+            let tx = conn.transaction()?;
+            if greetings.is_empty() || only_greetings(&tx, chat_id)? != Some(greetings.len()) {
+                return Ok(false);
+            }
+            let ids: Vec<i64> = tx
+                .prepare("select id from messages where chat_id = ?1 order by id")?
+                .query_map([chat_id], |r| r.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+            for (id, (text, state)) in ids.iter().zip(greetings) {
+                tx.execute(
+                    "update messages set content = ?2, state = ?3, token_count = null where id = ?1",
+                    params![id, text, state],
+                )?;
+            }
+            tx.commit()?;
+            Ok(true)
         })?)
     }
 

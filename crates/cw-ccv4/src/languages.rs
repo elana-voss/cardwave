@@ -5,7 +5,7 @@
 //! and then told by its words ([`shown`]). Characters of one language stand
 //! for those of another by their order in the file ([`Document::in_language`]).
 //!
-//! [`add`] writes a translation kept as a whole ("Keep all"): a copy of the
+//! [`add_to`] writes a translation kept as a whole ("Keep all"): a copy of the
 //! first character under `ID-CODE`, each of its texts (not its name, which
 //! both share) a new block `ID-CODE` with the translated words and the
 //! `language` key, and, where its lorebook was translated too, a copy of each
@@ -64,6 +64,10 @@ pub struct Translation {
     /// Its own lorebooks' entries, where they were translated too.
     #[serde(default)]
     pub lore: Vec<LoreText>,
+    /// The card's title in it, kept only where [`Document::title_translates`].
+    #[serde(default)]
+    #[ts(optional)]
+    pub title: Option<String>,
 }
 
 /// A key's value as a list of the strings in it: a list's, or one string's.
@@ -159,8 +163,57 @@ impl Document {
             .unwrap_or(id)
     }
 
+    /// Whether the character `id` has a nickname: the prompt tells the model a
+    /// `name` block other than the one `{{char}}` stands for (`mapping`).
+    fn has_nickname(&self, id: &str) -> bool {
+        let Some(character) = self.character(id) else {
+            return false;
+        };
+        let told = strings(character.get("prompt")).into_iter().find(|item| {
+            split_reference(item).is_some_and(|(kind, _)| kind == "name")
+                && self.lookup(item).is_some()
+        });
+        told.and_then(|reference| self.text(reference))
+            .map(str::trim)
+            .is_some_and(|told| !told.is_empty() && told != self.character_name(id))
+    }
+
+    /// Whether a translation carries the card's title, into the language
+    /// copy's `name-card`: only where the card has no `meta-info` title of its
+    /// own (one per file, kept in every language) and its first character a
+    /// nickname, as the name `{{char}}` stands for is often the title too.
+    pub fn title_translates(&self) -> bool {
+        !self.has_own_title()
+            && self
+                .characters()
+                .first()
+                .is_some_and(|id| self.has_nickname(id))
+    }
+
+    /// Whether the card has a `meta-info` title of its own.
+    pub(crate) fn has_own_title(&self) -> bool {
+        self.meta("title")
+            .and_then(Value::as_str)
+            .is_some_and(|title| !title.trim().is_empty())
+    }
+
+    /// The character whose label stands for the title where `language` is shown
+    /// and is not the card's first, with that label: only on a card without a
+    /// `meta-info` title, which every language shares. A copy without a
+    /// `name-card` shows the original's label, never its own ID.
+    pub fn language_title(&self, language: Option<&str>) -> Option<(String, String)> {
+        let first = *self.characters().first()?;
+        let shown = self.in_language(first, language?);
+        let labelled = self
+            .character(shown)
+            .and_then(|c| c.get("name-card")?.as_str())
+            .is_some_and(|label| !label.trim().is_empty());
+        let label = self.character_label(if labelled { shown } else { first });
+        (shown != first && !self.has_own_title()).then(|| (shown.to_string(), label))
+    }
+
     /// The card's first language: its first character's, or the one its words are in.
-    pub(crate) fn first_language(&self) -> Option<String> {
+    pub fn first_language(&self) -> Option<String> {
         self.language_of(self.characters().first()?)
     }
 
@@ -442,16 +495,12 @@ fn dated(open: &mut [DocumentMut], now: i64) -> anyhow::Result<Option<usize>> {
     Ok(None)
 }
 
-/// The card's files with the translation `translation` in them, made at
+/// The card `parsed` with the translation `translation` in it, made at
 /// `now` (milliseconds): its first character in the new language beside the
 /// one it has. Refused: a language the app does not know, or one the card is
 /// in already.
-pub fn add(
-    files: &[(String, String)],
-    translation: &Translation,
-    now: i64,
-) -> anyhow::Result<Edited> {
-    let document = Document::parse(files)?;
+pub fn add_to(parsed: &Edited, translation: &Translation, now: i64) -> anyhow::Result<Edited> {
+    let Edited { files, document } = parsed;
     let code = languages::known(&translation.language).with_context(|| {
         Fail::said(
             Code::NotPossible,
@@ -478,7 +527,7 @@ pub fn add(
     let home = home_of(&open, id).with_context(|| character_change(id))?;
 
     let mut copies = Copies {
-        document: &document,
+        document,
         code,
         renamed: HashMap::new(),
         blocks: Vec::new(),
@@ -505,7 +554,13 @@ pub fn add(
     let new_id = free_id(&format!("{id}-{code}"), |free| {
         document.character(free).is_some()
     });
-    let character = copies.character(id)?;
+    let mut character = copies.character(id)?;
+    let title = translation.title.as_deref().map(str::trim);
+    if let Some(title) = title.filter(|title| !title.is_empty())
+        && document.title_translates()
+    {
+        crate::edit::set(&mut character, "name-card", title);
+    }
     copies
         .blocks
         .push(("character".to_string(), new_id.clone(), character));

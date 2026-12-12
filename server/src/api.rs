@@ -44,6 +44,7 @@ mod languages;
 mod lorebooks;
 pub(crate) mod mcp;
 mod memory;
+mod nodes;
 mod noted;
 pub(crate) mod password;
 mod personas;
@@ -110,6 +111,7 @@ pub fn routes() -> Router<AppState> {
         .merge(lorebooks::routes())
         .merge(mcp::routes())
         .merge(memory::routes())
+        .merge(nodes::routes())
         .merge(password::routes())
         .merge(personas::routes())
         .merge(presets::routes())

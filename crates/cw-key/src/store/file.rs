@@ -105,9 +105,8 @@ mod tests {
 
     #[test]
     fn the_key_is_a_file_only_the_user_reads_and_goes_when_forgotten() {
-        let folder = std::env::temp_dir()
-            .join(format!("cw-key-file-{}", std::process::id()))
-            .join("cardwave");
+        let scratch = tempfile::tempdir().unwrap();
+        let folder = scratch.path().join("cardwave");
         let key = DbKey::generate().unwrap();
         keep_in(&folder, "/data/one", &key).unwrap();
         let file = path(&folder, "/data/one");
@@ -119,7 +118,6 @@ mod tests {
         assert!(forget_in(&folder, "/data/one").unwrap());
         assert!(!file.exists());
         assert!(!forget_in(&folder, "/data/one").unwrap());
-        std::fs::remove_dir_all(folder.parent().unwrap()).unwrap();
     }
 
     #[test]

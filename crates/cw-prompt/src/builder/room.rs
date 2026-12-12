@@ -1,6 +1,10 @@
 //! What the prompt may take: the context's room once the reply has its own
 //! (`Room`), and the builder's budget kept by it (`fits`, `needed`, `record`,
-//! `charge_definitions`).
+//! `charge_definitions`). The reply's room is kept first, then a margin for the
+//! estimate's error, the rest converted by the provider's ratio where known;
+//! then the newest message's room and `MEMORY_ROOM`, so the history does not
+//! move as it grows. Another prompt of the app is fitted by the same rule
+//! (`prompt_room`).
 
 use super::{Builder, Segment, SegmentKind};
 
@@ -42,6 +46,13 @@ impl Room {
             (estimated as f64 * ratio).ceil() as usize
         })
     }
+}
+
+/// The tokens a prompt may take of a `context` where its answer keeps
+/// `answer` (at most half of it), by the provider's `ratio`: the room a
+/// reply's prompt is fitted to, for another prompt of the app.
+pub fn prompt_room(context: usize, answer: usize, ratio: Option<f64>) -> usize {
+    Room::new(context - answer.min(context / 2), ratio).prompt
 }
 
 impl Builder<'_, '_> {

@@ -8,12 +8,11 @@
 //! count where kept, else that converted estimate, the parts of "Sent to the
 //! AI" scaled to it so they add up to the total shown (Claude). `window` gives
 //! the chat's next prompts the ratio of the newest count kept for the same
-//! model; it is held to the estimate unconverted, as is `plausible`.
-//! Trap: the count is held to the estimate of the prompt as sent. A server
-//! that refuses tools is asked the first round again without their
-//! definitions and note (`FirstRound::without_tools`): the reply's estimate
-//! and Sent drop them first (`Fitted::without_tools`). A continued reply's first
-//! round counts another prompt than the one estimated, so the server hands none.
+//! model; it is held to the estimate unconverted, as is `plausible`. Trap: the
+//! count is held to the estimate of the prompt as sent. A server refusing tools
+//! is asked the first round again without their definitions and note
+//! (`FirstRound::without_tools`): the reply's estimate and Sent drop them first
+//! (`Fitted::without_tools`). A continued reply's first round: none is handed.
 
 use crate::chats::{ContextUse, Fitted, Sent, Storage};
 
@@ -130,6 +129,7 @@ impl Sent {
             self.memory,
             self.lorebook,
             self.history,
+            self.story,
         ];
         let sum: usize = parts.iter().sum();
         if sum == 0 {
@@ -142,13 +142,14 @@ impl Sent {
         if let Some(largest) = parts.iter_mut().max() {
             *largest += left;
         }
-        let [card, persona, memory, lorebook, history] = parts;
+        let [card, persona, memory, lorebook, history, story] = parts;
         Sent {
             card,
             persona,
             memory,
             lorebook,
             history,
+            story,
         }
     }
 }
@@ -188,6 +189,7 @@ mod tests {
             memory: 0,
             lorebook: 50,
             history: 450,
+            story: 0,
         };
         let context = ContextUse {
             used: 1200,

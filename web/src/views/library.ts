@@ -34,6 +34,7 @@ import { windowed } from "../windowed";
 import { cardTitle } from "../card-title";
 import { tagWord } from "../content-level";
 import { comma, names } from "../format";
+import { ownLore } from "../card/lore-own";
 
 /** How the cards are laid out. */
 type Layout = "list" | "gallery" | "discovery" | "by_need" | "posters";
@@ -84,11 +85,7 @@ async function addCard(file: File): Promise<Came> {
     title: cardTitle(card.title),
     warnings: card.warnings,
     open: `#/library/${card.card_id}`,
-    offers: card.lorebooks.flatMap((book) =>
-      "reference" in book && book.entries > 0
-        ? [{ name: book.name, copy: async () => (await copyLorebook(card.card_id, { reference: book.reference })).name }]
-        : [],
-    ),
+    offers: ownLore(card.lorebooks).map((book) => ({ name: book.name, copy: async () => (await copyLorebook(card.card_id, { reference: book.reference })).name })),
   };
 }
 

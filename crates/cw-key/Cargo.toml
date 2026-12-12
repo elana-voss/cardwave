@@ -8,8 +8,15 @@ publish.workspace = true
 [lib]
 doctest = false
 
+# Makes the ML-DSA-87 key pair and signs a release's installers (src/sign.rs; tools/updater_sign.sh).
+[[bin]]
+name = "mldsa87"
+path = "src/bin/mldsa87.rs"
+
 [dependencies]
 getrandom.workspace = true
+aws-lc-rs.workspace = true
+base64.workspace = true
 anyhow.workspace = true
 cw-core.workspace = true
 keyring.workspace = true
@@ -17,3 +24,6 @@ keyring.workspace = true
 [target.'cfg(target_os = "linux")'.dependencies]
 dirs.workspace = true
 sha2.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

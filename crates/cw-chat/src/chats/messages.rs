@@ -169,9 +169,9 @@ impl ReplyEnd {
 }
 
 /// The tokens of a reply's prompt, part by part ("Sent to the AI"): the
-/// persona, what memory recalled, the lorebook entries and the chat's
-/// messages; all else, the card's texts with what stands around them, is the
-/// card's.
+/// persona, what memory recalled, the lorebook entries, the chat's messages
+/// and the story director's block (NODES; 0 in a reply kept before it); all
+/// else, the card's texts with what stands around them, is the card's.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, serde::Deserialize, TS)]
 #[ts(export)]
 pub struct Sent {
@@ -180,6 +180,8 @@ pub struct Sent {
     pub memory: usize,
     pub lorebook: usize,
     pub history: usize,
+    #[serde(default)]
+    pub story: usize,
 }
 
 /// How long a reply took, from its model being first asked: to its first

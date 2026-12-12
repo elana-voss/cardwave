@@ -6,8 +6,8 @@ import { NOW, picture, railChats, SIZES, stopClock, THEMES } from "../pictures";
 
 // Pictures of the account's screens, each compared with its stored picture, pixel by pixel, at 1440 px in the
 // light theme (CLAUDE.md, "Pictures of the screens"): the settings beside the folded rail, the profile with
-// the account's menu open, the page Advanced (the group of model presets, without one, over the prompt
-// presets and Sampling; with presets it is 38-preset-pictures.spec.ts), the Trash with a row's question, and first run's
+// the account's menu open, the page Advanced (the group of model presets, without one, over
+// Sampling; with presets it is 38-preset-pictures.spec.ts), the Trash with a row's question, and first run's
 // first step with a key that is recognised. The database is this spec's own: a provider with a key, and in
 // the Trash a card with its two chats, a chat of two cards, a persona that three chats have and a lorebook.
 //
@@ -141,7 +141,7 @@ for (const [width, height] of SIZES) {
         await picture(page, named("profile"), railChats(page, "Isolde"));
       });
 
-      test("the page Advanced: the groups moved from Settings, Sampling, no preset and the prompt presets", async ({ page, request }) => {
+      test("the page Advanced: the groups moved from Settings, Sampling and no preset", async ({ page, request }) => {
         expect((await request.delete("/api/cache")).ok()).toBe(true);
         await page.addInitScript(() => localStorage.setItem("rail", "narrow"));
         await page.goto("/#/settings/advanced");
@@ -150,7 +150,7 @@ for (const [width, height] of SIZES) {
         await expect(page.getByLabel("Export format")).toBeEnabled();
         await expect(page.getByRole("switch", { name: "Describe imported characters" })).toBeEnabled();
         await expect(page.getByRole("button", { name: "Change the helper model" })).toBeEnabled();
-        await expect(page.locator(".prompt-presets .preset")).not.toHaveCount(0);
+        await expect(page.getByRole("heading", { name: "Model presets", exact: true })).toBeVisible();
         await picture(page, named("advanced"));
       });
 

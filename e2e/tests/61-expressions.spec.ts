@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from "@playwright/test";
-import { expect, test } from "../test";
+import { chatPanel, expect, test, toast } from "../test";
 import { cardFile, pictureFile } from "../card";
 import { startFakeSearch, type FakeSearch } from "../fake-search";
 
@@ -64,9 +64,9 @@ test("a pack from a file goes on a card, comes off with Undo, and is chosen for 
   await expect(part(page).locator(".strip img")).toHaveCount(2);
 
   await part(page).getByRole("button", { name: "Remove Mira from this character" }).click();
-  await expect(page.locator("#toast")).toContainText("Expressions removed from this character.");
+  await expect(toast(page)).toContainText("Expressions removed from this character.");
   await expect(part(page)).toContainText("None yet · the chat shows the character’s picture");
-  await page.locator("#toast").getByRole("button", { name: "Undo" }).click();
+  await toast(page).getByRole("button", { name: "Undo" }).click();
   await expect(part(page).locator(".row")).toContainText("Mira · 2 expressions");
 
   await page.goto(`/#/library/${tom.card_id}`);
@@ -97,7 +97,7 @@ test("in a chat the portrait shows the picture of the reply's mood", async ({ pa
   expect(said.status(), await said.text()).toBe(200);
 
   await page.goto(`/#/chats/${view.chat.id}`);
-  const panel = page.getByRole("complementary", { name: "Chat details" });
+  const panel = chatPanel(page);
   await panel.getByRole("switch", { name: "Show the character's picture" }).check();
   const portrait = panel.locator("img.portrait");
   await expect.poll(() => portrait.evaluate((image: HTMLImageElement) => (image.complete ? image.naturalWidth : 0)), { timeout: 15_000 }).toBe(40);

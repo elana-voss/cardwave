@@ -199,21 +199,6 @@ fn named(path: &str) -> Option<(&'static str, bool)> {
         .map(|mood| (mood, mood == stem))
 }
 
-/// The type of a picture by its first bytes: PNG, JPEG, WebP or GIF; none for anything else.
-pub fn picture_type(data: &[u8]) -> Option<&'static str> {
-    if data.starts_with(b"\x89PNG\r\n\x1a\n") {
-        Some("image/png")
-    } else if data.starts_with(b"\xff\xd8\xff") {
-        Some("image/jpeg")
-    } else if data.len() >= 12 && &data[..4] == b"RIFF" && &data[8..12] == b"WEBP" {
-        Some("image/webp")
-    } else if data.starts_with(b"GIF87a") || data.starts_with(b"GIF89a") {
-        Some("image/gif")
-    } else {
-        None
-    }
-}
-
 /// The pictures of a pack from its files, a zip's opened: of each mood the one named by it alone (`joy.png`), else
 /// the first by name; other files left out.
 /// Refused where no picture is named by a mood.
@@ -233,7 +218,7 @@ pub(crate) fn read_pack(files: Vec<(String, Vec<u8>)>) -> anyhow::Result<Vec<Pic
     all.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
     let mut by_mood: BTreeMap<usize, Picture> = BTreeMap::new();
     for (_, _, mood, data) in all {
-        if picture_type(&data).is_none() || data.len() as u64 > MAX_PICTURE {
+        if crate::picture_types::sniff(&data).is_none() || data.len() as u64 > MAX_PICTURE {
             continue;
         }
         let order = MOODS
@@ -290,7 +275,7 @@ fn unzip(name: &str, data: Vec<u8>) -> anyhow::Result<Vec<(String, Vec<u8>)>> {
         {
             continue;
         }
-        if picture_type(&bytes).is_none() || bytes.len() as u64 > MAX_PICTURE {
+        if crate::picture_types::sniff(&bytes).is_none() || bytes.len() as u64 > MAX_PICTURE {
             continue;
         }
         total += bytes.len() as u64;
@@ -402,7 +387,7 @@ pub fn picture(
         .pack_picture(user, pack, mood)?
         .ok_or(cw_core::NotFound("expression"))?;
     Ok((
-        picture_type(&data).unwrap_or("application/octet-stream"),
+        crate::picture_types::sniff(&data).unwrap_or("application/octet-stream"),
         data,
     ))
 }

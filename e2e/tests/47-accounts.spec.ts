@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { button, expect, test } from "../test";
+import { button, expect, test, toastText } from "../test";
 import { pictureFile } from "../card";
 
 // Accounts, from Account › Server: the home network switched on there is reached by another device (in the
@@ -21,6 +21,7 @@ test("an account added in Server signs in on another device, which reaches the a
   // The switch asks first (the owner, 2026-10-15).
   await page.getByRole("switch", { name: "Reachable in the home network" }).click();
   await expect(dialog(page)).toContainText("Phones and other computers on this network can then open Cardwave. Each account signs in with its password.");
+  await expect(dialog(page).locator(".banner.warning")).toContainText("Other devices reach Cardwave without encryption.");
   await button(page, "Switch on").click();
   await expect(page.getByRole("switch", { name: "Reachable in the home network" })).toBeChecked();
   const address = line(page, "Address").locator(".meta");
@@ -29,7 +30,7 @@ test("an account added in Server signs in on another device, which reaches the a
   await dialog(page).getByLabel("Name").fill("Ada");
   await dialog(page).getByLabel("Password").fill("tide pool");
   await button(page, "Add").click();
-  await expect(page.locator("#toast span")).toHaveText("Account “Ada” added.");
+  await expect(toastText(page)).toHaveText("Account “Ada” added.");
   // Of an account but this computer's nothing is said under its name.
   await expect(line(page, "Ada").locator(".item-text")).toHaveText("Ada");
   await expect(line(page, "local")).toContainText("This computer · can add and remove accounts");
@@ -81,10 +82,10 @@ test("a picture taken in the profile stands in the account's round, until it is 
   await page.goto("/#/account/profile");
   await expect(line(page, "Picture")).toContainText("No picture: your initial L is shown");
   await line(page, "Picture").locator("input[type=file]").setInputFiles({ name: "me.png", mimeType: "image/png", buffer: pictureFile([300, 200]) });
-  await expect(page.locator("#toast span")).toHaveText("Picture changed.");
+  await expect(toastText(page)).toHaveText("Picture changed.");
   await expect(account(page).locator(".initial img")).toBeVisible();
   await expect(page.locator(".profile-head .initial img")).toBeVisible();
   await page.getByRole("button", { name: "Remove the picture" }).click();
-  await expect(page.locator("#toast span")).toHaveText("Picture removed.");
+  await expect(toastText(page)).toHaveText("Picture removed.");
   await expect(account(page).locator(".initial")).toHaveText("L");
 });

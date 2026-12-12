@@ -1,7 +1,9 @@
 //! Cardwave's own tools asked of the API in-process (`api::Api`, built once):
 //! the routes that are tools (`tool_routes`, from build.rs's `route_tools`),
 //! and a call as the reply's or MCP's caller (`call`, by `request`, which MCP's
-//! own tools use too); its answer is cut at `TEXT_LIMIT` characters.
+//! own tools use too); its answer is cut at `TEXT_LIMIT` characters. Every
+//! such request carries `ByTool`, which a route reads to refuse what is the
+//! user's alone.
 
 use std::sync::{Arc, OnceLock};
 
@@ -18,6 +20,10 @@ use super::{Api, Caller};
 
 /// The most bytes of an answer that are read.
 const READ: usize = 64 << 20;
+
+/// Marks a request as a tool's (`request`), not the user's own page's.
+#[derive(Clone, Copy)]
+pub(crate) struct ByTool;
 
 /// Every route that is a tool.
 pub fn tool_routes() -> &'static [Route] {
@@ -68,6 +74,7 @@ pub(crate) async fn request(
         .map_err(|e| e.to_string())?;
     request.extensions_mut().insert(caller.clone());
     request.extensions_mut().insert(api.clone());
+    request.extensions_mut().insert(ByTool);
     if let Some(end_to) = end_to {
         request.extensions_mut().insert(end_to);
     }

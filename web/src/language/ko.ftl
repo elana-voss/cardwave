@@ -36,6 +36,7 @@ page-chats = 채팅
 page-characters = 캐릭터
 page-lorebooks = 로어북
 page-personas = 페르소나
+page-prompts = 프롬프트
 page-memories = 기억
 page-documents = 문서
 page-generator = 캐릭터 생성기
@@ -55,8 +56,8 @@ page-coding-task = 코딩 작업
 page-chat = 채팅
 page-new-card = 새 캐릭터
 page-lorebook = 로어북
+page-prompt = 프롬프트
 page-card = 캐릭터
-page-prompt-preset = 프롬프트 프리셋
 page-first-run = Cardwave 설정하기
 
 ## The places pages are under
@@ -92,8 +93,10 @@ create-from-picks = 캐릭터 생성기
 create-together = 함께 캐릭터 만들기
 create-new-persona = 새 페르소나
 create-new-lorebook = 새 로어북
+create-new-prompt = 새 프롬프트
 create-import-card = 카드 가져오기
 create-import-lorebook = 로어북 가져오기
+create-import-prompts = SillyTavern 프리셋 가져오기
 create-new = 새로 만들기
 create-import = 가져오기
 
@@ -208,6 +211,9 @@ settings-data = 데이터
 settings-version = 버전 { $version } · 라이선스
 settings-licences = 라이선스
 settings-advanced-about = 보조 모델, 라이브러리, AI용 도구, 내보내기, 캐릭터 없는 채팅, 샘플링, 프리셋, 사용자 CSS
+settings-experimental = 실험 기능
+settings-story-director = 스토리 감독
+settings-story-director-about = 캐릭터와의 채팅에서 뒤에서 이야기를 이끕니다. 아직 시험 중입니다
 settings-setup-about = 제공자, 모델, 음성을 단계별로
 settings-providers-about = 모델을 실행하는 서비스의 주소와 키
 settings-this-computer = 이 컴퓨터
@@ -368,7 +374,7 @@ common-save = 저장
 common-cancel = 취소
 common-name = 이름
 
-## Model presets and prompt presets (settings/presets.ts, settings/prompt-presets.ts)
+## Model presets (settings/presets.ts)
 
 preset-what = 프리셋은 채팅 모델과 그 샘플링 값을 저장해요. “사용”을 누르면 그 프리셋으로 바뀌어요.
 preset-temperature = temperature { $value }
@@ -384,17 +390,6 @@ preset-replace-hint = 채팅 모델, 그 제공자, 이 페이지의 샘플링. 
 preset-keeps-hint = 설정 › 모델의 채팅 모델, 그 제공자, 이 페이지의 샘플링을 유지해요.
 preset-name = 이름
 preset-edit = 프리셋 편집
-prompt-presets = 프롬프트 프리셋
-prompt-system = 시스템 프롬프트
-prompt-note = { $depth ->
-   *[other] 메모, 메시지 { $depth }개 앞
-}
-prompt-system-note = { $depth ->
-   *[other] 시스템 프롬프트 · 메모, 메시지 { $depth }개 앞
-}
-prompt-as-card = 캐릭터에 적힌 대로
-prompt-default = 기본값
-prompt-default-name = “{ $name }” 프롬프트는 캐릭터 자체 프롬프트예요.
 
 ## Tools (settings/tools.ts, chat/tool-ask.ts)
 
@@ -419,6 +414,10 @@ tools-pictures-first = 먼저 이미지 모델을 설정하세요
 tools-app = 캐릭터, 채팅, 설정을 사용하고 바꾸기. 바꿀 때마다 먼저 물어봐요
 tools-dice = AI가 주사위를 굴리게 합니다. 굴리는 건 Cardwave라 결과가 공정합니다.
 tools-names = 새 등장인물마다 큰 목록에서 어울리는 이름을 AI에게 줍니다. 이름이 반복되지 않습니다.
+tools-send-tags = 이름의 태그를 AI에게 보내기
+tools-send-tags-says = 켜면 AI가 이름에 붙은 태그(시대, 역할, 매력 등)도 받아 서술에 색을 더할 수 있습니다. 끄면 이름과 그 성별만 받습니다.
+tools-per-reply = 답변당 이름 수
+tools-per-reply-says = 도구가 한 답변에서 주는 이름의 최대 수입니다. 그 뒤로 AI는 다른 사람들을 이름 없이 묘사합니다.
 tools-excluded = 제외할 이름
 tools-excluded-says = AI에게 절대 주지 않는 이름과 성입니다. 한 줄에 하나씩 쓰거나 쉼표나 세미콜론으로 구분하세요. 대소문자와 악센트 기호는 구분하지 않습니다.
 tools-excluded-example = Chloe, Tiffany, Leo
@@ -460,6 +459,11 @@ update-ok = 확인
 update-download = 다운로드
 update-install = 업데이트 후 다시 시작
 update-installing = Cardwave { $version } 다운로드 중…
+update-breaks = Cardwave { $version }은(는) 이 버전의 라이브러리, 채팅, 설정을 열 수 없어요. 유지하려면 먼저 Cardwave { $floor }을(를) 설치해 한 번 연 다음 업데이트하세요.
+update-anyway = 그래도 업데이트
+update-anyway-ask = Cardwave { $version }은(는) 지금 데이터로는 시작되지 않아요. 데이터는 이 컴퓨터에 그대로 남아요.
+update-breaks-notice = Cardwave { $version }을(를) 사용할 수 있지만 지금 데이터를 열 수 없어요.
+update-changed = 그사이 더 새로운 버전이 나왔어요. 업데이트를 다시 확인해 주세요.
 update-auto = 자동으로 확인
 update-auto-about = 시작할 때와 하루에 한 번 새 버전 찾기
 notify-switch = 알림
@@ -816,6 +820,7 @@ about-version-built = 버전 { $version } · { $built }
 about-copy = 복사
 about-copy-version = 버전 복사
 about-copied = 버전을 복사했어요.
+about-experimental-appeared = 이제 설정 맨 아래에 '실험 기능'이 있습니다.
 about-models = 모델
 about-figures = 피규어와 애니메이션
 about-voices = 음성
@@ -830,18 +835,9 @@ about-or = 또는
 about-and = 및
 about-with = +
 
-## Prompt preset (views/prompt-preset.ts)
+## Lorebook entry's depth (lorebook/lorebook-entry.ts)
 
-prompt-new = 새 프롬프트 프리셋
-promptpage-system = 시스템 프롬프트
-prompt-system-about = 카드의 시스템 프롬프트를 대신해요. 카드의 것을 유지하려면 비워 두세요.
-promptpage-note = 메모
-prompt-note-about = AI가 매번 답하기 전에 읽으며, 채팅에는 보이지 않습니다. 아래에서 정한 만큼 이전 메시지 위치에 들어갑니다.
 prompt-depth = 메시지 앞
-prompt-intro = AI를 위한 지시입니다. 채팅의 사이드 패널에서 이 프리셋을 고르면 그 채팅에 쓰입니다.
-prompt-depth-about = 1이면 가장 새 메시지 바로 앞, 4면 네 메시지 앞입니다.
-prompt-saved = “{ $name }” 프리셋을 저장했어요.
-prompt-gone = 이 프롬프트 프리셋은 삭제되었습니다. 돌아가서 다른 것을 고르세요.
 
 ## Profile (views/profile.ts)
 
@@ -871,6 +867,8 @@ server-firewall-still = Windows가 아직 다른 기기를 차단하고 있어�
 server-firewall-allow-here = Windows 방화벽 설정에서 개인 네트워크에 대해 Cardwave를 허용하세요.
 server-switch-on-about = 그러면 이 네트워크의 휴대폰과 다른 컴퓨터에서 Cardwave를 열 수 있어요. 각 계정은 자기 비밀번호로 로그인해요.
 server-switch-on = 켜기
+server-unencrypted = 다른 기기는 암호화 없이 Cardwave에 접속합니다. 카페나 호텔 와이파이를 포함해 같은 네트워크에 있는 누구나 비밀번호와 채팅을 읽을 수 있습니다. Tailscale은 연결을 암호화하며 더 안전한 방법입니다.
+server-unencrypted-anywhere = 이는 주소에 해당하며, “어디서나”는 Tailscale을 거칩니다.
 server-network-about = 휴대폰과 다른 컴퓨터가 브라우저에서 Cardwave를 열어요
 server-other-devices = 다른 기기
 server-inside = 라우터에서 외부 접속을 허용하지 않는 한 이 네트워크의 기기만 접속할 수 있습니다.

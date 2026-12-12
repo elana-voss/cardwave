@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { setProvider, setSettings } from "../stored";
-import { button, expect, test } from "../test";
+import { button, expect, test, toastText } from "../test";
 
 // The password, from Profile, and the backup, from Settings › Data: a password switched on is asked for by the
 // start screen when the app opens again (`restartServer`), and by "Lock" in the account's menu, and switched off
@@ -33,7 +33,7 @@ test("a password switched on is asked for when the app opens, and is switched of
   await expect(dialog(page)).toContainText("The two passwords differ.");
   await page.getByLabel("Repeat password").fill("harbour lights");
   await dialog(page).getByRole("button", { name: "Set password" }).click();
-  await expect(page.locator("#toast span")).toHaveText("Password set.");
+  await expect(toastText(page)).toHaveText("Password set.");
   await expect(line(page, "Password")).toContainText("On · asked when the app opens");
   await page.goto("/#/settings");
   await expect(line(page, "Backup")).toContainText("encrypted with your password");
@@ -51,7 +51,7 @@ test("a password switched on is asked for when the app opens, and is switched of
   await page.getByRole("button", { name: "Switch off the password" }).click();
   await page.getByLabel("Current password").fill("harbour lights");
   await button(page, "Switch off").click();
-  await expect(page.locator("#toast span")).toHaveText("Password switched off.");
+  await expect(toastText(page)).toHaveText("Password switched off.");
   await expect(line(page, "Password")).toContainText("Off · anyone at this computer can open Cardwave");
 });
 
@@ -94,7 +94,7 @@ test("a backup saved with the password asked for is restored with it in the plac
   await page.getByLabel("Password", { exact: true }).fill("harbour lights");
   await page.getByLabel("Repeat password").fill("harbour lights");
   await dialog(page).getByRole("button", { name: "Save backup" }).click();
-  await expect(page.locator("#toast span")).toHaveText("Something went wrong in Cardwave. Try again.");
+  await expect(toastText(page)).toHaveText("Something went wrong in Cardwave. Try again.");
   await expect(line(page, "Backup")).toBeVisible();
 
   const saved = page.waitForEvent("download");
@@ -105,7 +105,7 @@ test("a backup saved with the password asked for is restored with it in the plac
   await dialog(page).getByRole("button", { name: "Save backup" }).click();
   const download = await saved;
   expect(download.suggestedFilename()).toMatch(/^cardwave-backup-\d{4}-\d\d-\d\d\.cwbackup$/);
-  await expect(page.locator("#toast span")).toHaveText("Saving the backup.");
+  await expect(toastText(page)).toHaveText("Saving the backup.");
   const file = readFileSync(await download.path());
 
   // Made after the backup, and gone once it is restored.
@@ -154,7 +154,7 @@ test("at first run, this computer's account restores a backup from step 1's foot
   const anew = page.waitForEvent("load");
   await form.getByRole("button", { name: "Restore backup" }).click();
   await anew;
-  await expect(page.locator("#toast span")).toContainText("The backup was restored");
+  await expect(toastText(page)).toContainText("The backup was restored");
   await expect(page).not.toHaveURL(/#\/setup/);
   expect(await personas(request)).toContain("Voyager");
 });

@@ -1,4 +1,4 @@
-import { expect, pickFrom, test } from "../test";
+import { expect, pickFrom, test, toastText } from "../test";
 
 // Account › Server's group "Other programs": the MCP server switched on through its dialog, its address copied,
 // the account it serves, and a program that connected (a `request` that lists the tools as one) removed.
@@ -17,7 +17,7 @@ test("other programs are served once switched on, as the account chosen, and a p
   const address = `${baseURL}/api/mcp`;
   await expect(group.getByText(address)).toBeVisible();
   await group.getByRole("button", { name: "Copy the MCP address" }).click();
-  await expect(page.locator("#toast span")).toHaveText("Address copied.");
+  await expect(toastText(page)).toHaveText("Address copied.");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(address);
 
   await pickFrom(group.getByLabel("As account"), "Ada");
@@ -38,7 +38,7 @@ test("other programs are served once switched on, as the account chosen, and a p
   expect(connected.result, JSON.stringify(connected)).toBeDefined();
   await page.reload();
   await group.getByRole("button", { name: "Remove Claude Desktop" }).click();
-  await expect(page.locator("#toast span")).toHaveText("“Claude Desktop” removed.");
+  await expect(toastText(page)).toHaveText("“Claude Desktop” removed.");
   await expect(group.getByText("Claude Desktop", { exact: true })).toHaveCount(0);
   const refused = await (await list()).json();
   expect(refused.error?.message).toContain("was removed");

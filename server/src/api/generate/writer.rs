@@ -5,7 +5,7 @@
 //! provider's count of its prompt, then the pictures it made), then `tell`
 //! frees the chat, hands memory the turn (and the branch's pictures without a
 //! description to `describe_pictures`) and pushes `reply_ended` with the
-//! hook's notices. `keep` drops the reply's claim (`AppState::claimed`) under
+//! hook's notices. `keep` drops the reply's claim (`state::Claims`) under
 //! its lock, so no page reads the claimed text after the final one. Being listed
 //! and taken off each tell the pages (`PageEvent::Activity`): the lists of
 //! chats mark a chat being written in, and one whose reply is unread.
@@ -150,32 +150,33 @@ async fn keep(writer: &Writer, job: Job, read: Read) -> (Kept, Option<anyhow::Er
         in_all_ms: ms(read_ended),
     };
     // A model not known to think that sent thinking is kept as one that does.
-    let learned = (pushed.thought && !job.provider.thinks()).then(|| job.provider.model.clone());
+    let thinks = pushed.thought && !job.provider.thinks();
     // Whether the provider still offers the model, where the reply tells it (Settings says it);
     // one stopped before anything came does not.
     let gone = match &failure {
         None => pushed.came.then_some(false),
         Some(failure) => cw_provider::no_longer_offered(failure).then_some(true),
     };
+    // A model whose server refused the order of roles is kept as one sent the strict order.
+    let strict = !job.provider.strict_roles
+        && (state.http.refusals()).holds(&job.provider, cw_provider::Refusal::RoleOrder);
     let model = job.provider.model.clone();
     let calls = job.toolbox.as_ref().map(Toolbox::used).unwrap_or_default();
-    let claims = state.clone();
+    let claims = state.claims.clone();
     let ended = state
         .work(move |db| {
             // The final text and the claim's end, at one moment for a page reading the chat.
-            let mut claimed = claims.claimed();
-            if let Some(model) = learned
-                && let Err(failure) = kinds::saw_thinking(db, user, Kind::Chat, &model)
-            {
-                tracing::error!("that the model thinks could not be kept: {failure:#}");
-            }
-            if let Some(gone) = gone
-                && let Err(failure) = kinds::set_gone(db, user, Kind::Chat, &model, gone)
-            {
-                tracing::error!(
-                    "whether the model is still offered could not be kept: {failure:#}"
-                );
-            }
+            let mut claimed = claims.lock();
+            learned(
+                db,
+                user,
+                &model,
+                Learned {
+                    thinks,
+                    strict,
+                    gone,
+                },
+            );
             // The tools called are kept before the end, whose message tells them.
             if let Err(failure) = chats::save_calls(db, user, message_id, &calls) {
                 tracing::error!("what tools a reply called could not be kept: {failure:#}");
@@ -190,7 +191,7 @@ async fn keep(writer: &Writer, job: Job, read: Read) -> (Kept, Option<anyhow::Er
             }
             let ended =
                 chats::finish_reply(db, user, message_id, &content, ending, head_before, fresh);
-            claimed.remove(&message_id);
+            claimed.end(message_id);
             ended
         })
         .await;
@@ -214,6 +215,35 @@ async fn keep(writer: &Writer, job: Job, read: Read) -> (Kept, Option<anyhow::Er
         },
         failure,
     )
+}
+
+/// What a reply taught of its model (`keep`).
+struct Learned {
+    /// It sent thinking, not being known to think.
+    thinks: bool,
+    /// Its server refused the order of roles.
+    strict: bool,
+    /// Whether the provider still offers it, where the reply told.
+    gone: Option<bool>,
+}
+
+/// Keeps what a reply taught of `model`; a failure is logged, as the reply is kept all the same.
+fn learned(db: &Db, user: i64, model: &str, learned: Learned) {
+    if learned.thinks
+        && let Err(failure) = kinds::saw_thinking(db, user, Kind::Chat, model)
+    {
+        tracing::error!("that the model thinks could not be kept: {failure:#}");
+    }
+    if learned.strict
+        && let Err(failure) = kinds::needs_strict_roles(db, user, model)
+    {
+        tracing::error!("that the model takes the strict order could not be kept: {failure:#}");
+    }
+    if let Some(gone) = learned.gone
+        && let Err(failure) = kinds::set_gone(db, user, Kind::Chat, model, gone)
+    {
+        tracing::error!("whether the model is still offered could not be kept: {failure:#}");
+    }
 }
 
 /// Frees the chat with the error the reply ended with, the reading's or one
@@ -261,17 +291,8 @@ fn tell(
     let notices = notices.into_iter().map(ReplyNotice::from).collect();
     // A task is offered by a reply that went through.
     let offered = offered.filter(|_| error.is_none());
-    state.push_reply(
-        user,
-        ReplyEvent::ReplyEnded {
-            chat_id,
-            message_id,
-            message: message.map(Box::new),
-            error,
-            notices,
-            fresh,
-        },
-    );
+    let end = ReplyEvent::ended((chat_id, message_id), message, fresh, error, notices);
+    state.push_reply(user, end);
     if let Some(goal) = offered {
         state.push(user, &PageEvent::CodingOffer { chat_id, goal });
     }

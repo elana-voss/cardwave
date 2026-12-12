@@ -1,5 +1,5 @@
 """The order, the figures against aimed needs, agreement and the split of tools/needs_measure.py, on made-up data. Run: python tools/needs_measure_test.py
-(tools/check.sh's `needs-tool`)."""
+(tools/check.sh's `tools-tests`, by tools/run_tests.py)."""
 
 import argparse
 import http.client
@@ -257,7 +257,7 @@ def test_a_stream_cut_short_is_a_failed_ask_not_the_end_of_the_run():
         tool.urllib.request.urlopen = real
 
 
-for name, test in list(globals().items()):
-    if name.startswith("test_"):
-        test()
-print("ok")
+if __name__ == "__main__":
+    import testmain
+
+    testmain.run(globals(), "needs_measure")

@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from "@playwright/test";
-import { button, expect, test } from "../test";
+import { button, chatPanel, expect, menuItem, messages, messageTexts, test, toast } from "../test";
 import { chatWith } from "../stored";
 import { cardFile } from "../card";
 
@@ -9,8 +9,6 @@ import { cardFile } from "../card";
 // One database for the file. Every test starts without personas and makes its own.
 test.describe.configure({ mode: "serial" });
 
-const item = (page: Page, name: string) => page.getByRole("menuitem", { name, exact: true });
-const toast = (page: Page) => page.locator("#toast");
 const names = (page: Page) => page.locator(".card-row .row-title");
 const row = (page: Page, name: string) => page.locator(".card-row", { hasText: name });
 const more = (page: Page, name: string) => row(page, name).getByRole("button", { name: "More" });
@@ -23,7 +21,7 @@ async function menuOf(page: Page, name: string): Promise<void> {
 }
 const form = (page: Page) => page.locator(".rows-plain .persona-form");
 /** The chat's persona field, and the line of it that is chosen. */
-const field = (page: Page) => page.getByRole("complementary", { name: "Chat details" }).getByLabel("Persona", { exact: true });
+const field = (page: Page) => chatPanel(page).getByLabel("Persona", { exact: true });
 const chosen = (page: Page) => field(page);
 
 /** The card version the chats here are with. */
@@ -138,7 +136,7 @@ test("one persona is the default: its row says it is used for new chats, and a n
   await expect(page.getByPlaceholder("Find a persona")).toBeVisible();
   await menuOf(page, "Abel Marsh");
   await expect(page.getByRole("menuitem")).toHaveText(["Set as default", "Move to Trash"]);
-  await item(page, "Set as default").click();
+  await menuItem(page, "Set as default").click();
   await expect(toast(page)).toHaveText("New chats start as “Abel Marsh”.");
   await expect(row(page, "Abel Marsh").getByText("Used for new chats", { exact: true })).toBeVisible();
   await expect(page.getByText("Used for new chats", { exact: true })).toHaveCount(1);
@@ -148,7 +146,7 @@ test("one persona is the default: its row says it is used for new chats, and a n
 
   // Another one takes its place.
   await menuOf(page, "Zoe Fenn");
-  await item(page, "Set as default").click();
+  await menuItem(page, "Set as default").click();
   await expect(toast(page)).toHaveText("New chats start as “Zoe Fenn”.");
   await expect(row(page, "Zoe Fenn").getByText("Used for new chats", { exact: true })).toBeVisible();
   await expect(page.getByText("Used for new chats", { exact: true })).toHaveCount(1);
@@ -156,7 +154,7 @@ test("one persona is the default: its row says it is used for new chats, and a n
   // A chat started from here on is as the default, greeting and all.
   const started = await chatAs(request);
   await page.goto(`/#/chats/${started}`);
-  await expect(page.locator(".message .text")).toHaveText(["Pell greets Zoe Fenn."]);
+  await expect(messageTexts(page)).toHaveText(["Pell greets Zoe Fenn."]);
   // The field names it alone; its menu says it is the one for new chats, in grey under its name.
   await expect(chosen(page)).toHaveText("Zoe Fenn");
   await chosen(page).click();
@@ -165,14 +163,14 @@ test("one persona is the default: its row says it is used for new chats, and a n
   // The user's round is the persona's, its initial while it has no picture.
   await page.getByPlaceholder(/^Message/).fill("Hello.");
   await page.getByRole("button", { name: "Send" }).click();
-  await expect(page.locator(".message.user .avatar.own")).toHaveText("Z");
+  await expect(messages(page, "user").locator(".avatar.own")).toHaveText("Z");
 
   await open(page);
   await menuOf(page, "Zoe Fenn");
-  await item(page, "Remove as default").click();
+  await menuItem(page, "Remove as default").click();
   await expect(toast(page)).toHaveText("New chats start without a persona.");
   await expect(page.getByText("Used for new chats", { exact: true })).toHaveCount(0);
   await page.goto(`/#/chats/${await chatAs(request)}`);
-  await expect(page.locator(".message .text")).toHaveText(["Pell greets Guest."]);
+  await expect(messageTexts(page)).toHaveText(["Pell greets Guest."]);
   await expect(chosen(page)).toHaveText("Guest");
 });

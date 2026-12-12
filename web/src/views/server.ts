@@ -5,7 +5,7 @@
 // line "Address" with the address another device opens and "Copy", under it, with an address, its QR code for a phone's
 // camera, and where Tailscale is up here the line "From
 // anywhere" with its address and "Copy"; while Windows Firewall blocks other devices (`blocked`, read again at each focus
-// of the window), a line that says so with the button that allows them (still blocked after it, where to allow Cardwave); under the group that it stays inside the network, and while it is on with
+// of the window), a line that says so with the button that allows them (still blocked after it, where to allow Cardwave); under the group a red line (the Password dialog's box) that other devices reach it unencrypted, then that it stays inside the network, and while it is on with
 // no Tailscale address, how Tailscale opens it from anywhere, its site a link. The group "Other programs" is mcp.ts's. The group "Accounts", with "Add account" in its line (accounts.ts): a line per account, its letter, its
 // name and, of this computer's, "This computer · can add and remove accounts"; another's has a menu with "Reset password" (a dialog) and "Delete account", which asks in the
 // menu's place as the Trash does and deletes the account with all it holds. Why something failed stands in red
@@ -67,7 +67,7 @@ function switchOn(home: HTMLElement, label: string, toggle: HTMLInputElement, st
   const box = formDialog(
     home,
     label,
-    [el("p", { className: "hint c-ink" }, wording("server-switch-on-about"))],
+    [el("p", { className: "hint c-ink" }, wording("server-switch-on-about")), el("p", { className: "banner warning" }, wording("server-unencrypted"))],
     async () => {
       box.close();
       toggle.checked = true;
@@ -77,25 +77,40 @@ function switchOn(home: HTMLElement, label: string, toggle: HTMLInputElement, st
   );
 }
 
+/** The group "Other devices"'s lines and hints, the switch `label` off and pressed by nobody yet; `devicesGroup` fills them. */
+function deviceLines(label: string) {
+  const toggle = setFieldOff(switchBox({ ariaLabel: label }), true);
+  const at = el("span", { className: "meta" });
+  const copy = el("button", { type: "button", className: "btn btn-secondary on-box" }, wording("server-copy"));
+  const far = el("span", { className: "meta" });
+  const copyFar = el("button", { type: "button", className: "btn btn-secondary on-box" }, wording("server-copy"));
+  const about = el("span", { className: "item-text" }, el("span", { className: "item-label" }, label), el("span", { className: "meta" }, wording("server-network-about")));
+  return {
+    toggle,
+    switchLine: el("label", { className: "item" }, about, toggle),
+    at,
+    copy,
+    address: item(LABELS.server.address, at, copy),
+    code: el("div", { className: "item" }),
+    far,
+    copyFar,
+    anywhere: item(wording("server-anywhere"), far, copyFar),
+    inside: el("p", { className: "hint mt-8" }, wording("server-inside")),
+    unencrypted: el("p", { className: "banner warning mt-8" }),
+    tailscale: tailscaleHint(),
+  };
+}
+
 /** The group "Other devices". `home` is the screen its dialog stands in; `left` stops the reading at the window's focus. */
 export function devicesGroup(home: () => HTMLElement): { node: HTMLElement; left(): void } {
   const wrong = noticeBox();
   const attempt = oneAtATime(wrong);
   const label = LABELS.server.network;
-  const toggle = setFieldOff(switchBox({ ariaLabel: label }), true);
-  const at = el("span", { className: "meta" });
-  const copy = el("button", { type: "button", className: "btn btn-secondary on-box" }, wording("server-copy"));
-  const address = item(LABELS.server.address, at, copy);
-  const code = el("div", { className: "item" });
-  const far = el("span", { className: "meta" });
-  const copyFar = el("button", { type: "button", className: "btn btn-secondary on-box" }, wording("server-copy"));
-  const anywhere = item(wording("server-anywhere"), far, copyFar);
+  const { toggle, switchLine, at, copy, address, code, far, copyFar, anywhere, inside, unencrypted, tailscale } = deviceLines(label);
   const firewall = firewallLine();
   const { allow } = firewall;
   // Whether Windows had the user's permission and blocks all the same (a policy): the button would do nothing.
   let still = false;
-  const inside = el("p", { className: "hint mt-8" }, wording("server-inside"));
-  const tailscale = tailscaleHint();
   const show = (now: NetworkState) => {
     toggle.checked = now.on;
     setFieldOff(toggle, false);
@@ -111,6 +126,8 @@ export function devicesGroup(home: () => HTMLElement): { node: HTMLElement; left
     still = still && now.blocked;
     firewall.show(now.on && now.blocked, still);
     inside.hidden = !anywhere.hidden;
+    unencrypted.hidden = !now.on;
+    unencrypted.textContent = now.anywhere ? `${wording("server-unencrypted")} ${wording("server-unencrypted-anywhere")}` : wording("server-unencrypted");
     tailscale.hidden = !now.on || !!now.anywhere;
   };
   show({ on: false, address: null, anywhere: null, blocked: false });
@@ -165,12 +182,12 @@ export function devicesGroup(home: () => HTMLElement): { node: HTMLElement; left
     readFailed = failure(reason(error));
     wrong.replaceChildren(readFailed);
   });
-  const switchLine = el("label", { className: "item" }, el("span", { className: "item-text" }, el("span", { className: "item-label" }, label), el("span", { className: "meta" }, wording("server-network-about"))), toggle);
   const node = group(
     wording("server-other-devices"),
     null,
     wrong,
     el("div", { className: "group" }, switchLine, address, firewall.node, code, anywhere),
+    unencrypted,
     inside,
     tailscale,
   );

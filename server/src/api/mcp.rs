@@ -310,7 +310,7 @@ async fn toolbox(
     let owner = user == state.local_user();
     let api = Some((app.clone(), caller.clone()));
     state
-        .work(move |db| super::generate::toolbox(db, user, (owner, false), None, api))
+        .work(move |db| super::generate::tools::toolbox(db, user, (owner, false), None, api))
         .await
         .map_err(|failure| McpError::internal_error(format!("{failure:#}"), None))
 }

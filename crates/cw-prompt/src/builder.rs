@@ -5,24 +5,25 @@
 //! What stays the same from reply to reply comes first, so the provider's cache
 //! of the prompt's start holds (the owner): the system message, the steady
 //! lorebook entries, the example dialogue, the history; what changes (tools'
-//! note, entries triggered, documents, memory) stands just before the newest
+//! note, entries triggered, documents, memory, the story block) stands just before the newest
 //! message (build spec A7); `cache_at` hands out where the steady start ends.
 //! The tools' definitions, sent beside the messages, are counted first.
-//! The history is dropped in blocks of an eighth of the context (`history`),
-//! counted from the chat's first message (the owner). The reply's room is kept
-//! first, then a margin for the estimate's error, the rest converted by the
-//! provider's ratio where known (`Room`); then the newest message's room and
-//! `MEMORY_ROOM`, so the history does not move as it grows.
+//! The history's blocks: `history`; the context's room: `room`; the start and
+//! what follows the chat, the preset's entries: `preset` (`PromptRequest::preset`).
 
 use crate::lorebook::{self, Activated};
 use crate::macros::{self, MacroContext};
+use crate::preset::ChosenPreset;
 use crate::{Character, ChatState, PromptMessage, Role, Variables, tokens};
 
 mod assemble;
 mod history;
+mod preset;
 mod room;
 
+use preset::{AtDepth, Part, Placed, Section};
 use room::Room;
+pub use room::prompt_room;
 
 /// Share of the context kept free for the reply when no longer reply is asked for.
 const REPLY_RESERVE_RATIO: f64 = 0.1;
@@ -50,6 +51,9 @@ pub struct PromptRequest<'a> {
     /// Pieces of the documents of the chat and of the card, as written (no
     /// macro is expanded in them), a system message before the memory note.
     pub data_context: Option<&'a str>,
+    /// The story director's block (NODES), as written, a system message of
+    /// its own after the memory note, nearest the newest message.
+    pub story_context: Option<&'a str>,
     /// What the chat's own tools on for this reply tell the model of them, a
     /// system message just before the newest message, its macros expanded.
     pub tools_advertisement: Option<&'a str>,
@@ -66,6 +70,15 @@ pub struct PromptRequest<'a> {
     pub tool_definitions: Option<&'a str>,
     /// The chat model sees no picture: each goes as its description (`history`).
     pub blind: bool,
+    /// The preset the reply goes by, with where the card's texts replace its
+    /// special entries'; none: Default's entries, the card's texts always. Its
+    /// entries are the start and what follows the chat in their order
+    /// (`preset::layout`); a slot switched off or missing sends nothing, but the
+    /// chat is always sent.
+    pub preset: Option<&'a ChosenPreset>,
+    /// Cardwave's own lines after the post-history text (the reply's language),
+    /// sent also where the preset sends no post-history text.
+    pub after_chat: &'a str,
 }
 
 impl<'a> PromptRequest<'a> {
@@ -79,6 +92,7 @@ impl<'a> PromptRequest<'a> {
             scenario_mode: None,
             memory_context: None,
             data_context: None,
+            story_context: None,
             tools_advertisement: None,
             injected_message: None,
             is_impersonating: false,
@@ -86,6 +100,8 @@ impl<'a> PromptRequest<'a> {
             ratio: None,
             tool_definitions: None,
             blind: false,
+            preset: None,
+            after_chat: "",
         }
     }
 }
@@ -101,6 +117,8 @@ pub enum SegmentKind {
     Scenario,
     UserPersona,
     Memory,
+    /// The story director's block (NODES).
+    Story,
     CardData,
     Tools,
     PostHistory,
@@ -108,6 +126,8 @@ pub enum SegmentKind {
     WorldInfo,
     Injected,
     ExampleDialogue,
+    /// A text entry of the preset in its place.
+    Entry,
     History,
     CurrentMessage,
 }
@@ -149,6 +169,9 @@ pub struct BuiltPrompt {
     /// prompt holds, only where older ones were left out; none where the whole
     /// chat was sent.
     pub history_start: Option<String>,
+    /// The story director's block went in; false where none was asked or it
+    /// did not fit, and the turn it carries is then not kept (NODES).
+    pub story_sent: bool,
 }
 
 /// A part of the prompt it cannot go without that did not fit, with the
@@ -177,6 +200,12 @@ pub fn build(
         .max_response_length
         .map_or(reservation, |max| max.max(reservation))
         .min(req.context_size / 2);
+    let persona = (chat.persona_name.clone(), chat.persona_description.clone());
+    let preset = preset::Preset {
+        chosen: req.preset,
+        after_chat: req.after_chat,
+    };
+    let layout = preset::layout(&preset, req.character, (&persona.0, &persona.1));
     let mut builder = Builder {
         req,
         chat,
@@ -187,29 +216,41 @@ pub fn build(
         segments: Vec::new(),
         messages: Vec::new(),
         depth_insertions: Vec::new(),
-        post_history: None,
+        head: Vec::new(),
+        tail: Vec::new(),
+        steady_lore: None,
+        examples: None,
         depth_prompts: Vec::new(),
         tools: None,
         triggered: None,
         documents: None,
         memory: None,
+        story: None,
         injected: None,
         history_cut: false,
         history_start: None,
         left_out: None,
     };
     builder.charge_definitions();
-    builder.build_static();
+    builder.build_static(layout.before, layout.after, layout.at_depth);
     // The newest message's room, kept while what is recalled for it is added.
     let newest = builder.newest_cost();
     builder.used += newest;
     builder.build_recalled();
-    let lore = builder.build_lorebook();
+    let lore = if layout.lorebook {
+        builder.build_lorebook()
+    } else {
+        Vec::new()
+    };
     builder.used -= newest;
     let history = builder.build_history();
-    builder.build_examples();
+    if layout.examples {
+        builder.build_examples();
+    }
+    let story_sent = builder.story.is_some();
     let (tools_at, cache_at) = builder.assemble(history);
     BuiltPrompt {
+        story_sent,
         tools_at,
         cache_at,
         messages: builder.messages,
@@ -238,15 +279,22 @@ struct Builder<'r, 'a> {
     messages: Vec<PromptMessage>,
     /// Messages to place inside the chat log, with their depth.
     depth_insertions: Vec<(PromptMessage, usize)>,
-    post_history: Option<PromptMessage>,
+    /// The preset's parts before the chat log and after it, built.
+    head: Vec<Placed>,
+    tail: Vec<Placed>,
+    /// The steady lorebook entries' block and the example dialogue, each
+    /// where the preset's slot stands.
+    steady_lore: Option<PromptMessage>,
+    examples: Option<PromptMessage>,
     depth_prompts: Vec<(PromptMessage, usize)>,
     /// The tools' note, the lorebook entries triggered that are not steady,
-    /// the documents' pieces and the memory note: just before the newest
-    /// message, after every depth insertion, in this order.
+    /// the documents' pieces, the memory note and the story director's block:
+    /// just before the newest message, after every depth insertion, in this order.
     tools: Option<PromptMessage>,
     triggered: Option<PromptMessage>,
     documents: Option<PromptMessage>,
     memory: Option<PromptMessage>,
+    story: Option<PromptMessage>,
     injected: Option<PromptMessage>,
     /// Older messages of the chat were left out of the history.
     history_cut: bool,
@@ -330,45 +378,109 @@ impl Builder<'_, '_> {
         macros::render(&raw, &mut ctx)
     }
 
-    /// Adds a section to the system message and records its cost.
-    fn add_counted(&mut self, buffer: &mut String, kind: SegmentKind, tag: &str, content: &str) {
-        if content.is_empty() {
-            return;
+    /// The text of `sections` (each in its tag) as one message of `role`, each
+    /// section's macros run before its tag is put round it, and its tokens; a
+    /// section its macros leave blank is left out, tag and all, and each sent
+    /// one recorded. None where nothing is left.
+    fn joined(
+        &mut self,
+        role: Role,
+        sections: &[Section],
+        tracking_id: &str,
+    ) -> Option<(PromptMessage, usize)> {
+        let texts: Vec<&str> = sections.iter().map(|s| s.text.as_str()).collect();
+        let mut ctx = MacroContext {
+            char_name: self.req.character.display_name(),
+            user_name: &self.chat.persona_name,
+            local: Some(&mut self.chat.local_variables),
+            global: Some(&mut *self.globals),
+            tracking_id: Some(tracking_id),
+            language: None,
+            seed: None,
+        };
+        let (rendered, drawn_anew) = macros::render_each(&texts, &mut ctx);
+        let mut buffer = String::new();
+        for (section, text) in sections.iter().zip(&rendered) {
+            if text.trim().is_empty() {
+                continue;
+            }
+            add_section(&mut buffer, &section.tag, text);
+            let tokens = self.count(&section.text);
+            self.segments.push(Segment {
+                kind: section.kind,
+                tokens,
+                text: section.text.clone(),
+            });
         }
-        add_section(buffer, tag, content);
-        let tokens = self.count(content);
-        self.segments.push(Segment {
-            kind,
-            tokens,
-            text: content.to_string(),
-        });
+        if buffer.is_empty() {
+            return None;
+        }
+        let content = buffer.trim().to_string();
+        let tokens = self.count(&content);
+        let message = PromptMessage {
+            drawn_anew,
+            ..PromptMessage::new(role, content)
+        };
+        Some((message, tokens))
     }
 
-    /// The system message, where it fits, then what stands after the chat (`build_later`).
-    fn build_static(&mut self) {
+    /// The preset's start, whole where it fits (with Cardwave's own sections
+    /// first, `preset::put_first`), then what stands after the chat (`build_later`).
+    fn build_static(&mut self, mut before: Vec<Part>, after: Vec<Part>, at_depth: Vec<AtDepth>) {
+        let req = self.req;
+        let card = req.character;
+        let identity = (!card.name.is_empty()).then(|| {
+            let line = format!("You are {}.", card.name);
+            Section::new(SegmentKind::Identity, "identity", &line)
+        });
+        let modes = [
+            (
+                req.unlimited_mode,
+                SegmentKind::NsfwMode,
+                "unlimited_nsfw_mode",
+            ),
+            (
+                req.scenario_mode,
+                SegmentKind::ScenarioMode,
+                "scenario_mode",
+            ),
+        ]
+        .into_iter()
+        .filter_map(|(text, kind, tag)| text.map(|text| Section::new(kind, tag, text)))
+        .collect();
+        preset::put_first(&mut before, identity, modes);
+
         let recorded = self.segments.len();
-        let system = self.character_text();
-        if !system.is_empty() {
-            let rendered = self.expand(&system, "system");
-            let content = rendered.text.trim().to_string();
-            let tokens = self.count(&content);
-            if self.fits(tokens) {
-                self.used += tokens;
-                self.messages.push(PromptMessage {
-                    drawn_anew: rendered.drawn_anew,
-                    ..PromptMessage::new(Role::System, content)
-                });
-            } else {
-                self.segments.truncate(recorded);
-                self.left_out = Some(LeftOut::System(self.needed(tokens)));
+        let (mut head, mut tokens, mut groups) = (Vec::new(), 0, 0);
+        for part in before {
+            match part {
+                Part::Joined(role, sections) => {
+                    let tracking_id = numbered("system", groups);
+                    groups += 1;
+                    if let Some((message, cost)) = self.joined(role, &sections, &tracking_id) {
+                        tokens += cost;
+                        head.push(Placed::Text(message));
+                    }
+                }
+                Part::Lorebook => head.push(Placed::Lorebook),
+                Part::Examples => head.push(Placed::Examples),
             }
         }
-        self.build_later();
+        // The start goes whole or not at all.
+        if self.fits(tokens) {
+            self.used += tokens;
+        } else {
+            self.segments.truncate(recorded);
+            self.left_out = Some(LeftOut::System(self.needed(tokens)));
+            head.retain(|placed| !matches!(placed, Placed::Text(_)));
+        }
+        self.head = head;
+        self.build_later(after, at_depth);
     }
 
-    /// The tools' note, the memory note and the documents' pieces, each where
-    /// it fits. The latter two are given as written: their `{{…}}` is no macro, and a memory is not
-    /// rolled anew at each reply.
+    /// The tools' note, the memory note, the documents' pieces and the story
+    /// director's block, each where it fits. The latter three are given as written:
+    /// their `{{…}}` is no macro, and a memory is not rolled anew at each reply.
     fn build_recalled(&mut self) {
         let req = self.req;
         if let Some(text) = req.tools_advertisement.filter(|text| !text.is_empty()) {
@@ -402,99 +514,43 @@ impl Builder<'_, '_> {
                 self.documents = Some(PromptMessage::new(Role::System, content));
             }
         }
-    }
-
-    /// The system message's sections of the character, its modes and the
-    /// user's persona, counted, as written (macros unexpanded).
-    fn character_text(&mut self) -> String {
-        let req = self.req;
-        let card = req.character;
-        let mut system = String::new();
-
-        if !card.name.is_empty() {
-            let identity = format!("You are {}.", card.name);
-            self.add_counted(&mut system, SegmentKind::Identity, "identity", &identity);
+        if let Some(text) = req.story_context.filter(|text| !text.is_empty())
+            && self.record(SegmentKind::Story, text)
+        {
+            self.story = Some(PromptMessage::new(Role::System, text.to_string()));
         }
-        self.add_counted(
-            &mut system,
-            SegmentKind::SystemPrompt,
-            "system_prompt",
-            &card.system_prompt,
-        );
-        if let Some(text) = req.unlimited_mode {
-            self.add_counted(
-                &mut system,
-                SegmentKind::NsfwMode,
-                "unlimited_nsfw_mode",
-                text,
-            );
-        }
-        if let Some(text) = req.scenario_mode {
-            self.add_counted(
-                &mut system,
-                SegmentKind::ScenarioMode,
-                "scenario_mode",
-                text,
-            );
-        }
-        self.add_counted(
-            &mut system,
-            SegmentKind::Description,
-            "description",
-            &card.description,
-        );
-        self.add_counted(
-            &mut system,
-            SegmentKind::Personality,
-            "personality",
-            &card.personality,
-        );
-        self.add_counted(
-            &mut system,
-            SegmentKind::Scenario,
-            "scenario",
-            &card.scenario,
-        );
-
-        let persona_name = self.chat.persona_name.trim();
-        let persona_description = self.chat.persona_description.trim();
-        if !persona_name.is_empty() || !persona_description.is_empty() {
-            let persona = if persona_description.is_empty() {
-                format!("Name: {persona_name}")
-            } else {
-                format!("Name: {persona_name}\n{persona_description}")
-            };
-            self.add_counted(
-                &mut system,
-                SegmentKind::UserPersona,
-                "user_persona",
-                &persona,
-            );
-        }
-
-        system
     }
 
     /// What stands after the chat: the post-history instructions, the notes
     /// at a depth and the injected message.
-    fn build_later(&mut self) {
+    fn build_later(&mut self, after: Vec<Part>, at_depth: Vec<AtDepth>) {
         let req = self.req;
-        let card = req.character;
-        if !card.post_history_instructions.is_empty() {
-            let mut buffer = String::new();
-            add_section(
-                &mut buffer,
-                "post_history_instructions",
-                &card.post_history_instructions,
-            );
-            let content = self.expand(buffer.trim(), "postHistory").text;
-            if self.record(SegmentKind::PostHistory, &content) {
-                self.post_history = Some(PromptMessage::new(Role::System, content));
-            }
+        let mut groups = 0;
+        for part in after {
+            let placed = match part {
+                Part::Joined(role, sections) => {
+                    let recorded = self.segments.len();
+                    let tracking_id = numbered("postHistory", groups);
+                    groups += 1;
+                    match self.joined(role, &sections, &tracking_id) {
+                        Some((message, tokens)) if self.fits(tokens) => {
+                            self.used += tokens;
+                            Placed::Text(message)
+                        }
+                        _ => {
+                            self.segments.truncate(recorded);
+                            continue;
+                        }
+                    }
+                }
+                Part::Lorebook => Placed::Lorebook,
+                Part::Examples => Placed::Examples,
+            };
+            self.tail.push(placed);
         }
 
-        for (i, depth_prompt) in card.depth_prompts.iter().enumerate() {
-            if depth_prompt.prompt.is_empty() {
+        for (i, depth_prompt) in at_depth.into_iter().enumerate() {
+            if depth_prompt.text.is_empty() {
                 continue;
             }
             let tracking_id = if i == 0 {
@@ -502,17 +558,28 @@ impl Builder<'_, '_> {
             } else {
                 format!("depthPrompt_{i}")
             };
-            let mut content = self.expand(&depth_prompt.prompt, &tracking_id).text;
-            if depth_prompt.role == Role::System {
+            let mut content = self.expand(&depth_prompt.text, &tracking_id).text;
+            if let Some(tag) = depth_prompt.tag {
                 let mut buffer = String::new();
-                add_section(&mut buffer, "depth_prompt", &content);
+                add_section(&mut buffer, &tag, &content);
                 content = buffer.trim().to_string();
             }
-            if self.record(SegmentKind::DepthPrompt, &content) {
-                self.depth_prompts.push((
+            if !self.record(SegmentKind::DepthPrompt, &content) {
+                continue;
+            }
+            // One message per depth and role, as SillyTavern joins its injections.
+            let same = self.depth_prompts.iter_mut().find(|(message, depth)| {
+                *depth == depth_prompt.depth && message.role == depth_prompt.role
+            });
+            match same {
+                Some((message, _)) => {
+                    message.content.push('\n');
+                    message.content.push_str(&content);
+                }
+                None => self.depth_prompts.push((
                     PromptMessage::new(depth_prompt.role, content),
                     depth_prompt.depth,
-                ));
+                )),
             }
         }
 
@@ -597,11 +664,10 @@ impl Builder<'_, '_> {
             }
         }
 
-        self.messages
-            .extend(world_info(&steady).map(|block| PromptMessage {
-                drawn_anew: steady_drawn,
-                ..block
-            }));
+        self.steady_lore = world_info(&steady).map(|block| PromptMessage {
+            drawn_anew: steady_drawn,
+            ..block
+        });
         self.triggered = world_info(&triggered);
         for (depth, role, content) in at_depth {
             self.depth_insertions
@@ -654,11 +720,20 @@ impl Builder<'_, '_> {
         add_section(&mut buffer, "example_dialogue", &example);
         let content = buffer.trim().to_string();
         if self.record(SegmentKind::ExampleDialogue, &content) {
-            self.messages.push(PromptMessage {
+            self.examples = Some(PromptMessage {
                 drawn_anew: rendered.drawn_anew,
                 ..PromptMessage::new(Role::System, content)
             });
         }
+    }
+}
+
+/// `name` for the first of its kind, `name_<n>` for the later ones.
+fn numbered(name: &str, n: usize) -> String {
+    if n == 0 {
+        name.to_string()
+    } else {
+        format!("{name}_{n}")
     }
 }
 

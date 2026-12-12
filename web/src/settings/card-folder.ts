@@ -14,8 +14,8 @@ import { settingSwitch } from "./setting-lines";
 export function cardFolderLines(home: () => HTMLElement, attempt: ReturnType<typeof oneAtATime>) {
   let folder: string | null = null;
   const line = folderLine(() => void attempt(() => chooseFolder(home(), folder ?? "", async (chosen) => show(await useCardFolder(chosen)))));
-  const watch = settingSwitch(attempt, wording("folder-watch"), "watch");
-  const recycle = settingSwitch(attempt, wording("folder-recycle"), "recycle");
+  const watch = settingSwitch(attempt, wording("folder-watch"), (s) => s.card_folder.watch, (on) => ({ card_folder: { watch: on } }));
+  const recycle = settingSwitch(attempt, wording("folder-recycle"), (s) => s.card_folder.recycle, (on) => ({ card_folder: { recycle: on } }));
   const watched = item(wording("folder-watch"), wording("folder-watch-about"), watch.toggle);
   const binned = item(wording("folder-recycle"), wording("folder-recycle-about"), recycle.toggle);
   const nodes = [line.node, watched, binned];

@@ -24,10 +24,12 @@ struct Root {
 
 impl Root {
     fn new(name: &str) -> Self {
-        let path = std::env::temp_dir().join(format!("cardwave-{name}-{}", std::process::id()));
-        // Ignored: a test before left none as a rule.
-        let _ = std::fs::remove_dir_all(&path);
-        std::fs::create_dir_all(&path).unwrap();
+        // Kept from tempfile's own removal: the deny entries go first, in `Drop`.
+        let path = tempfile::Builder::new()
+            .prefix(&format!("cardwave-{name}-"))
+            .tempdir()
+            .unwrap()
+            .keep();
         let (denied, links, elsewhere) = Default::default();
         Self {
             path,

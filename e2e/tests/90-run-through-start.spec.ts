@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { cardFile } from "../card";
-import { button, expect, modelLine, test } from "../test";
+import { button, expect, messageTexts, modelLine, send, test, toastText } from "../test";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
 import { startFakeSearch, type FakeSearch } from "../fake-search";
 
@@ -92,7 +92,7 @@ test("a test card is imported from the fresh start and opened", async ({ page })
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("group", { name: "Import" }).getByRole("button", { name: "Import card", exact: true }).click();
   await (await chooser).setFiles({ name: "Aria.png", mimeType: "image/png", buffer: CARD });
-  await expect(page.locator("#toast span")).toHaveText(/^“Aria” imported\./);
+  await expect(toastText(page)).toHaveText(/^“Aria” imported\./);
   await page.locator("#rail").getByRole("link", { name: "Characters" }).click();
   await page.getByRole("link", { name: "Aria", exact: true }).click();
   await expect(page).toHaveURL(/#\/library\/\d+$/);
@@ -106,11 +106,9 @@ test("a chat is started from the card's page and answered", async ({ page }) => 
   await expect(page.getByRole("heading", { name: "Aria", level: 1 })).toBeVisible();
   await button(page, "Start a chat with this message").click();
   await expect(page).toHaveURL(/#\/chats\/\d+$/);
-  const texts = page.locator(".message .text");
+  const texts = messageTexts(page);
   await expect(texts).toHaveText([GREETING]);
   api.next([REPLY]);
-  const composer = page.getByLabel("Message", { exact: true });
-  await composer.fill("Where are the star charts?");
-  await composer.press("Enter");
+  await send(page, "Where are the star charts?");
   await expect(texts).toHaveText([GREETING, "Where are the star charts?", REPLY]);
 });

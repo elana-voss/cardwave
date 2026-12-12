@@ -5,12 +5,13 @@ import type { MessageView } from "../api/generated/MessageView";
 import { reply } from "./message-fixtures";
 import type { ChatLorebook } from "../api/generated/ChatLorebook";
 import type { ChatView } from "../api/generated/ChatView";
-import { bookSays, chatPanel, cut, type PanelActions, replySteps, replyLengthNote, replyStep, usedFacts, usedReply, wholeNumber } from "./panel";
+import { bookSays, chatPanel, type PanelActions, replySteps, replyLengthNote, replyStep, wholeNumber } from "./panel";
+import { cut, usedFacts, usedReply } from "./used-groups";
 import { useLanguage } from "../language/language";
 
 
 test("a reply's tool calls, there only where it has some, without what it saved and no tokens", () => {
-  const sent = { card: 300, persona: 20, memory: 0, lorebook: 40, history: 900 };
+  const sent = { card: 300, persona: 20, memory: 0, lorebook: 40, history: 900, story: 0 };
   const facts = usedFacts(
     reply({
       calls: [
@@ -56,10 +57,10 @@ test("the last reply is the one before the pictures it made, not a picture of it
 
 test("with pictures after the last reply, the panel still tells the tools that reply called", () => {
   const panel = chatPanel({} as PanelActions);
-  const chat = { reply_length: 350, code_mode: false, talk_pause: 4, talk_replies: 10, trashed: false, prompt_preset: "card" };
+  const chat = { reply_length: 350, code_mode: false, talk_pause: 4, talk_replies: 10, trashed: false, prompt: { kind: "card" } };
   const messages = [reply({ id: 1, calls: [{ tool: "make_picture", what: "a boat", end: "done" }] }), reply({ id: 2, picture: true })];
   const view = { chat, characters: [], messages, lorebooks: [], persona: null, asking: null, modes: [], model: null, thinks: false, tools: false } as unknown as ChatView;
-  panel.show({ view, personas: [], library: [], prompts: [], personality: null, locked: false, talking: false, chosen: null });
+  panel.show({ view, personas: [], library: [], prompts: [], cardPrompt: null, personality: null, locked: false, talking: false, chosen: null });
   const line = [...panel.node.querySelectorAll<HTMLElement>(".item.used-line")].find((item) => item.textContent?.includes("Make picture"));
   expect(line?.textContent).toBe("Make picture · a boat");
   expect(line?.closest<HTMLElement>(".panel-part")?.hidden).toBe(false);
@@ -67,11 +68,11 @@ test("with pictures after the last reply, the panel still tells the tools that r
 
 test("the memories a reply was given are lines of Used in, what it saved a part of its own, each part left out with nothing", () => {
   const panel = chatPanel({} as PanelActions);
-  const chat = { reply_length: 350, code_mode: false, talk_pause: 4, talk_replies: 10, trashed: false, prompt_preset: "card" };
+  const chat = { reply_length: 350, code_mode: false, talk_pause: 4, talk_replies: 10, trashed: false, prompt: { kind: "card" } };
   const long = `Day 3: ${"a".repeat(90)}`;
   const given = reply({ id: 1, read: ["The user has a dog called Max.", long], memories: ["Max is a beagle."], calls: [{ tool: "dice", what: "1d6: 4", end: "done" }] });
   const view = (messages: MessageView[]) => ({ chat, characters: [], messages, lorebooks: [], persona: null, asking: null, modes: [], model: null, thinks: false, tools: false }) as unknown as ChatView;
-  const shown = { personas: [], library: [], prompts: [], personality: null, locked: false, talking: false };
+  const shown = { personas: [], library: [], prompts: [], cardPrompt: null, personality: null, locked: false, talking: false };
   const parts = () => [...panel.node.querySelectorAll<HTMLElement>(".panel-part")].filter((one) => !one.hidden).map((one) => [...one.querySelectorAll(".panel-label, .item")].map((line) => line.textContent));
   panel.show({ ...shown, view: view([given, reply({ id: 2 })]), chosen: 1 });
   expect(parts().slice(-2)).toEqual([
@@ -90,9 +91,9 @@ test("the memories a reply was given are lines of Used in, what it saved a part 
 
 test("a group of four lines or more shows three, its count and Show all on its heading line, open while the same reply is redrawn", () => {
   const panel = chatPanel({} as PanelActions);
-  const chat = { reply_length: 350, code_mode: false, talk_pause: 4, talk_replies: 10, trashed: false, prompt_preset: "card" };
+  const chat = { reply_length: 350, code_mode: false, talk_pause: 4, talk_replies: 10, trashed: false, prompt: { kind: "card" } };
   const view = (messages: MessageView[]) => ({ chat, characters: [], messages, lorebooks: [], persona: null, asking: null, modes: [], model: null, thinks: false, tools: false }) as unknown as ChatView;
-  const shown = { personas: [], library: [], prompts: [], personality: null, locked: false, talking: false, chosen: null };
+  const shown = { personas: [], library: [], prompts: [], cardPrompt: null, personality: null, locked: false, talking: false, chosen: null };
   const many = (n: number) => Array.from({ length: n }, (_, at) => `Memory ${at + 1}`);
   const seen = () => [...panel.node.querySelectorAll<HTMLElement>(".panel-part:not([hidden]) :is(.panel-label, .item):not([hidden])")].map((line) => line.textContent).slice(-11);
   const chevron = (head: string) => [...panel.node.querySelectorAll<HTMLElement>(".used-head")].find((line) => line.textContent?.startsWith(head))!;
@@ -171,9 +172,9 @@ test("a lorebook says in grey that it is the persona's or for every chat, and on
 test("a Reply length the chat did not take, as it was busy, goes back to the step it has", async () => {
   const refused = () => Promise.resolve(false);
   const panel = chatPanel({ setReply: refused, setTalk: refused } as unknown as PanelActions);
-  const chat = { reply_length: 350, code_mode: false, talk_pause: 4, talk_replies: 10, trashed: false, prompt_preset: "card" };
+  const chat = { reply_length: 350, code_mode: false, talk_pause: 4, talk_replies: 10, trashed: false, prompt: { kind: "card" } };
   const view = { chat, characters: [], messages: [], lorebooks: [], persona: null, asking: null, modes: [], model: null, thinks: false, tools: false } as unknown as ChatView;
-  panel.show({ view, personas: [], library: [], prompts: [], personality: null, locked: false, talking: false, chosen: null });
+  panel.show({ view, personas: [], library: [], prompts: [], cardPrompt: null, personality: null, locked: false, talking: false, chosen: null });
   const length = panel.node.querySelector<HTMLInputElement>("#chat-reply-length")!;
   const held = length.value;
   length.value = String(replySteps().length - 1);

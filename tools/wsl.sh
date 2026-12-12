@@ -4,22 +4,23 @@
 # (an argument that is a Linux path needs MSYS_NO_PATHCONV=1 before `wsl`), one call at a time (a lock):
 #   wsl -d Ubuntu -u root -- bash tools/wsl.sh root   tools/linux.sh's packages, mold and Node 24 (the owner's yes, 2026-11-17)
 #   wsl -d Ubuntu -- bash tools/wsl.sh user           Rust, the clone, the npm folders, Playwright's WebKit, tauri-driver; what is there stays
-#   wsl -d Ubuntu -- bash tools/wsl.sh sync           the copy made equal to this folder, uncommitted files too
+#   wsl -d Ubuntu -- bash tools/wsl.sh sync           the copy made equal to this folder, uncommitted files too,
+#                                                     the submodules' files (crates/cw-pocket/kyutai) copied from this folder's checkout
 #   wsl -d Ubuntu -- bash tools/wsl.sh check [<step>…] sync, then fmt, the workspace's tests (under tools/linux.sh keyring), clippy,
-#                                                     web's tests (its vitest cache cleared: a new en.*.ftl is unseen through it);
-#                                                     given steps (fmt test clippy web), only those: web only where web/ changed
+#                                                     web's tests (vitest cache cleared); given steps (fmt test clippy web): only those
 #   wsl -d Ubuntu -- bash tools/wsl.sh test <args>     sync, then `cargo test <args>` in server/ as the check runs it (`--test sandbox_linux`,
 #                                                     `--workspace hex`): one test while building
 #   wsl -d Ubuntu -- bash tools/wsl.sh webkit [<spec>]  sync, then the browser tests in Playwright's WebKit (`e2e`'s WEBKIT=1)
 #   wsl -d Ubuntu -- bash tools/wsl.sh dist           sync, then the AppImage and the .deb (tools/linux.sh bundle)
 #   wsl -d Ubuntu -- bash tools/wsl.sh desktop-test   sync, then e2e/desktop's window tests (tools/linux.sh screen)
 #   wsl -d Ubuntu -- bash tools/wsl.sh run <command>  sync, then <command> in the copy
+set -euo pipefail
+# `check`: the web's vitest cache is cleared since a new en.*.ftl is unseen through it; a given step runs alone, web only where web/ changed.
 # Each prints a line per step or the result; the whole output goes to the copy's `.checklists/wsl-<command>.out`,
 # copied to this folder's (the hooks refuse reading the copy's). The installer
 # test: tools/installer_test_linux.sh. Traps: the hooks refuse `~` and `$HOME` in a Bash call's text, so they stand
 # only in here; WSL is capped at 10 GB and 6 processors by the owner's `.wslconfig` (2026-11-17): 4 build jobs, and
 # the test binaries' links 2 (4 took Windows' memory to 90-96 %, 151).
-set -euo pipefail
 WIN="$(cd "$(dirname "$0")/.." && pwd)"
 # A git worktree's `.git` is a file naming its git folder by a Windows path, which Linux's git cannot follow:
 # its git folder is then named to git directly (GIT_DIR), its /mnt path made from the Windows one.
@@ -89,6 +90,10 @@ sync_copy() {
   { wingit diff --no-renames --name-only --diff-filter=d -z HEAD; wingit ls-files -o --exclude-standard -z; } \
     | rsync -a --ignore-missing-args --exclude=node_modules --exclude=/desktop/llama --from0 --files-from=- "$WIN/" "$COPY/"
   wingit diff --no-renames --name-only --diff-filter=D -z HEAD | xargs -0 -r rm -f
+  # Submodules are gitlinks, so the clone leaves their folders empty: each is copied from this folder's checkout (no .git).
+  git config -f "$WIN/.gitmodules" --get-regexp '^submodule\..*\.path$' | cut -d' ' -f2 | while read -r sub; do
+    mkdir -p "$COPY/$sub" && rsync -a --delete --exclude=.git "$WIN/$sub/" "$COPY/$sub/"
+  done
   # Old native builds pile up in the debug build (339 GB by 0.3.3, the owner's yes to a limit): past 80 GB it goes,
   # and the next build makes it anew; Ubuntu's disk file then grows no further.
   if [ -d target/debug ] && [ "$(du -sx --block-size=1G target/debug | cut -f1)" -gt 80 ]; then

@@ -1,22 +1,14 @@
 // A stand-in for the user's model server (OpenAI's chat-completions API, and the list of its models), run inside
 // the test, so a spec decides what it answers; the specs never talk to a live provider. Beside it a stand-in for
-// the hosts the server asks when it looks for a provider's API.
+// the hosts the server asks when it looks for a provider's API (`startFakePlaces`).
 //
-// `startFakeProvider`: `models` says what its list of models is and `listed` notes the askings; a reply repeats
-// the user's last message, unless a test says what it is (`next`), that it calls a tool (`calls`), that it fails
-// (`fail`, a status with the provider's message) or that its connection drops after the first piece (`cuts`). The
-// memory's helper (`HELPER`, crates/cw-chat/src/memory/hybrid.rs) is answered apart, without taking a scripted reply or
-// being noted in `asked`, with the reply `remembers` gives, else one that finds nothing; the picker of a chat's
-// mode (`PICKER`) with the mode `picks` names, else none; the companion's animator (`ANIMATOR`) with the moves
-// `moves` names, else none, noted in `animated`. A picture asked for (`/images/generations`) is
-// answered with `PICTURE`, or the file `paints` gave, and noted in `pictured`.
-// Embeddings (the search model reads the chats' messages) are answered with a fixed vector a text.
-// `/props` is answered with a window of 128,000 tokens, not noted in `listed`: the server asks it of this machine's addresses.
+// `startFakeProvider` says what it answers and notes. `/props` is answered with a window of 128,000 tokens, not
+// noted in `listed`: the server asks it of this machine's addresses.
 // `startFakePlaces` listens on the port 100 above its worker's server's (`CARDWAVE_PROVIDER_PLACES` in
 // server.mjs, read by a debug build only) and answers 404 as JSON but for the places a test names (`answer`);
 // the websites are made up and end in `.test`. models.dev's list is asked there too (`/models.dev/api.json`), so
 // without `answer` first run picks by the list shipped with the server.
-import { createServer } from "node:http";
+import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { ports } from "./server.mjs";
 
@@ -49,7 +41,7 @@ export interface FakeProvider {
   url: string;
   /** The requests for a reply received, oldest first. */
   asked: { key: string | undefined; body: any }[];
-  /** The newest chat reply's prompt, its messages as one JSON text: the chat's titler, also in `asked`, left out. */
+  /** The newest chat reply's prompt, its messages' texts a line apart (a content of parts as JSON): the chat's titler, also in `asked`, left out. */
   lastPrompt(): string;
   /** What the pictures were asked for with, oldest first. */
   pictured: { model: string; prompt: string }[];
@@ -117,9 +109,9 @@ export async function startFakePlaces(): Promise<FakePlaces> {
   };
 }
 
-/** How the memory helper's prompt begins. */
 /** What the stand-in says it reads at once (`/props`), as server/tests/common/mod.rs. */
 const WINDOW = 128_000;
+/** How the memory helper's prompt begins. */
 const HELPER = "Read these new messages of a ";
 /** A helper's reply that finds nothing. */
 export const NOTHING = "PRESENT:\nFACTS:\nEVENTS:";
@@ -131,6 +123,77 @@ export const PICTURE = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4
 
 const event = (text: string) => `data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\n`;
 
+/** Answers with a JSON body. */
+function json(res: ServerResponse, status: number, body: unknown) {
+  res.writeHead(status, { "Content-Type": "application/json" });
+  res.end(JSON.stringify(body));
+}
+
+/** Answers with one event stream piece, then its end. */
+function streamed(res: ServerResponse, text: string) {
+  res.writeHead(200, { "Content-Type": "text/event-stream" });
+  res.end(`${event(text)}data: [DONE]\n\n`);
+}
+
+/** Queues a reply whose pieces after the first wait: `next` lets one more go, `release` all, `hungUp` tells the connection dropped. */
+function holdPieces(script: Scripted[], pieces: string[]) {
+  // How many more pieces may go out, and the piece that waits for it.
+  let allowed = 0;
+  let waiting: (() => void) | undefined;
+  let hungUp = false;
+  const step = () =>
+    new Promise<void>((go) => {
+      if (allowed > 0) {
+        allowed--;
+        go();
+      } else waiting = go;
+    });
+  const next = () => {
+    const go = waiting;
+    waiting = undefined;
+    if (go) go();
+    else allowed++;
+  };
+  const release = () => {
+    allowed = Infinity;
+    next();
+  };
+  script.push({ pieces, step, hungUp: () => (hungUp = true) });
+  return { next, release, hungUp: () => hungUp };
+}
+
+/** Answers a chat request with the scripted reply: its failure, its tool call, or its pieces (cut off after the first, or each after its step). */
+async function answerScripted(res: ServerResponse, reply: Scripted) {
+  if (reply.status) return json(res, reply.status, { error: { message: reply.pieces.join("") } });
+  res.on("close", () => {
+    if (!res.writableEnded) reply.hungUp?.();
+  });
+  res.writeHead(200, { "Content-Type": "text/event-stream" });
+  if (reply.call) {
+    const call = { index: 0, id: "call_1", type: "function", function: { name: reply.call.name, arguments: JSON.stringify(reply.call.arguments) } };
+    res.end(`data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\n\ndata: [DONE]\n\n`);
+    return;
+  }
+  const [first, ...rest] = reply.pieces;
+  res.write(event(first));
+  if (reply.cut) return void setTimeout(() => res.destroy(), 50);
+  for (const text of rest) {
+    await reply.step?.();
+    res.write(event(text));
+  }
+  res.end("data: [DONE]\n\n");
+}
+
+/**
+ * `models` says what its list of models is and `listed` notes the askings; a reply repeats the user's last message,
+ * unless a test says what it is (`next`), that it calls a tool (`calls`), that it fails (`fail`, a status with the
+ * provider's message) or that its connection drops after the first piece (`cuts`). The memory's helper (`HELPER`,
+ * crates/cw-chat/src/memory/hybrid.rs) is answered apart, without taking a scripted reply or being noted in `asked`,
+ * with the reply `remembers` gives, else one that finds nothing; the picker of a chat's mode (`PICKER`) with the mode
+ * `picks` names, else none; the companion's animator (`ANIMATOR`) with the moves `moves` names, else none, noted in
+ * `animated`. A picture asked for (`/images/generations`) is answered with `PICTURE`, or the file `paints` gave, and
+ * noted in `pictured`. Embeddings (the search model reads the chats' messages) are answered with a fixed vector a text.
+ */
 export async function startFakeProvider(): Promise<FakeProvider> {
   const asked: FakeProvider["asked"] = [];
   const listed: FakeProvider["listed"] = [];
@@ -146,9 +209,7 @@ export async function startFakeProvider(): Promise<FakeProvider> {
   const server = createServer(async (req, res) => {
     // llama.cpp's own answer to what a server reads at once, which the server asks of an address on this machine.
     if (req.method === "GET" && req.url?.endsWith("/props")) {
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ default_generation_settings: { n_ctx: WINDOW } }));
-      return;
+      return json(res, 200, { default_generation_settings: { n_ctx: WINDOW } });
     }
     if (req.method === "GET") {
       listed.push({ path: req.url ?? "", key: req.headers.authorization });
@@ -161,32 +222,22 @@ export async function startFakeProvider(): Promise<FakeProvider> {
     const body = JSON.parse(raw);
     if (req.url?.endsWith("/images/generations")) {
       pictured.push(body);
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ data: [{ b64_json: painted }] }));
-      return;
+      return json(res, 200, { data: [{ b64_json: painted }] });
     }
     // Where a model of it is the search model: the texts are asked, a list never empty, and each gets a vector.
     if (req.url?.endsWith("/embeddings")) {
       const texts = body.input as string[];
-      res.writeHead(texts.length ? 200 : 400, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ data: texts.map((_, index) => ({ index, embedding: [1, 0] })) }));
-      return;
+      return json(res, texts.length ? 200 : 400, { data: texts.map((_, index) => ({ index, embedding: [1, 0] })) });
     }
     if (String(body.messages[0]?.content ?? "").startsWith(PICKER)) {
-      res.writeHead(200, { "Content-Type": "text/event-stream" });
-      res.end(`${event(JSON.stringify({ mode: picked }))}data: [DONE]\n\n`);
-      return;
+      return streamed(res, JSON.stringify({ mode: picked }));
     }
     if (String(body.messages[0]?.content ?? "").startsWith(ANIMATOR)) {
       animated.push({ body });
-      res.writeHead(200, { "Content-Type": "text/event-stream" });
-      res.end(`${event(JSON.stringify({ steps }))}data: [DONE]\n\n`);
-      return;
+      return streamed(res, JSON.stringify({ steps }));
     }
     if (String(body.messages[0]?.content ?? "").startsWith(HELPER)) {
-      res.writeHead(200, { "Content-Type": "text/event-stream" });
-      res.end(`${event(remembered)}data: [DONE]\n\n`);
-      return;
+      return streamed(res, remembered);
     }
     asked.push({ key: req.headers.authorization, body });
     const said = body.messages.findLast((message: { role: string }) => message.role === "user");
@@ -219,38 +270,17 @@ export async function startFakeProvider(): Promise<FakeProvider> {
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`,
     asked,
-    lastPrompt: () => JSON.stringify(asked.findLast(({ body }) => !String(body.messages[0]?.content ?? "").startsWith("You title a chat"))?.body.messages ?? []),
+    lastPrompt: () =>
+      (asked.findLast(({ body }) => !String(body.messages[0]?.content ?? "").startsWith("You title a chat"))?.body.messages ?? [])
+        .map(({ content }: { content: unknown }) => (typeof content === "string" ? content : JSON.stringify(content)))
+        .join("\n"),
     listed,
     pictured,
     paints: (file) => void (painted = file.toString("base64")),
     models: (answer) => void (list = Array.isArray(answer) ? { status: 200, body: { object: "list", data: answer.map((id) => ({ id, object: "model" })) } } : answer),
     next: (pieces) => void script.push({ pieces }),
     calls: (name, args) => void script.push({ pieces: [], call: { name, arguments: args } }),
-    hold(pieces) {
-      // How many more pieces may go out, and the piece that waits for it.
-      let allowed = 0;
-      let waiting: (() => void) | undefined;
-      let hungUp = false;
-      const step = () =>
-        new Promise<void>((go) => {
-          if (allowed > 0) {
-            allowed--;
-            go();
-          } else waiting = go;
-        });
-      const next = () => {
-        const go = waiting;
-        waiting = undefined;
-        if (go) go();
-        else allowed++;
-      };
-      const release = () => {
-        allowed = Infinity;
-        next();
-      };
-      script.push({ pieces, step, hungUp: () => (hungUp = true) });
-      return { next, release, hungUp: () => hungUp };
-    },
+    hold: (pieces) => holdPieces(script, pieces),
     fail: (status, reason) => void script.push({ pieces: [reason], status }),
     cuts: (first) => void script.push({ pieces: [first], cut: true }),
     remembers: (reply) => void (remembered = reply),

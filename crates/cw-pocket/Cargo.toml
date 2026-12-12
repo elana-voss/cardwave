@@ -1,0 +1,29 @@
+# Kyutai's Pocket TTS, its model files compiled unchanged from the submodule `kyutai` (Kyutai's repo at a
+# release tag). `ptts` and `xn` (the workspace's Cargo.toml) must be what Kyutai's `kyutai/rust/Cargo.toml` pins
+# (`tools/check.sh pocket` fails otherwise); the other dependencies are what those files name. No Hugging Face client: `ptts` without
+# its `hf` feature, and `src/download.rs` takes local files only.
+[package]
+name = "cw-pocket"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+doctest = false
+
+[dependencies]
+ptts = { workspace = true, features = ["audio"] }
+xn.workspace = true
+anyhow.workspace = true
+half.workspace = true
+log.workspace = true
+rand.workspace = true
+rand_distr.workspace = true
+safetensors.workspace = true
+sentencepiece.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml.workspace = true
+symphonia.workspace = true
+tokenizers.workspace = true

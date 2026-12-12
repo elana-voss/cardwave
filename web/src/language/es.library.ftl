@@ -327,6 +327,10 @@ card-pictures-show-all = Mostrar todas las imágenes
 ## importing (library/importing.ts)
 
 importing-why = ¿Por qué?
+importing-prompts-done = { $failed ->
+    [0] { $count } prompts importados
+   *[other] { $count } prompts: { $imported } importados, { $failed } fallidos
+}
 
 ## lorebook-entry (lorebook/lorebook-entry.ts)
 
@@ -369,6 +373,7 @@ list-screen-last-seen = { $about }: { $at }
 list-screen-chats = chats
 list-screen-lorebooks = lorebooks
 list-screen-personas = personas
+list-screen-prompts = prompts
 
 sort-filter-sort-and-filter = Ordenar y filtrar
 sort-filter-sort = Ordenar
@@ -449,6 +454,12 @@ importing-some = { $kind ->
         [one] 1 lorebook
         [many] { $count } lorebooks
        *[other] { $count } lorebooks
+    }
+    [prompt] { $count ->
+        [0] Ningún prompt
+        [one] 1 prompt
+        [many] { $count } prompts
+       *[other] { $count } prompts
     }
    *[file] { $count ->
         [0] Ningún archivo
@@ -683,6 +694,106 @@ lorebooks-used-by-in-chats = Lo usa { $names } · { $count ->
    *[other] en { $count } chats
 }
 lorebooks-not-used = Aún sin usar
+prompts-default = Predeterminado
+prompts-default-line = Los textos propios de la tarjeta en su orden habitual · toda tarjeta sin prompt lo sigue
+prompt-card-about = Lo que recibe la IA en los chats de este personaje, y en qué orden
+prompt-open = Abrir «{ $name }»
+prompts-entries-on = { $on } de { $count } entradas activas
+prompts-used-by = { $count ->
+    [0] no lo usa ninguna tarjeta
+    [one] lo usa 1 tarjeta
+    [many] lo usan { $count } tarjetas
+   *[other] lo usan { $count } tarjetas
+}
+prompts-delete-ask = ¿Eliminar «{ $name }»?
+prompts-delete-ask-cards = ¿Eliminar «{ $name }»? { $count ->
+    [one] Su tarjeta seguirá entonces el Predeterminado.
+    [many] Sus { $count } tarjetas seguirán entonces el Predeterminado.
+   *[other] Sus { $count } tarjetas seguirán entonces el Predeterminado.
+}
+prompts-deleted = «{ $name }» eliminado.
+prompts-only-default = Importa presets de SillyTavern, un archivo JSON cada uno, varios a la vez, o crea el tuyo.
+prompts-couldnt-load = No se pudieron cargar tus prompts.
+prompts-search = Buscar prompts
+prompts-name-or-entry = Nombre o entrada
+prompts-prefer-prompt = Preferir las instrucciones de la tarjeta para la IA
+prompts-prefer-instructions = Preferir las instrucciones de la tarjeta tras los últimos mensajes
+prompts-prefer-hint = Donde una tarjeta las tiene, ocupan el lugar de las del prompt
+prompts-came = { $count ->
+    [one] 1 entrada
+    [many] { $count } entradas
+   *[other] { $count } entradas
+} · { $on } activas
+prompts-renamed = Importado como «{ $name }»: «{ $taken }» ya existía
+prompts-refused-text-completion = Es un preset de text completion; solo los de chat completion tienen entradas.
+prompts-refused-not-a-preset = No es un preset de SillyTavern
+prompts-refused-broken = No se pudo leer el archivo
+prompt-entry = Entrada
+prompt-entries-label = Entradas
+prompt-entries = Entradas · { $on } de { $all } activas
+prompt-entries-all = Entradas · { $all }
+prompt-new-entry = Nueva entrada
+prompt-find-entry = Buscar una entrada
+prompt-no-entry-found = Ninguna entrada coincide
+prompt-head-entry = Entrada, en el orden en que la IA las lee
+prompt-head-on = Activa
+prompt-on = Activa
+prompt-off = Inactiva
+prompt-drag = Arrastra para mover
+prompt-default-meta = Toda tarjeta sin prompt
+prompt-default-line = Default no se puede cambiar. Duplícalo para hacer el tuyo.
+prompt-name = Nombre del prompt
+prompt-rename = Cambiar nombre
+prompt-gone = Este prompt ya no existe.
+prompt-entry-name = Nombre de la entrada
+prompt-entry-menu = Menú de la entrada
+prompt-delete-entry = Eliminar entrada
+prompt-main = Instrucciones para la IA
+prompt-post-history = Instrucciones tras los últimos mensajes
+prompt-special-about = Todo prompt la tiene; se puede vaciar y desactivar, no eliminar.
+prompt-role-system = Sistema
+prompt-role-user = Tú
+prompt-role-assistant = IA
+prompt-said-as = Dicho como
+prompt-where = Dónde
+prompt-in-place = En su lugar
+prompt-in-chat = En el chat
+prompt-where-hint = En su lugar: donde está en la lista. En el chat: entre los mensajes del chat, tantos atrás como se indique abajo.
+prompt-messages-back = Mensajes atrás
+prompt-messages-back-hint = 0: tras el mensaje más reciente. 4: cuatro mensajes atrás.
+prompt-text = Texto
+prompt-empty = Vacía · aquí no se le dice nada a la IA
+prompt-empty-special = Vacía · aquí no se le dice nada a la IA, salvo que la tarjeta tenga instrucciones propias
+prompt-card-may-replace = La tarjeta puede reemplazar esto
+prompt-may-replace-main = Las instrucciones propias de una tarjeta para la IA ocupan el lugar de este texto mientras «Preferir las instrucciones de la tarjeta para la IA» esté activado
+prompt-may-replace-post = Las instrucciones propias de una tarjeta tras los últimos mensajes ocupan el lugar de este texto mientras «Preferir las instrucciones de la tarjeta tras los últimos mensajes» esté activado
+prompt-off-main = Desactivado en todos los prompts: «Preferir las instrucciones de la tarjeta para la IA» está desactivado
+prompt-off-post = Desactivado en todos los prompts: «Preferir las instrucciones de la tarjeta tras los últimos mensajes» está desactivado
+prompt-from-card = De la tarjeta
+prompt-from-persona = De tu persona
+prompt-from-lorebooks = De los lorebooks
+prompt-from-chat = Los mensajes del chat
+prompt-slot-description = Descripción
+prompt-slot-personality = Personalidad
+prompt-slot-scenario = Escenario
+prompt-slot-persona = Persona
+prompt-slot-lorebook = Lorebooks
+prompt-slot-examples = Ejemplos de diálogo
+prompt-slot-chat = Chat
+prompt-slot-description-about = La descripción de la tarjeta, tal como está escrita en su página.
+prompt-slot-personality-about = La personalidad de la tarjeta, tal como está escrita en su página.
+prompt-slot-scenario-about = El escenario de la tarjeta, tal como está escrito en su página.
+prompt-slot-examples-about = Los ejemplos de diálogo de la tarjeta, tal como están escritos en su página.
+prompt-slot-persona-about = La persona con la que chateas, tal como está escrita en su página.
+prompt-slot-lorebook-about = Las entradas de los lorebooks que activan los mensajes más recientes.
+prompt-slot-chat-about = Los mensajes del chat, el más reciente al final.
+prompt-line-special = { $role } · la tarjeta puede reemplazar
+prompt-line-in-place = { $role } · en su lugar
+prompt-line-back = { $role } · { $count ->
+    [one] { $count } mensaje atrás
+    [many] { $count } mensajes atrás
+   *[other] { $count } mensajes atrás
+}
 
 ## lorebook (views/lorebook.ts)
 

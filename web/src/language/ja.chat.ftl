@@ -111,6 +111,127 @@ panel-in-trash = （ゴミ箱内）
 panel-remove-from-this-chat = このチャットから外す
 panel-chat-details = チャットの詳細
 panel-in-trash-locked = ゴミ箱内：変更するにはチャットを元に戻してください。
+nodes-part = ストーリー監督
+nodes-dial = 強さ
+nodes-dial-off = オフ
+nodes-dial-gentle = 穏やか
+nodes-dial-balanced = バランス
+nodes-dial-bold = 大胆
+nodes-dial-total-chaos = 完全なカオス
+nodes-rhythm = 実行する頻度
+nodes-rhythm-every1 = 毎回の返信
+nodes-rhythm-every2 = 2回の返信ごと
+nodes-rhythm-every3 = 3回の返信ごと
+nodes-rhythm-every5 = 5回の返信ごと
+nodes-show = 動作を表示
+nodes-none = ストーリー監督の状態はまだありません。次の返信で用意されます。
+nodes-turn = ターン { $turn }
+nodes-goal = 目標: { $goal }
+nodes-phase = 段階: { $phase }
+nodes-scene = 場面: { $place }、{ $time }。居合わせる人: { $present }
+nodes-characters = キャラクター
+nodes-pool = プール
+nodes-node = { $kind } · 確率 { $chance } · 待機 { $wait } · 持続 { $lifetime } · 休止 { $quiet } まで
+nodes-holds = 現在成立
+nodes-holds-not = 不成立
+nodes-record = そのターン
+nodes-roll = 確率での判定 { $likelihood }（基本率 { $rate }、圧力 { $pressure }）: { $won ->
+    [yes] 成功
+    [no] 失敗
+   *[other] { $won }
+}
+nodes-roll-second = 確率での2回目の判定 { $likelihood }: { $won ->
+    [yes] 成功
+    [no] 失敗
+   *[other] { $won }
+}
+nodes-ready = 準備済み: { $nodes }
+nodes-ready-none = 準備済み: なし
+nodes-drawn = 選ばれた: { $node }
+nodes-drawn-none = 選ばれた: なし
+nodes-fired = 発動: { $nodes }
+nodes-effects = { $node } の変更: { $changes }
+nodes-effects-none = { $node } は何も変えなかった
+nodes-effect-know = { $topic } を知る: { $value } (確度 { $sure })
+nodes-effect-flag = フラグ { $name }: { $value }
+nodes-effect-event = 出来事の記録: { $line }
+nodes-effect-goal = 目標: { $goal }
+nodes-effect-phase = 段階: { $phase }
+nodes-effect-scene = 場面が変わる
+nodes-phase-ended = フェーズが終わった
+nodes-scene-ended = 場面が変わった
+nodes-follow-ups = 追加された続き: { $nodes }
+nodes-pushed-out = 押し出された: { $nodes }
+nodes-not-applied = 適用されなかった: { $changes }
+nodes-dropped-no-character = { $character } はチャットにいない
+nodes-dropped-locked = { $emotion } はロック中
+nodes-dropped-flags-full = フラグ { $name }: 新しいフラグの空きがない
+nodes-block = 送信されたブロック
+nodes-block-none = 送信されなかった
+nodes-answer = 監督の応答
+nodes-not-due = このターンは実行の番ではない
+nodes-setup-run = 準備の実行
+nodes-outcome = { $outcome ->
+    [ran] 実行された
+    [failed] 失敗: 呼び出しが失敗した
+    [timed_out] 失敗: 時間切れ
+    [unreadable] 失敗: 応答を読めなかった
+    [cut] 失敗: 応答が途中で切れた
+    [played_again] 再生し直し: 保存された応答
+   *[other] { $outcome }
+}
+nodes-unread = 読めなかった理由: { $why ->
+    [no_object] JSONオブジェクトを含まない
+    [not_json] オブジェクトが正しいJSONではない
+   *[other] { $why }
+}
+nodes-verdict = { $verdict ->
+    [mended] 修正
+    [refused] 拒否
+    [dropped] 破棄
+    [cut] 切り詰め
+   *[other] { $verdict }
+}
+nodes-why = { $code ->
+    [not_a_part] この部分を持つ回答はない
+    [not_a_list] リストではない
+    [not_a_text] テキストではない
+    [not_true_or_false] 真でも偽でもない
+    [not_an_object] オブジェクトではない
+    [unreadable] 形式を読めなかった
+    [not_a_phase] 段階ではない
+    [not_a_time_of_day] 時間帯ではない
+    [not_in_pool] プールにこの名前のノードはない
+    [no_text] テキストがない
+    [condition_not_a_text] 条件がテキストではない
+    [not_a_value] ノードが変えられる値ではない
+    [not_a_flag] チャットやキャラクターのフラグではない
+    [unknown_name] どの条件も読めないものを指している
+    [no_character] チャットにいないキャラクターを指している
+    [bad_name] 名前が長すぎるか、英字・数字・アンダースコア以外の記号を含む
+    [condition_unreadable] 条件を読めなかった
+    [usual_taken] 読めなかったため通常の値を採用
+    [limited] 最も近い限度に合わせたか、規則で引き上げた
+    [unknown_word] その部分の語ではないため通常の値を採用
+    [name_missing_or_taken] 名前がないか使用済みのため名前を付与
+    [scene_change_at_gentle] 場面の転換、{ nodes-dial-gentle }では除外
+    [over_follow_ups] ノードが持てる続きの上限を超えた
+    [follow_up_of_follow_up] 続きの続きのさらに下の続き
+    [wrong_type] 型の違う効果
+   *[other] { $code }
+}
+nodes-left = { $why ->
+    [over_count] 有効なノード数を超えた
+    [over_drop] 削除できる名前の上限を超えた
+    [not_asked] この実行では求めていない
+    [quoted] 引用符を含んでいた
+    [line_too_soon] 直前の2ターンのどちらかでセリフが示された
+    [repeated] 削除する名前が重複
+   *[other] { $why }
+}
+nodes-no-answer = 保存されていません
+nodes-start-over = 最初からやり直す
+nodes-start-over-ask = このチャットのすべての分岐でストーリー監督の状態を消去しますか？元に戻せません。
 panel-as-an-assistant = アシスタントとしての性格
 panel-kept-with-the-character = キャラクターとともに保存され、このキャラクターとのすべてのチャットで使われます。
 panel-memory = 記憶
@@ -120,8 +241,6 @@ panel-in-speaking-order = 話す順
 panel-options-for = { $name }のオプション
 panel-user = { card-user-stand-in }
 panel-new-persona = 新しいペルソナ…
-panel-from-settings = { $inUse }（設定から）
-panel-default-the-characters-own = デフォルト（キャラクター自身の設定）
 panel-not-used-this-model = 使われません: このモデルは返信の長さを自分で決めます
 panel-not-used-while-a = AIがツールを使っている間は使われません
 panel-very-short = とても短い
@@ -193,6 +312,7 @@ split-this-card-is-in = このキャラクターはゴミ箱にあります。
 ## stats (chat/stats.ts)
 
 stats-chat-history = それまでのメッセージ
+stats-story-director = ストーリー監督
 stats-reply-statistics = この返信について
 stats-context-used = AIが読める量のうち使われている分
 stats-sent-to-the-ai = AIに送信・{ $count }トークン
@@ -451,7 +571,7 @@ make-voice-the-recording-is-too = 録音が短すぎます：{ $SHORTEST }秒以
 make-voice-cardwave-cant-read-choose = Cardwaveは「{ $name }」を読み込めません。WAVまたはMP3ファイルを選んでください。
 make-voice-recording = 録音
 make-voice-a-short-recording-of = 一人がはっきり話している短い録音：10〜{ $LONGEST }秒。WAVまたはMP3。
-make-voice-use-only-a-voice = 使う権利のある声だけを使ってください：自分の声か、本人が同意した声です。
+make-voice-consent = 使えるのは自分の声か、声の複製にはっきり同意した人の声だけです。
 make-voice-give-the-voice-a = 音声に名前をつけてください。
 
 ## voice-setup (voice/voice-setup.ts)
@@ -575,6 +695,11 @@ models-on-this-computer = { $name }・このコンピューター{ $reading }
 voice-setup-voice-download = 返信を読み上げます · { $name }（{ $about }） · { $size } のダウンロード
 voice-setup-downloading = ダウンロード中 { $percent }%
 panel-persona-default = 新しいチャットで使用
+panel-prompt-about = AIに渡す内容とその順番
+panel-prompt-cards = { $name }（カードのもの）
+panel-prompt-default-cards = デフォルト（カードのもの）
+panel-prompt-each-own = 各キャラクター自身のもの
 panel-who-you-are-in-this-chat = このチャットでのあなた
 panel-use-in-this-chat = このチャットで使う
 panel-click-a-reply = 返信をクリックすると、使われたものが表示されます。
+chat-translate-offer = このキャラクターは{ $name }です。カードを翻訳しますか？

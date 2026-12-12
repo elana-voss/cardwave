@@ -5,8 +5,12 @@
 //! a provider: one `Api` stand-in answers in turn, the first the attach's
 //! question whether the chat model sees; the helper is its `helper-model`.
 //! `logs::start` sets the process's one subscriber, so `log` starts it once
-//! for this binary, in a folder of its own, and the failing tests run one at a time.
+//! for this binary, in its one folder under cargo's `CARGO_TARGET_TMPDIR`,
+//! emptied at each run's start (a test program has no end to remove it at),
+//! and the failing tests run one at a time.
 
+// Uses a part of common; the program `server` the rest.
+#[allow(dead_code)]
 mod common;
 
 use std::path::PathBuf;
@@ -14,10 +18,26 @@ use std::sync::OnceLock;
 
 use chrono::Local;
 use common::api::{Api, JSON, REPLY, says};
-use common::pictures::{answer, chat_at, description};
+use common::pictures::{answer, chat_at};
 use common::server::{Server, start, until};
 use cw_platform::logs;
+use rusqlite::OptionalExtension;
 use serde_json::{Value, json};
+
+/// The picture `id`'s description as the server keeps it.
+fn description(server: &Server, id: i64) -> Option<String> {
+    let db = server.db();
+    db.with(|conn| {
+        conn.query_row(
+            "select description from attachments where id = ?1",
+            [id],
+            |r| r.get(0),
+        )
+        .optional()
+    })
+    .unwrap()
+    .flatten()
+}
 
 /// A chat with Mira at the stand-in `api`, its helper model `helper` where
 /// one is given, with a picture sent in a message: its attachment's id.
@@ -52,7 +72,9 @@ fn model(body: &str) -> String {
 fn log() -> String {
     static FOLDER: OnceLock<PathBuf> = OnceLock::new();
     let data_dir = FOLDER.get_or_init(|| {
-        let dir = std::env::temp_dir().join(format!("cw-describing-{}", std::process::id()));
+        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("describing-pictures");
+        // Absent at the first run.
+        let _ = std::fs::remove_dir_all(&dir);
         logs::start(&dir).unwrap();
         dir
     });

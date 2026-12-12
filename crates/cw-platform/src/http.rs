@@ -1,22 +1,29 @@
-//! The HTTP client, reqwest, which no other module names (global layer rule;
-//! `tools/check.sh` holds it): every client the server asks the network with
-//! is made here, by `client` from a `Make`, and the client's types the rest
-//! names are this module's; an answer made here, not asked of a server, is
-//! built by `ResponseBuilder`.
-//!
-//! A `Make` says only what differs from the client's defaults: its time
-//! limits, its user agent, how it follows redirects, and whether its names are
-//! looked up past a check (`Lookup`), which also keeps it from a proxy, as a
-//! proxy would look the names up itself. `public` is the one check of what
-//! is on the open internet, for a lookup and for an address that is a number.
-//! Every client drops an unused connection before its server would (`IDLE`).
-//! A test's stand-in server is asked a public address at `stand_in_address`.
+//! The HTTP client, reqwest, which no other module names (`tools/check.sh`
+//! holds it): every client the server asks the network with is made here, by
+//! `client` from a `Make`, which says only what differs from the defaults (time
+//! limits, user agent, redirects, a `Lookup` past a check, which also keeps it
+//! from a proxy); an answer made here is built by `ResponseBuilder`. `public`
+//! is the one check of what is on the open internet. Every client drops an
+//! unused connection before its server would (`IDLE`); a test's stand-in server
+//! is asked a public address at `stand_in_address`.
+//! TLS is rustls with aws-lc-rs, which this module alone names: X25519MLKEM768
+//! offered first, the classical groups after, TLS 1.2 and 1.3, the system's
+//! roots; `hybrid_tls` makes it the whole process's, Tauri's updater's too.
+//! The roots' verifier is made at a client's first connection (`Deferred`):
+//! on a Linux system without CA certificates making it fails, and the server,
+//! which makes its clients at start, must still start; the failure is then
+//! each HTTPS request's, with its text.
 
 use std::net::{IpAddr, SocketAddr};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use reqwest::redirect::Policy;
+use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
+use rustls::crypto::CryptoProvider;
+use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
+use rustls::{DigitallySignedStruct, SignatureScheme};
 
 pub use ::http::response::Builder as ResponseBuilder;
 pub use reqwest::header;
@@ -118,9 +125,31 @@ pub fn public(ip: IpAddr) -> bool {
 /// on a connection its server is closing ("forcibly closed", os error 10054).
 const IDLE: Duration = Duration::from_secs(4);
 
+/// Makes aws-lc-rs, X25519MLKEM768 first and the classical groups after, the
+/// TLS of every client the process makes from now on, the ones of libraries
+/// too (Tauri's updater would else take ring, which offers no post-quantum
+/// group). Called first thing at start; the server's own clients take the same
+/// without it. Where another was made the process's TLS first, it stays, and
+/// that is logged.
+pub fn hybrid_tls() {
+    if rustls::crypto::aws_lc_rs::default_provider()
+        .install_default()
+        .is_err()
+    {
+        tracing::warn!(
+            "another TLS provider was installed first; the hybrid key exchange may be missing"
+        );
+    }
+}
+
 /// A client made as `make` says.
 pub fn client(make: Make) -> Result<Client> {
     let mut builder = Client::builder().pool_idle_timeout(IDLE);
+    match tls(platform_verifier) {
+        Ok(tls) => builder = builder.tls_backend_preconfigured(tls),
+        // reqwest's own TLS then fails the same way, and `build` returns it.
+        Err(failure) => tracing::warn!(%failure, "the client's TLS was not made"),
+    }
     if let Some(connect) = make.connect {
         builder = builder.connect_timeout(connect);
     }
@@ -156,6 +185,106 @@ pub fn client(make: Make) -> Result<Client> {
             .dns_resolver(std::sync::Arc::new(Checked(lookup)));
     }
     builder.build()
+}
+
+/// Makes a verifier of a client's server certificates.
+type MakeVerifier =
+    fn(Arc<CryptoProvider>) -> std::result::Result<Arc<dyn ServerCertVerifier>, rustls::Error>;
+
+/// The system's roots, as rustls-platform-verifier reads them.
+fn platform_verifier(
+    provider: Arc<CryptoProvider>,
+) -> std::result::Result<Arc<dyn ServerCertVerifier>, rustls::Error> {
+    Ok(Arc::new(rustls_platform_verifier::Verifier::new(provider)?))
+}
+
+/// A client's TLS as reqwest makes it for a client made as `client` makes
+/// one (the process's provider, else aws-lc-rs; TLS 1.2 and 1.3; HTTP/1.1
+/// offered, as reqwest's HTTP/2 is not built), but its verifier `Deferred`.
+fn tls(make: MakeVerifier) -> std::result::Result<rustls::ClientConfig, rustls::Error> {
+    let provider = CryptoProvider::get_default()
+        .cloned()
+        .unwrap_or_else(|| Arc::new(rustls::crypto::aws_lc_rs::default_provider()));
+    let mut tls = rustls::ClientConfig::builder_with_provider(provider.clone())
+        .with_protocol_versions(rustls::ALL_VERSIONS)?
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(Deferred {
+            provider,
+            make,
+            made: OnceLock::new(),
+        }))
+        .with_no_client_auth();
+    tls.alpn_protocols = vec![b"http/1.1".to_vec()];
+    Ok(tls)
+}
+
+/// A verifier made by `make` when first needed and asked everything from then
+/// on; where making it fails, the connection fails with its error, and the
+/// next connection tries again (certificates installed meanwhile count).
+#[derive(Debug)]
+struct Deferred {
+    provider: Arc<CryptoProvider>,
+    make: MakeVerifier,
+    made: OnceLock<Arc<dyn ServerCertVerifier>>,
+}
+
+impl Deferred {
+    fn verifier(&self) -> std::result::Result<&Arc<dyn ServerCertVerifier>, rustls::Error> {
+        if let Some(made) = self.made.get() {
+            return Ok(made);
+        }
+        let made = (self.make)(self.provider.clone())?;
+        Ok(self.made.get_or_init(|| made))
+    }
+}
+
+impl ServerCertVerifier for Deferred {
+    fn verify_server_cert(
+        &self,
+        end_entity: &CertificateDer<'_>,
+        intermediates: &[CertificateDer<'_>],
+        server_name: &ServerName<'_>,
+        ocsp_response: &[u8],
+        now: UnixTime,
+    ) -> std::result::Result<ServerCertVerified, rustls::Error> {
+        self.verifier()?.verify_server_cert(
+            end_entity,
+            intermediates,
+            server_name,
+            ocsp_response,
+            now,
+        )
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> std::result::Result<HandshakeSignatureValid, rustls::Error> {
+        self.verifier()?.verify_tls12_signature(message, cert, dss)
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> std::result::Result<HandshakeSignatureValid, rustls::Error> {
+        self.verifier()?.verify_tls13_signature(message, cert, dss)
+    }
+
+    /// The made verifier's; before one can be made, the provider's, which is
+    /// what the platform's verifier answers too.
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        match self.verifier() {
+            Ok(made) => made.supported_verify_schemes(),
+            Err(_) => self
+                .provider
+                .signature_verification_algorithms
+                .supported_schemes(),
+        }
+    }
 }
 
 /// The addresses `host` leads to that `keep` lets through, as the system
@@ -229,6 +358,58 @@ mod tests {
         tokio::time::sleep(IDLE + Duration::from_millis(500)).await;
         client.get(&url).send().await.unwrap().text().await.unwrap();
         assert_eq!(taken.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn the_process_tls_after_hybrid_tls_offers_the_hybrid_exchange_first() {
+        hybrid_tls();
+        let installed = rustls::crypto::CryptoProvider::get_default().unwrap();
+        assert_eq!(
+            installed.kx_groups[0].name(),
+            rustls::NamedGroup::X25519MLKEM768
+        );
+    }
+
+    /// What the platform's verifier says on Linux without CA certificates.
+    const NO_ROOTS: &str = "No CA certificates were loaded from the system";
+
+    static TRIED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+    /// Fails as a system without CA certificates the first time, then makes
+    /// the platform's verifier.
+    fn roots_later(
+        provider: Arc<CryptoProvider>,
+    ) -> std::result::Result<Arc<dyn ServerCertVerifier>, rustls::Error> {
+        if TRIED.swap(true, Ordering::SeqCst) {
+            platform_verifier(provider)
+        } else {
+            Err(rustls::Error::General(NO_ROOTS.into()))
+        }
+    }
+
+    #[test]
+    fn a_verifier_not_made_fails_the_connection_with_why_and_is_made_at_the_next() {
+        let deferred = Deferred {
+            provider: Arc::new(rustls::crypto::aws_lc_rs::default_provider()),
+            make: roots_later,
+            made: OnceLock::new(),
+        };
+        let name = ServerName::try_from("example.org").unwrap();
+        let verify = || {
+            deferred.verify_server_cert(
+                &CertificateDer::from(vec![]),
+                &[],
+                &name,
+                &[],
+                UnixTime::now(),
+            )
+        };
+        assert_eq!(
+            verify().unwrap_err(),
+            rustls::Error::General(NO_ROOTS.into())
+        );
+        assert!(verify().is_err_and(|later| later != rustls::Error::General(NO_ROOTS.into())));
+        assert!(deferred.made.get().is_some());
     }
 
     #[test]

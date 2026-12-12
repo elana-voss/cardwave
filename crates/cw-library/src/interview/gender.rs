@@ -23,6 +23,8 @@ use super::{Asking, Entry, Interview, Models, free_question, texts};
 use crate::quotes;
 
 pub(crate) const CAST_MAX: usize = 4;
+/// The fewest people a cast's plan may name; fewer is asked again (`writer::plan_of`).
+pub(crate) const CAST_MIN: usize = 2;
 
 /// What the answers plainly state: `character` a value of [`texts::CHARACTER_VALUE`] or "unknown", `treat`
 /// "man", "woman" or "unknown", `words` the user's words that state it.

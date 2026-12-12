@@ -139,10 +139,8 @@ pub(crate) fn place_of<'p>(answer: &str, places: &'p [Place]) -> anyhow::Result<
     struct Said {
         place: usize,
     }
-    let answer = answer
-        .rsplit_once("</think>")
-        .map_or(answer, |(_, after)| after);
-    let said: Said = serde_json::from_value(cw_provider::object(answer)?).context(
+    let answer = cw_core::without_thinking(answer);
+    let said: Said = serde_json::from_value(cw_provider::object(&answer)?).context(
         Fail::said(
             Code::ModelAnswer,
             "the background model's answer cannot be read",
@@ -406,6 +404,20 @@ mod tests {
         assert!(said.contains("401"), "{said}");
         let ok = queued_answer(StatusCode::OK, "{\"prompt_id\":\"a\"}").unwrap();
         assert_eq!(ok["prompt_id"], "a");
+    }
+
+    #[test]
+    fn the_place_is_read_with_thinking_cut_wherever_it_stands() {
+        let place = |node: &str| Place {
+            node: node.into(),
+            input: "text".into(),
+            class: "CLIPTextEncode".into(),
+            title: String::new(),
+            text: String::new(),
+        };
+        let places = [place("1"), place("2")];
+        let answer = "<think>{\"place\": 1}</think>{\"place\": 2}<think>or 1}</think>";
+        assert_eq!(place_of(answer, &places).unwrap().node, "2");
     }
 
     #[test]

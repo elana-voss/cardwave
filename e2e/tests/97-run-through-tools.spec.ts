@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
 import { setProvider } from "../stored";
-import { button, composer, expect, test } from "../test";
+import { button, composer, expect, messages, test } from "../test";
 
 // Run-through "tools and coding": a user's path through them by clicks and typing alone, each story going on from
 // the one before (`serial`). The start, made through `request`: the stand-in `api` every model (`calls` of
@@ -54,7 +54,7 @@ test("a tool the AI writes in a chat is allowed, called, and listed under Tools 
   const asking = page.locator(".tool-ask");
   await expect(asking.locator(":scope > span")).toHaveText(/ wants to use a new tool: Word count$/);
   await asking.getByRole("button", { name: "Allow" }).click();
-  await expect(page.locator("article.message").last()).toContainText("It has four words.");
+  await expect(messages(page).last()).toContainText("It has four words.");
 
   await page.goto("/#/settings/advanced");
   await page.getByRole("link", { name: /Tools the AI wrote/ }).click();

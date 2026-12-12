@@ -113,6 +113,127 @@ panel-in-trash = { " " }(ट्रैश में)
 panel-remove-from-this-chat = इस चैट से हटाएँ
 panel-chat-details = चैट का ब्योरा
 panel-in-trash-locked = ट्रैश में: इसे बदलने के लिए चैट वापस लाएँ।
+nodes-part = कहानी निर्देशक
+nodes-dial = तीव्रता
+nodes-dial-off = बंद
+nodes-dial-gentle = हल्का
+nodes-dial-balanced = संतुलित
+nodes-dial-bold = साहसी
+nodes-dial-total-chaos = पूरी अराजकता
+nodes-rhythm = यह कितनी बार चलता है
+nodes-rhythm-every1 = हर जवाब पर
+nodes-rhythm-every2 = हर दूसरे जवाब पर
+nodes-rhythm-every3 = हर तीसरे जवाब पर
+nodes-rhythm-every5 = हर पाँचवें जवाब पर
+nodes-show = दिखाएँ कि यह क्या करता है
+nodes-none = अभी कहानी निर्देशक की कोई स्थिति नहीं: अगला जवाब इसे बनाएगा।
+nodes-turn = बारी { $turn }
+nodes-goal = लक्ष्य: { $goal }
+nodes-phase = चरण: { $phase }
+nodes-scene = दृश्य: { $place }, { $time }; मौजूद: { $present }
+nodes-characters = पात्र
+nodes-pool = पूल
+nodes-node = { $kind } · संभावना { $chance } · प्रतीक्षा { $wait } · अवधि { $lifetime } · शांत तक { $quiet }
+nodes-holds = अभी लागू
+nodes-holds-not = लागू नहीं
+nodes-record = वह बारी
+nodes-roll = संभावना पर पासा { $likelihood } (दर { $rate }, दबाव { $pressure }): { $won ->
+    [yes] जीता
+    [no] हारा
+   *[other] { $won }
+}
+nodes-roll-second = संभावना पर दूसरा पासा { $likelihood }: { $won ->
+    [yes] जीता
+    [no] हारा
+   *[other] { $won }
+}
+nodes-ready = तैयार: { $nodes }
+nodes-ready-none = तैयार: कोई नहीं
+nodes-drawn = चुना गया: { $node }
+nodes-drawn-none = चुना गया: कोई नहीं
+nodes-fired = चले: { $nodes }
+nodes-effects = { $node } ने बदला: { $changes }
+nodes-effects-none = { $node } ने कुछ नहीं बदला
+nodes-effect-know = जानता है { $topic }: { $value } (निश्चितता { $sure })
+nodes-effect-flag = फ़्लैग { $name }: { $value }
+nodes-effect-event = घटना लॉग: { $line }
+nodes-effect-goal = लक्ष्य: { $goal }
+nodes-effect-phase = चरण: { $phase }
+nodes-effect-scene = दृश्य बदलता है
+nodes-phase-ended = चरण समाप्त हुआ
+nodes-scene-ended = दृश्य बदल गया
+nodes-follow-ups = आगे के नोड जुड़े: { $nodes }
+nodes-pushed-out = बाहर किए गए: { $nodes }
+nodes-not-applied = लागू नहीं हुआ: { $changes }
+nodes-dropped-no-character = { $character } चैट में नहीं है
+nodes-dropped-locked = { $emotion } पर रोक है
+nodes-dropped-flags-full = फ़्लैग { $name }: नए फ़्लैग की जगह नहीं
+nodes-block = भेजा गया ब्लॉक
+nodes-block-none = कोई नहीं भेजा गया
+nodes-answer = निर्देशक का जवाब
+nodes-not-due = इस बारी में नहीं चलना था
+nodes-setup-run = शुरुआती तैयारी का चलना
+nodes-outcome = { $outcome ->
+    [ran] यह चला
+    [failed] विफल: कॉल विफल रही
+    [timed_out] विफल: समय समाप्त हुआ
+    [unreadable] विफल: इसका जवाब पढ़ा नहीं जा सका
+    [cut] विफल: इसका जवाब कट गया
+    [played_again] फिर से चलाया: रखा गया जवाब
+   *[other] { $outcome }
+}
+nodes-unread = यह क्यों पढ़ा नहीं जा सका: { $why ->
+    [no_object] इसमें कोई JSON ऑब्जेक्ट नहीं
+    [not_json] इसका ऑब्जेक्ट मान्य JSON नहीं
+   *[other] { $why }
+}
+nodes-verdict = { $verdict ->
+    [mended] सुधारा
+    [refused] अस्वीकृत
+    [dropped] छोड़ा
+    [cut] छोटा किया
+   *[other] { $verdict }
+}
+nodes-why = { $code ->
+    [not_a_part] किसी उत्तर में यह भाग नहीं होता
+    [not_a_list] सूची नहीं
+    [not_a_text] पाठ नहीं
+    [not_true_or_false] न सही न गलत
+    [not_an_object] ऑब्जेक्ट नहीं
+    [unreadable] इसका रूप पढ़ा नहीं जा सका
+    [not_a_phase] चरण नहीं
+    [not_a_time_of_day] दिन का समय नहीं
+    [not_in_pool] पूल के किसी नोड का यह नाम नहीं
+    [no_text] इसमें पाठ नहीं है
+    [condition_not_a_text] इसकी शर्त पाठ नहीं है
+    [not_a_value] ऐसा मान नहीं जिसे नोड बदल सके
+    [not_a_flag] चैट या किसी पात्र का फ़्लैग नहीं
+    [unknown_name] यह ऐसा कुछ बताता है जिसे कोई शर्त पढ़ नहीं सकती
+    [no_character] यह ऐसे पात्र का नाम लेता है जो चैट में नहीं है
+    [bad_name] नाम बहुत लंबा या अक्षर, अंक और अंडरस्कोर के अलावा चिह्नों वाला
+    [condition_unreadable] इसकी शर्त पढ़ी नहीं जा सकी
+    [usual_taken] पढ़ा नहीं जा सका: सामान्य मान लिया गया
+    [limited] निकटतम सीमा पर रखा गया, या किसी नियम से बढ़ाया गया
+    [unknown_word] ऐसा शब्द जो इसके शब्दों में नहीं: सामान्य मान लिया गया
+    [name_missing_or_taken] इसका नाम नहीं था या पहले से था: एक नाम दिया गया
+    [scene_change_at_gentle] दृश्य का बदलाव, { nodes-dial-gentle } पर छोड़ा गया
+    [over_follow_ups] एक नोड में आगे के नोड की सीमा से अधिक
+    [follow_up_of_follow_up] आगे के नोड के अपने आगे के नोड के नीचे का आगे का नोड
+    [wrong_type] गलत प्रकार का प्रभाव
+   *[other] { $code }
+}
+nodes-left = { $why ->
+    [over_count] मान्य नोड संख्या से अधिक
+    [over_drop] हटाने के नामों की सीमा से अधिक
+    [not_asked] इस बार नहीं माँगा गया
+    [quoted] इसमें उद्धरण चिह्न था
+    [line_too_soon] पिछली दो बारियों में से एक में पंक्ति दिखाई गई थी
+    [repeated] हटाने का नाम फिर से दिया गया
+   *[other] { $why }
+}
+nodes-no-answer = कोई नहीं रखा गया
+nodes-start-over = फिर से शुरू करें
+nodes-start-over-ask = इस चैट की हर शाखा में कहानी निर्देशक की स्थिति मिटाएँ? इसे पूर्ववत नहीं किया जा सकता।
 panel-as-an-assistant = सहायक के रूप में व्यक्तित्व
 panel-kept-with-the-character = किरदार के साथ रखा जाता है, इस किरदार के साथ हर चैट के लिए।
 panel-memory = याद
@@ -122,8 +243,6 @@ panel-in-speaking-order = बोलने के क्रम में
 panel-options-for = { $name } के विकल्प
 panel-user = { card-user-stand-in }
 panel-new-persona = नया पर्सोना…
-panel-from-settings = { $inUse } (सेटिंग्स से)
-panel-default-the-characters-own = डिफ़ॉल्ट (किरदार का अपना)
 panel-not-used-this-model = इस्तेमाल नहीं होता: यह मॉडल जवाब की लंबाई खुद तय करता है
 panel-not-used-while-a = जब तक AI टूल इस्तेमाल करता है, इस्तेमाल नहीं होता
 panel-very-short = बहुत छोटा
@@ -195,6 +314,7 @@ split-this-card-is-in = यह किरदार ट्रैश में ह�
 ## stats (chat/stats.ts)
 
 stats-chat-history = पहले के मैसेज
+stats-story-director = कहानी निर्देशक
 stats-reply-statistics = इस जवाब के बारे में
 stats-context-used = AI जितना पढ़ सकता है, उसमें से कितना इस्तेमाल हुआ
 stats-sent-to-the-ai = AI को भेजा गया · { $count } टोकन
@@ -457,7 +577,7 @@ make-voice-the-recording-is-too = रिकॉर्डिंग बहुत �
 make-voice-cardwave-cant-read-choose = Cardwave “{ $name }” नहीं पढ़ सकता। कोई WAV या MP3 फ़ाइल चुनें।
 make-voice-recording = रिकॉर्डिंग
 make-voice-a-short-recording-of = एक व्यक्ति के साफ़ बोलने की छोटी रिकॉर्डिंग: 10 से { $LONGEST } सेकंड। WAV या MP3।
-make-voice-use-only-a-voice = सिर्फ़ वही आवाज़ इस्तेमाल करें जिसका अधिकार आपके पास है: आपकी अपनी, या ऐसी जिसके मालिक ने हामी भरी हो।
+make-voice-consent = सिर्फ़ अपनी आवाज़ इस्तेमाल करें, या किसी ऐसे व्यक्ति की जिसने उसकी नकल बनाने की साफ़ अनुमति दी हो।
 make-voice-give-the-voice-a = आवाज़ को एक नाम दें।
 
 ## voice-setup (voice/voice-setup.ts)
@@ -594,6 +714,11 @@ models-on-this-computer = { $name } · यह कंप्यूटर{ $reading
 voice-setup-voice-download = जवाब पढ़कर सुनाता है · { $name } ({ $about }) · { $size } डाउनलोड
 voice-setup-downloading = डाउनलोड हो रहा है { $percent }%
 panel-persona-default = नई चैट के लिए
+panel-prompt-about = AI को क्या दिया जाता है, और किस क्रम में
+panel-prompt-cards = { $name } (कार्ड का)
+panel-prompt-default-cards = डिफ़ॉल्ट (कार्ड का)
+panel-prompt-each-own = हर किरदार का अपना
 panel-who-you-are-in-this-chat = इस चैट में आप कौन हैं
 panel-use-in-this-chat = इस चैट में इस्तेमाल करें
 panel-click-a-reply = कोई जवाब क्लिक करें और देखें कि उसमें क्या इस्तेमाल हुआ।
+chat-translate-offer = यह किरदार { $name } में है। कार्ड का अनुवाद करें?

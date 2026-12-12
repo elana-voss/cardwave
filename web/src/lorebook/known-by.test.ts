@@ -5,8 +5,8 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import type { KnownBy } from "../api/generated/KnownBy";
 import { knownBy, libraryNames } from "./known-by";
 
-const cards = vi.hoisted(() => ({ list: vi.fn() }));
-vi.mock("../api/client", () => ({ listCards: cards.list }));
+const names = vi.hoisted(() => ({ read: vi.fn() }));
+vi.mock("../api/client", () => ({ characterNames: names.read }));
 
 afterEach(() => document.body.replaceChildren());
 
@@ -115,24 +115,23 @@ describe("knownBy", () => {
     expect(offered()).toEqual([]);
   });
 
-  test("a name the library lists cut at 64 signs is not greyed in a pill that begins with it", () => {
+  test("a name of 64 signs or more is offered and taken whole, and its pill is not greyed; one it begins is", () => {
     const long = "B".repeat(70);
-    const { node } = field(filter({ names: [long, `${"C".repeat(64)}x`] }), false, [long.slice(0, 64), "Abe"]);
+    const known = filter({ names: [long.slice(0, 64)] });
+    const { node, input, offered } = field(known, false, [long, "Abe"]);
+    type(input, "b");
+    expect(offered()).toEqual([long, "Abe"]);
+    type(input, long);
+    press(input, "Enter");
+    expect(known.names).toEqual([long.slice(0, 64), long]);
     const pills = [...node!.querySelectorAll<HTMLElement>(".key")];
-    expect(pills.map((pill) => pill.classList.contains("gone"))).toEqual([false, true]);
+    expect(pills.map((pill) => pill.classList.contains("gone"))).toEqual([true, false]);
   });
 
-  test("a name the library lists cut (64 signs) is not offered: it would match no character", () => {
-    const long = "A".repeat(64);
-    const { input, offered } = field(filter({}), false, [long, "Abe"]);
-    type(input, "a");
-    expect(offered()).toEqual(["Abe"]);
-  });
-
-  test("the library's names are the archived cards' too; where the list fails, no pill is greyed", async () => {
-    cards.list.mockImplementation(async (query?: { show?: string }) => [{ names: query?.show === "archived" ? ["Old Bren"] : ["Mara"] }]);
+  test("the library's names are the server's whole ones; where they cannot be read, no pill is greyed", async () => {
+    names.read.mockResolvedValue(["Mara", "Old Bren"]);
     expect(await libraryNames()).toEqual(["Mara", "Old Bren"]);
-    cards.list.mockRejectedValue(new Error("down"));
+    names.read.mockRejectedValue(new Error("down"));
     expect(await libraryNames()).toBeNull();
     const { node } = field(filter({ names: ["Ghost"] }), false, null);
     expect(node!.querySelector(".key")!.classList.contains("gone")).toBe(false);

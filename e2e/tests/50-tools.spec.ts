@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { APIRequestContext, Page } from "@playwright/test";
-import { expect, test } from "../test";
+import { expect, hintOf, messages, send, test } from "../test";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
 import { setSettings, chatWith } from "../stored";
 
@@ -60,15 +60,14 @@ test("a file the character writes waits until the user allows it", async ({ page
 
   api.calls("write_file", { path: "plan.txt", content: "Sail at dawn." });
   api.next(["It is written."]);
-  await page.getByLabel("Message", { exact: true }).fill("Write down the plan.");
-  await page.getByRole("button", { name: "Send" }).click();
+  await send(page, "Write down the plan.", "button");
   const asking = page.locator(".tool-ask");
   await expect(asking.locator(":scope > span")).toHaveText("Mira wants to write “plan.txt” in your folder:");
   await expect(asking.locator("pre")).toHaveText("Sail at dawn.");
   expect(existsSync(join(folder, "plan.txt"))).toBe(false);
 
   await asking.getByRole("button", { name: "Allow" }).click();
-  await expect(page.locator("article.message").last()).toContainText("It is written.");
+  await expect(messages(page).last()).toContainText("It is written.");
   await expect(asking).toHaveCount(0);
   expect(readFileSync(join(folder, "plan.txt"), "utf8")).toBe("Sail at dawn.");
 });
@@ -81,15 +80,39 @@ test("Cardwave's own tools make a card in a chat without a character once the us
   const body = { title: "Harbour Watch", tags: [], creator: "", name: "Ines", greetings: ["Ahoy."], description: "A harbour pilot.", personality: "", scenario: "", example_dialogue: "", creator_notes: "" };
   api.calls("cardwave", { tool: "post_cards_new", arguments: { body } });
   api.next(["Ines is in your library."]);
-  await page.getByLabel("Message", { exact: true }).fill("Make me a harbour pilot.");
-  await page.getByRole("button", { name: "Send" }).click();
+  await send(page, "Make me a harbour pilot.", "button");
   const asking = page.locator(".tool-ask");
   await expect(asking.locator(":scope > span")).toHaveText(/ wants to change Cardwave:$/);
   await expect(asking.locator("pre")).toContainText("POST /api/cards/new");
   await expect(asking.getByRole("switch")).toHaveCount(0);
 
   await asking.getByRole("button", { name: "Allow" }).click();
-  await expect(page.locator("article.message").last()).toContainText("Ines is in your library.");
+  await expect(messages(page).last()).toContainText("Ines is in your library.");
   const cards = await (await request.get("/api/cards")).json();
   expect(cards.map((card: { title: string }) => card.title)).toContain("Harbour Watch");
+});
+
+test("“Names per reply” out of 1 to 10, or empty, shows its range in red under the line and saves nothing", async ({ page, request }) => {
+  await page.goto("/#/settings/advanced");
+  await line(page, "Names for new characters").getByRole("switch").check();
+  const field = page.getByRole("spinbutton", { name: "Names per reply" });
+  // Every change of the number sent, counted over the whole test: saves go one after another, so one sent for a
+  // wrong number would be sent before the right one's, which surely lands at the end.
+  const sent: unknown[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "PATCH" && request.url().endsWith("/api/settings") && request.postDataJSON()?.tools?.names_per_reply !== undefined) sent.push(request.postDataJSON().tools.names_per_reply);
+  });
+  for (const typed of ["12", "0", ""]) {
+    await field.fill(typed);
+    await field.blur();
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    await expect(hintOf(field)).toBeVisible();
+    await expect(hintOf(field)).toHaveText("From 1 to 10");
+  }
+  await field.fill("4");
+  await field.blur();
+  await expect(field).toHaveAttribute("aria-invalid", "false");
+  await expect(hintOf(field)).toBeHidden();
+  await expect.poll(async () => (await (await request.get("/api/settings")).json()).tools.names_per_reply).toBe(4);
+  expect(sent).toEqual(["4"]);
 });

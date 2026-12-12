@@ -1,21 +1,11 @@
-// The voice: the line "Voice" of the settings' group Models, which leads to Settings › Voices (views/voices.ts),
-// and in first run's step 2 opens the dialog "Voice" (the board "Settings › Models › Voice"), where a voice is
-// picked before "Confirm" downloads it. The dialog's grey box is the voice model, which runs on this computer,
-// its size and its state (not downloaded, downloading with how far, ready), with a bar while it downloads; under
-// it the voices, each with its language (the licences are in About) and a button that plays a sample of it
-// once the model is there; why the last download failed in red; and "Download" (while nothing is there) or "Use
-// this voice", which stores the voice ticked for the account, with "Cancel", which closes the dialog and stops a
-// download that runs (the × closes it alone). Nothing is downloaded before "Download" is pressed.
-//
-// `voiceLine` makes the line and opens the dialog (`voiceDialog`); its `read` asks the server for the voice's state and
-// the account's settings anew, for both, on the event `voice` and when the server is heard again; a reading
-// answered late is not taken (`reading`); the parts it shares with Search are `downloaded.ts`'s, those it shares
-// with the page Voices `voiceAbout` and `sample`. What each says is `lineSays` and `dialogSays`; in first run's
-// step 2 the line says the size of the download "Confirm" makes. The model serves every account, so only this
-// computer's account downloads it; another's line has its button once it is there. Where the account has a provider
-// (`at`, from the group Models), the line's button opens the picker of the kind, and the model taken leads to
-// Settings › Voices (`local`), where its voice is chosen; where Voice is at a provider, the line says "[model] ·
-// [provider]".
+// The voice: the line "Voice" of the settings' group Models, which leads to Settings › Voices (views/voices.ts), and
+// in first run's step 2 opens the dialog "Voice" (the board "Settings › Models › Voice"), where a voice is picked
+// before "Confirm" downloads it. The dialog's grey box is the voice model, which runs on this computer, its size and
+// its state (not downloaded, downloading with how far, ready), with a bar while it downloads; under it the voices,
+// each with its language (the licences are in About) and a button that plays a sample of it once the model is there;
+// why the last download failed in red; and "Download" (while nothing is there) or "Use this voice", which stores the
+// voice ticked for the account, with "Cancel", which closes the dialog and stops a download that runs (the × closes it
+// alone). Nothing is downloaded before "Download" is pressed.
 import { account } from "../account";
 import { setOff } from "../off";
 import { cancelVoiceDownload, changeSettings, downloadVoice, getSettings, getVoice } from "../api/client";
@@ -28,9 +18,21 @@ import { failedIn, modelBox, modelLine, percent, reading } from "../models/downl
 import { icon } from "../icons";
 import { readAloud, stopReading } from "./voice";
 import { languageName, wording } from "../language/language";
+import { labelled } from "../edit-form";
 
 
-/** The voice of `id`, or the first, which is used until one is chosen. */
+/**
+ * The voice of `id`, or the first, which is used until one is chosen.
+ *
+ * `voiceLine` makes the line and opens the dialog (`voiceDialog`); its `read` asks the server for the voice's state
+ * and the account's settings anew, for both, on the event `voice` and when the server is heard again; a reading
+ * answered late is not taken (`reading`); the parts it shares with Search are `downloaded.ts`'s, those it shares with
+ * the page Voices `voiceAbout` and `sample`. What each says is `lineSays` and `dialogSays`; in first run's step 2 the
+ * line says the size of the download "Confirm" makes. The model serves every account, so only this computer's account
+ * downloads it; another's line has its button once it is there. Where the account has a provider (`at`, from the group
+ * Models), the line's button opens the picker of the kind, and the model taken leads to Settings › Voices (`local`),
+ * where its voice is chosen; where Voice is at a provider, the line says "[model] · [provider]".
+ */
 export const voiceOf = (model: VoiceModel, id: string | null): VoiceChoice => model.voices.find((voice) => voice.id === id) ?? model.voices[0];
 
 /** What a voice is, under its name: its language, that it was made from the user's recording, or a provider's its model. */
@@ -183,7 +185,7 @@ function voiceDialog(home: HTMLElement, line: VoiceLine, closed: () => void): (m
       { className: "dlg-body voice-setup" },
       modelState.node,
       el("p", { className: "hint" }, wording("voice-setup-messages-are-read-aloud")),
-      el("div", { className: "fld" }, el("span", { className: "label" }, wording("label-settings-voice")), el("div", { className: "voice-rows group", role: "radiogroup", ariaLabel: wording("label-settings-voice") }, ...rows)),
+      labelled(wording("label-settings-voice"), el("div", { className: "voice-rows group", role: "radiogroup", ariaLabel: wording("label-settings-voice") }, ...rows)),
       why,
     ),
     el("div", { className: "dfoot" }, main, cancel),

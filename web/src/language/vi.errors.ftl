@@ -226,6 +226,7 @@ error-not-readable = { $what ->
     [backup] Tệp này không phải bản sao lưu của Cardwave.
     [backup_damaged] Bản sao lưu này bị hỏng.
     [backup_newer] Bản sao lưu này được tạo bởi Cardwave mới hơn. Hãy cập nhật Cardwave để khôi phục nó.
+    [backup_older] Bản sao lưu này được tạo bởi Cardwave cũ hơn { $floor }, phiên bản này không đọc được. Hãy khôi phục nó trong Cardwave { $floor } trước, rồi tạo bản sao lưu mới ở đó.
     [backup_key] Bản sao lưu này bị hỏng: không đọc được khóa của nó.
     [base64] Đó không phải base64.
     [base64_file] { $name } không phải base64.

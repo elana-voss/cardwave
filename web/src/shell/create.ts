@@ -15,6 +15,7 @@ import { icon } from "../icons";
 import { wording } from "../language/language";
 import { beginChat } from "../library/library-actions";
 import { newLorebook } from "../lorebook/lorebook-dialog";
+import { makePrompt } from "../prompts/prompt-actions";
 
 /** The screen that is shown, for a window over it; the page's place where there is none. */
 function shown(): HTMLElement {
@@ -60,8 +61,10 @@ function createItems(open: (address: string) => View | null): MenuItem[] {
     { label: wording("create-new-card"), shape: "edit", action: lead("#/library/new") },
     { label: wording("create-new-persona"), shape: "persona", action: lead("#/library/personas") },
     { label: wording("create-new-lorebook"), shape: "lorebook", action: () => newLorebook(shown()) },
+    { label: wording("create-new-prompt"), shape: "sliders", action: () => void makePrompt().catch((error) => announce(reason(error))) },
     { label: wording("create-import-card"), shape: "import", apart: true, action: lead("#/library") },
     { label: wording("create-import-lorebook"), shape: "import", action: lead("#/library/lorebooks") },
+    { label: wording("create-import-prompts"), shape: "import", action: lead("#/library/prompts") },
   ];
 }
 

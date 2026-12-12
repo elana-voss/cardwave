@@ -111,6 +111,127 @@ panel-in-trash = { " " }(di Sampah)
 panel-remove-from-this-chat = Keluarkan dari chat ini
 panel-chat-details = Detail chat
 panel-in-trash-locked = Di Sampah: pulihkan chat untuk mengubahnya.
+nodes-part = Sutradara cerita
+nodes-dial = Kekuatan
+nodes-dial-off = Mati
+nodes-dial-gentle = Lembut
+nodes-dial-balanced = Seimbang
+nodes-dial-bold = Berani
+nodes-dial-total-chaos = Kacau total
+nodes-rhythm = Seberapa sering berjalan
+nodes-rhythm-every1 = Setiap balasan
+nodes-rhythm-every2 = Setiap 2 balasan
+nodes-rhythm-every3 = Setiap 3 balasan
+nodes-rhythm-every5 = Setiap 5 balasan
+nodes-show = Tampilkan apa yang dilakukannya
+nodes-none = Belum ada keadaan sutradara cerita: balasan berikutnya akan menyiapkannya.
+nodes-turn = Giliran { $turn }
+nodes-goal = Tujuan: { $goal }
+nodes-phase = Fase: { $phase }
+nodes-scene = Adegan: { $place }, { $time }; hadir: { $present }
+nodes-characters = Karakter
+nodes-pool = Kumpulan
+nodes-node = { $kind } · peluang { $chance } · tunggu { $wait } · bertahan { $lifetime } · diam hingga { $quiet }
+nodes-holds = berlaku sekarang
+nodes-holds-not = tidak berlaku
+nodes-record = Giliran itu
+nodes-roll = Lemparan dengan kemungkinan { $likelihood } (laju { $rate }, tekanan { $pressure }): { $won ->
+    [yes] menang
+    [no] kalah
+   *[other] { $won }
+}
+nodes-roll-second = Lemparan kedua dengan kemungkinan { $likelihood }: { $won ->
+    [yes] menang
+    [no] kalah
+   *[other] { $won }
+}
+nodes-ready = Siap: { $nodes }
+nodes-ready-none = Siap: tidak ada
+nodes-drawn = Terpilih: { $node }
+nodes-drawn-none = Terpilih: tidak ada
+nodes-fired = Terpicu: { $nodes }
+nodes-effects = { $node } mengubah: { $changes }
+nodes-effects-none = { $node } tidak mengubah apa pun
+nodes-effect-know = tahu { $topic }: { $value } (yakin { $sure })
+nodes-effect-flag = penanda { $name }: { $value }
+nodes-effect-event = log kejadian: { $line }
+nodes-effect-goal = tujuan: { $goal }
+nodes-effect-phase = fase: { $phase }
+nodes-effect-scene = adegan berganti
+nodes-phase-ended = Fase berakhir
+nodes-scene-ended = Adegan berganti
+nodes-follow-ups = Lanjutan masuk: { $nodes }
+nodes-pushed-out = Tergeser: { $nodes }
+nodes-not-applied = Tidak diterapkan: { $changes }
+nodes-dropped-no-character = { $character } tidak ada di chat
+nodes-dropped-locked = { $emotion } terkunci
+nodes-dropped-flags-full = penanda { $name }: tidak ada tempat untuk penanda baru
+nodes-block = Blok seperti dikirim
+nodes-block-none = Tidak ada yang dikirim
+nodes-answer = Jawaban sutradara
+nodes-not-due = Tidak dijadwalkan di giliran ini
+nodes-setup-run = Jalankan penyiapan
+nodes-outcome = { $outcome ->
+    [ran] Sudah berjalan
+    [failed] Gagal: panggilan gagal
+    [timed_out] Gagal: waktu habis
+    [unreadable] Gagal: jawabannya tidak bisa dibaca
+    [cut] Gagal: jawabannya terpotong
+    [played_again] Diputar ulang: jawaban yang disimpan
+   *[other] { $outcome }
+}
+nodes-unread = Mengapa tidak bisa dibaca: { $why ->
+    [no_object] tidak memuat objek JSON
+    [not_json] objeknya bukan JSON yang sah
+   *[other] { $why }
+}
+nodes-verdict = { $verdict ->
+    [mended] diperbaiki
+    [refused] ditolak
+    [dropped] dibuang
+    [cut] dipotong
+   *[other] { $verdict }
+}
+nodes-why = { $code ->
+    [not_a_part] tidak ada jawaban yang memuat bagian ini
+    [not_a_list] bukan daftar
+    [not_a_text] bukan teks
+    [not_true_or_false] bukan benar atau salah
+    [not_an_object] bukan objek
+    [unreadable] bentuknya tidak dapat dibaca
+    [not_a_phase] bukan fase
+    [not_a_time_of_day] bukan waktu dalam hari
+    [not_in_pool] tidak ada node di kumpulan dengan nama ini
+    [no_text] tidak punya teks
+    [condition_not_a_text] syaratnya bukan teks
+    [not_a_value] bukan nilai yang dapat diubah node
+    [not_a_flag] bukan penanda chat atau karakter
+    [unknown_name] menyebut sesuatu yang tidak dapat dibaca syarat mana pun
+    [no_character] menyebut karakter yang tidak ada di chat
+    [bad_name] nama terlalu panjang atau berisi tanda selain huruf, angka, dan garis bawah
+    [condition_unreadable] syaratnya tidak dapat dibaca
+    [usual_taken] tidak terbaca: nilai biasa diambil
+    [limited] diatur ke batas terdekat, atau dinaikkan oleh aturan
+    [unknown_word] kata yang bukan miliknya: nilai biasa diambil
+    [name_missing_or_taken] namanya tidak ada atau sudah dipakai: diberi nama
+    [scene_change_at_gentle] perubahan adegan, dihilangkan pada { nodes-dial-gentle }
+    [over_follow_ups] melebihi batas lanjutan sebuah node
+    [follow_up_of_follow_up] lanjutan di bawah lanjutan dari sebuah lanjutan
+    [wrong_type] efek dengan jenis yang salah
+   *[other] { $code }
+}
+nodes-left = { $why ->
+    [over_count] melebihi jumlah node yang berlaku
+    [over_drop] melebihi batas nama yang dibuang
+    [not_asked] tidak diminta di jalankan ini
+    [quoted] berisi tanda kutip
+    [line_too_soon] sebuah baris ditampilkan di salah satu dari dua giliran sebelumnya
+    [repeated] nama yang dibuang diberikan lagi
+   *[other] { $why }
+}
+nodes-no-answer = Tidak ada yang disimpan
+nodes-start-over = Mulai ulang
+nodes-start-over-ask = Hapus keadaan sutradara cerita di setiap cabang chat ini? Ini tidak bisa dibatalkan.
 panel-as-an-assistant = Kepribadian sebagai asisten
 panel-kept-with-the-character = Disimpan bersama karakter, untuk setiap chat dengan karakter ini.
 panel-memory = Memori
@@ -120,8 +241,6 @@ panel-in-speaking-order = Sesuai urutan bicara
 panel-options-for = Opsi untuk { $name }
 panel-user = { card-user-stand-in }
 panel-new-persona = Persona baru…
-panel-from-settings = { $inUse } (dari Pengaturan)
-panel-default-the-characters-own = Bawaan (milik karakter)
 panel-not-used-this-model = Tidak dipakai: model ini menentukan panjang balasannya sendiri
 panel-not-used-while-a = Tidak dipakai selama AI memakai alat
 panel-very-short = Sangat pendek
@@ -193,6 +312,7 @@ split-this-card-is-in = Karakter ini ada di Sampah.
 ## stats (chat/stats.ts)
 
 stats-chat-history = Pesan sebelumnya
+stats-story-director = Sutradara cerita
 stats-reply-statistics = Tentang balasan ini
 stats-context-used = Seberapa banyak dari yang bisa dibaca AI sudah terpakai
 stats-sent-to-the-ai = Dikirim ke AI · { $count } token
@@ -451,7 +571,7 @@ make-voice-the-recording-is-too = Rekamannya terlalu pendek: paling sedikit { $S
 make-voice-cardwave-cant-read-choose = Cardwave tidak dapat membaca “{ $name }”. Pilih berkas WAV atau MP3.
 make-voice-recording = Rekaman
 make-voice-a-short-recording-of = Rekaman pendek satu orang yang berbicara dengan jelas: 10 sampai { $LONGEST } detik. WAV atau MP3.
-make-voice-use-only-a-voice = Pakai hanya suara yang berhak kamu pakai: suaramu sendiri, atau suara yang pemiliknya setuju.
+make-voice-consent = Pakai hanya suaramu sendiri, atau suara orang yang dengan tegas setuju suaranya ditiru.
 make-voice-give-the-voice-a = Beri nama suaranya.
 
 ## voice-setup (voice/voice-setup.ts)
@@ -575,6 +695,11 @@ models-on-this-computer = { $name } · Komputer ini{ $reading }
 voice-setup-voice-download = Membacakan balasan · { $name } ({ $about }) · unduhan { $size }
 voice-setup-downloading = Mengunduh { $percent }%
 panel-persona-default = Dipakai untuk chat baru
+panel-prompt-about = Apa yang diberikan kepada AI, dan dalam urutan apa
+panel-prompt-cards = { $name } (milik kartu)
+panel-prompt-default-cards = Bawaan (milik kartu)
+panel-prompt-each-own = Milik tiap karakter
 panel-who-you-are-in-this-chat = Siapa kamu di chat ini
 panel-use-in-this-chat = Pakai di chat ini
 panel-click-a-reply = Klik sebuah balasan untuk melihat apa yang dipakainya.
+chat-translate-offer = Karakter ini dalam bahasa { $name }. Terjemahkan kartunya?

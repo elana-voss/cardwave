@@ -23,7 +23,9 @@ use sha2::{Digest, Sha256};
 use crate::lorebooks;
 
 use crate::cards::pictures::{Source, as_png};
-use crate::cards::{CardIndex, Imported, MAX_LISTED, MAX_LISTED_CHARS, Storage, document_of};
+use crate::cards::{
+    CardIndex, Imported, MAX_LISTED, MAX_LISTED_CHARS, Storage, document_of, each_name_once,
+};
 
 /// Imports a card file (CCV4, or SillyTavern V2/V3 as a PNG or a JSON file) as a new card of `user`; a
 /// JSON card has a picture of one pixel, as a card without art. A CHARX file is refused as not supported yet.
@@ -236,6 +238,7 @@ pub fn tags(document: &Document) -> Vec<String> {
 /// read) the card is listed and found by its title alone.
 pub(super) fn index_of(title: &str, document: Option<&Document>) -> CardIndex {
     let mut names: Vec<String> = Vec::new();
+    let mut whole: Vec<String> = Vec::new();
     let mut listed: Vec<String> = Vec::new();
     let mut search = vec![title.to_string()];
     let mut excerpt = String::new();
@@ -252,6 +255,7 @@ pub(super) fn index_of(title: &str, document: Option<&Document>) -> CardIndex {
         lore = lorebooks::card_texts(document);
         brings = lorebooks::brings(document);
         let characters = document.characters();
+        whole = each_name_once(characters.iter().map(|id| document.character_name(id)));
         for id in characters.iter().take(MAX_LISTED) {
             // A name equal to the title is kept whole: cut, it would differ
             // from the title and be shown again under it as "as …".
@@ -260,10 +264,9 @@ pub(super) fn index_of(title: &str, document: Option<&Document>) -> CardIndex {
                 name => short(name),
             };
             search.push(short(document.character_label(id)));
-            if !names.contains(&name) {
-                names.push(name);
-            }
+            names.push(name);
         }
+        names = each_name_once(names);
         listed = tags(document);
         search.extend(names.iter().chain(&listed).cloned());
         excerpt = characters
@@ -283,6 +286,7 @@ pub(super) fn index_of(title: &str, document: Option<&Document>) -> CardIndex {
     }
     CardIndex {
         names: serde_json::json!(names).to_string(),
+        characters: serde_json::json!(whole).to_string(),
         tags: serde_json::json!(listed).to_string(),
         excerpt,
         search: search.join("\n").to_lowercase(),

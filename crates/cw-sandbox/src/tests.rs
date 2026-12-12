@@ -12,16 +12,14 @@ use std::time::Duration;
 /// refused, not told as that line's success.
 #[test]
 fn a_command_of_several_lines_is_refused() {
-    let folder = std::env::temp_dir().join(format!("cardwave-lines-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
+    let folder = tempfile::tempdir().unwrap();
     let ran = crate::run(
-        &folder,
+        folder.path(),
         std::path::Path::new(""),
         "echo one\r\necho two",
         Duration::from_secs(20),
         &AtomicBool::new(false),
     );
-    let _ = std::fs::remove_dir_all(&folder);
     let failure = ran.map(|ran| ran.output).unwrap_err().to_string();
     assert!(failure.contains("&&"), "{failure}");
 }

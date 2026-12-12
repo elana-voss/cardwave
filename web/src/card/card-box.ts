@@ -1,14 +1,16 @@
-// The box on a card's page: the card's chats, their pictures (chat-pictures.ts), its lorebooks, its expressions (card-expressions.ts) and its 3D figure
+// The box on a card's page: the card's chats, its prompt (`promptPart`), their pictures (chat-pictures.ts), its lorebooks, its expressions (card-expressions.ts) and its 3D figure
 // (card-figure.ts), each a part whose first lines show until its chevron opens the rest (`part`). An empty part is
 // left out, and the box with all of them; the card menu's "Add a lorebook", "Add expressions" and "Add a 3D figure"
 // (`addLines`) show the part and press its "+" (`addTo`), and it stays while the page is open. A lorebook the card
 // brings leads to its editor and can be copied into the library; one of the library is attached with "+" and
 // detached with its ×.
-import { attachLorebook, changeChat, copyLorebook, detachLorebook, libraryLorebooks } from "../api/client";
+import { attachLorebook, changeChat, copyLorebook, detachLorebook, giveCardPrompt, libraryLorebooks } from "../api/client";
+import { cardChoices, promptShown, promptValue } from "../prompts/choices";
+import { promptAddress } from "../prompts/prompt-actions";
 import type { CardLorebook } from "../api/generated/CardLorebook";
 import type { Chat } from "../api/generated/Chat";
 import { load, type Card } from "./card-page";
-import { announce, el, lineButton } from "../dom";
+import { announce, el, lineButton, selectField } from "../dom";
 import { chatTitle } from "../chat-title";
 import { ago, moment } from "../format";
 import { icon } from "../icons";
@@ -31,6 +33,7 @@ export function drawBox(c: Card, focus?: string): void {
   c.box.replaceChildren(
     ...[
       chatsPart(c),
+      promptPart(c),
       picturesPart(c.node, c.pictures),
       lorebooksPart(c),
       shows(c, "expressions", expressions.rows) && part(c, "expressions", wording("card-box-expressions"), expressions.rows, expressions.tools, wording("card-box-expressions-none")),
@@ -95,6 +98,32 @@ function part(c: Card, key: keyof Card["all"], name: string, rows: HTMLElement[]
   }
   open(c.all[key]);
   return el("div", { className: "part" }, head, rows.length ? el("ul", null, ...rows) : el("p", { className: "meta" }, none));
+}
+
+/**
+ * The prompt the card's chats go by (board CardPreset): Default or a prompt, and in its menu under a rule
+ * "Open “[name]”", which opens the given prompt's editor. Shown once the account has a prompt besides Default.
+ */
+function promptPart(c: Card): HTMLElement | null {
+  if (!promptShown(c.prompts, c.prompt !== null)) return null;
+  const card = c.id!;
+  const name = wording("page-prompt");
+  const field = selectField(cardChoices(c.prompts, c.prompt), promptValue(c.prompt), (picked) => {
+    field.value = promptValue(c.prompt);
+    if (picked === "open") {
+      location.hash = promptAddress(c.prompt);
+      return;
+    }
+    const id = picked === "default" ? null : Number(picked);
+    c.attempt(async () => {
+      await giveCardPrompt(card, id);
+      c.prompt = id;
+      drawBox(c, name);
+    });
+  }, { ariaLabel: name, wide: true });
+  const title = el("h2", null, name);
+  title.dataset.part = "prompt";
+  return el("div", { className: "part flex f-col g-6" }, el("div", { className: "bhead" }, title), el("p", { className: "meta m0" }, wording("prompt-card-about")), field.node);
 }
 
 /** The card's chats, the one written in last first. Each opens its chat, and its trash icon moves it to the Trash. */

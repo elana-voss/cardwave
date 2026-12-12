@@ -3,35 +3,31 @@ import { cardFile } from "../card";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
 import { startFakeSearch, type FakeSearch } from "../fake-search";
 import { setProvider } from "../stored";
-import { button, expect, test } from "../test";
+import { button, expect, menuItem, test, toastText } from "../test";
 
 // Run-through "settings and account": a user's path through them by clicks and typing alone, each story going on
 // from the one before (`serial`). The start, made through `request`: the stand-in `api` the chat model, the cards
-// Moss and Fern. Settings › Advanced: a prompt preset made in its editor and put in use, which the next reply's
-// prompt follows; Voices: the voice downloaded (fake-search.ts's file) and one chosen, shown in Settings; Trash: two
+// Moss and Fern. Voices: the voice downloaded (fake-search.ts's file) and one chosen, shown in Settings; Trash: two
 // cards moved there from the library, one restored, the other deleted forever; Account › Server: an account added
 // and switched to from the rail, and back; Profile: the password switched on, asked at the next start, and off.
-// Run with RUN_THROUGHS=1 only (playwright.config.ts). Details are their own specs' (05, 45, 46, 47, 48).
+// Run with RUN_THROUGHS=1 only (playwright.config.ts). Details are their own specs' (05, 46, 47, 48).
 
 test.describe.configure({ mode: "serial" });
 
 let api: FakeProvider;
 let search: FakeSearch;
-let moss = 0;
 
-const notice = (page: Page) => page.locator("#toast span");
 const dialog = (page: Page) => page.getByRole("dialog");
 const item = (page: Page, name: string) => page.locator(".item", { has: page.getByText(name, { exact: true }) });
 const account = (page: Page) => page.locator("#rail").getByRole("button", { name: /^Account/ });
-const presets = (page: Page) => page.locator(".prompt-presets .preset .item-label");
 const trashRows = (page: Page) => page.locator(".trash .row .ttl");
 
 /** Moves the library's card `name` to the Trash from its row's menu. */
 async function toTrash(page: Page, name: string): Promise<void> {
   const row = page.locator(".card-row", { hasText: name });
   await row.getByRole("button", { name: "More" }).click();
-  await page.getByRole("menuitem", { name: "Move to Trash", exact: true }).click();
-  await expect(notice(page)).toContainText(`“${name}” moved to Trash.`);
+  await menuItem(page, "Move to Trash").click();
+  await expect(toastText(page)).toContainText(`“${name}” moved to Trash.`);
   await expect(row).toHaveCount(0);
 }
 
@@ -43,36 +39,9 @@ test.beforeAll(async ({ request }) => {
   for (const name of ["Moss", "Fern"]) {
     const made = await request.post("/api/cards", { data: cardFile({ name, first_mes: `${name} nods.` }) });
     expect(made.status(), await made.text()).toBeLessThan(300);
-    if (name === "Moss") moss = (await made.json()).card_id;
   }
 });
 test.afterAll(() => Promise.all([api.close(), search.close()]));
-
-test("a prompt preset made in Advanced and put in use is what the next reply's prompt follows", async ({ page }) => {
-  await page.goto("/#/settings");
-  await page.getByRole("link", { name: /^Advanced/ }).click();
-  await expect(page).toHaveURL(/#\/settings\/advanced$/);
-  await expect(presets(page)).toHaveText(["Default · in use"]);
-  await page.locator(".prompt-presets").getByRole("button", { name: "New preset", exact: true }).click();
-  const editor = page.locator("form.editor");
-  await editor.getByLabel("Name").fill("Noir");
-  await editor.getByLabel("System prompt").fill("Write as noir, {{char}}.");
-  await editor.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(notice(page)).toHaveText("Preset “Noir” saved.");
-  const noir = page.locator(".prompt-presets .preset", { hasText: "Noir" });
-  await noir.hover();
-  await noir.getByRole("button", { name: "Use", exact: true }).click();
-  await expect(presets(page)).toHaveText(["Default", "Noir · in use"]);
-
-  await page.goto(`/#/library/${moss}`);
-  await button(page, "Start a chat with this message").click();
-  await expect(page).toHaveURL(/#\/chats\/\d+$/);
-  await page.getByLabel("Message", { exact: true }).fill("Is it raining?");
-  await page.getByLabel("Message", { exact: true }).press("Enter");
-  await expect(page.locator("article.message")).toHaveCount(3);
-  await expect(button(page, "Write again")).toBeEnabled();
-  expect(api.lastPrompt()).toContain("Write as noir, Moss.");
-});
 
 test("the voice is downloaded on Voices and the one chosen shows in Settings", async ({ page, request }) => {
   await page.goto("/#/settings");
@@ -98,7 +67,7 @@ test("cards moved to the Trash are one restored and one deleted forever", async 
   await expect(page).toHaveURL(/#\/settings\/trash$/);
   await expect(trashRows(page)).toHaveCount(2);
   await page.locator(".trash .row", { hasText: "Moss" }).getByRole("button", { name: "Restore" }).click();
-  await expect(notice(page)).toHaveText("“Moss” restored.");
+  await expect(toastText(page)).toHaveText("“Moss” restored.");
   const fern = page.locator(".trash .row", { hasText: "Fern" });
   await fern.getByRole("button", { name: "Delete forever" }).click();
   await fern.getByRole("button", { name: "Delete forever" }).click();
@@ -143,7 +112,7 @@ test("the password switched on in Profile is asked at the next start, and switch
   await page.getByLabel("Password", { exact: true }).fill("harbour lights");
   await page.getByLabel("Repeat password").fill("harbour lights");
   await dialog(page).getByRole("button", { name: "Set password" }).click();
-  await expect(notice(page)).toHaveText("Password set.");
+  await expect(toastText(page)).toHaveText("Password set.");
 
   await restartServer();
   await page.goto("about:blank");
@@ -157,5 +126,5 @@ test("the password switched on in Profile is asked at the next start, and switch
   await button(page, "Switch off the password").click();
   await page.getByLabel("Current password").fill("harbour lights");
   await button(page, "Switch off").click();
-  await expect(notice(page)).toHaveText("Password switched off.");
+  await expect(toastText(page)).toHaveText("Password switched off.");
 });

@@ -1,0 +1,3 @@
+[submodule "crates/cw-pocket/kyutai"]
+	path = crates/cw-pocket/kyutai
+	url = https://github.com/kyutai-labs/pocket-tts

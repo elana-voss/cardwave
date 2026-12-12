@@ -4,7 +4,8 @@
 //! (`translate`, a language of the card's, ccv4/languages.rs); another picture
 //! shown (`use_picture`, of `pictures`). Trap: `change_as` asks for the card's
 //! version again inside its transaction, and fails as `Late` when another saved
-//! first; `change_with` and `use_picture` then make their change again.
+//! first; `change_with` and `use_picture` then make their change again. It
+//! reads and parses the card once, and hands the change the parsed card too.
 
 use anyhow::{anyhow, bail, ensure};
 use cw_ccv4::edit::{self, CardEdit};
@@ -47,7 +48,7 @@ pub fn lore_texts(
     Ok(languages::lore_texts(&Document::parse(&files)?))
 }
 
-/// Keeps a translation of the card (`languages::add`), each text of it a draft
+/// Keeps a translation of the card (`languages::add_to`), each text of it a draft
 /// "translated"; refused where the card was changed after it was translated.
 pub fn translate(
     db: &dyn Storage,
@@ -60,10 +61,10 @@ pub fn translate(
         user,
         card_id,
         translation.version,
-        None,
+        |_| None,
         drafts::TRANSLATED,
         None,
-        |files, now, _| languages::add(files, translation, now).map(Some),
+        |before, now, _| languages::add_to(before, translation, now).map(Some),
     )
 }
 
@@ -75,12 +76,26 @@ pub(super) fn kept_card(
     card_id: i64,
 ) -> anyhow::Result<(CardSummary, Vec<(String, String)>)> {
     let (card, files) = newest(db, user, card_id)?;
+    Ok((kept(card)?, files))
+}
+
+/// [`kept_card`] without its files: the card's row alone.
+pub(super) fn kept_summary(
+    db: &dyn Storage,
+    user: i64,
+    card_id: i64,
+) -> anyhow::Result<CardSummary> {
+    kept(db.card(user, card_id)?.ok_or(NotFound("card"))?)
+}
+
+/// `card`, refused where it is in the Trash.
+fn kept(card: CardSummary) -> anyhow::Result<CardSummary> {
     ensure!(
         !card.trashed,
         Fail::said(Code::InTrash, "the card is in the Trash; restore it first")
             .with("what", "card")
     );
-    Ok((card, files))
+    Ok(card)
 }
 
 /// The drafts of the card's text `reference` (see [`drafts::list`]).
@@ -131,15 +146,20 @@ pub fn edit_as(
         user,
         card_id,
         edit.version,
-        Some(title),
+        // Shown in another language, the title is that language's own (`edit::apply_to`).
+        |before| {
+            let own = before.language_title(edit.language.as_deref()).is_none();
+            own.then_some(title)
+        },
         made,
         None,
-        |files, now, renamed| edit::apply(files, edit, renamed.then_some(title), now),
+        |before, now, renamed| edit::apply_to(before, edit, renamed.then_some(title), now),
     )
 }
 
 /// Changes the card's newest files by `change`, which answers them as they are
-/// to be (`None` where they stay) and what the caller is answered; saved as
+/// to be (`None` where they stay) and what the caller is answered, given them
+/// and them parsed; saved as
 /// [`edit_as`] saves an edit, each text changed a draft made by `made`. A
 /// card's own lorebook is edited so (`lorebooks::edit`). Where another change
 /// was saved meanwhile, `change` is made again of the card as it then is.
@@ -148,21 +168,21 @@ pub fn change_with<T>(
     user: i64,
     card_id: i64,
     made: &str,
-    change: impl Fn(&[(String, String)]) -> anyhow::Result<(Option<edit::Edited>, T)>,
+    change: impl Fn(&edit::Edited) -> anyhow::Result<(Option<edit::Edited>, T)>,
 ) -> anyhow::Result<T> {
     retried(|| {
-        let (card, _) = kept_card(db, user, card_id)?;
+        let card = kept_summary(db, user, card_id)?;
         let mut answer = None;
         change_as(
             db,
             user,
             card_id,
             card.version,
-            None,
+            |_| None,
             made,
             None,
-            |files, _, _| {
-                let (edited, said) = change(files)?;
+            |before, _, _| {
+                let (edited, said) = change(before)?;
                 answer = Some(said);
                 Ok(edited)
             },
@@ -188,7 +208,7 @@ pub(super) fn use_picture(
     retried(|| {
         // The picture shown before is read after the version it is changed from,
         // so a version saved between them makes the change late and read anew.
-        let (card, _) = kept_card(db, user, card_id)?;
+        let card = kept_summary(db, user, card_id)?;
         let kept = db.card_pictures(user, card_id)?;
         ensure!(
             kept.iter().any(|one| one.id == picture),
@@ -211,15 +231,10 @@ pub(super) fn use_picture(
             user,
             card_id,
             card.version,
-            None,
+            |_| None,
             drafts::EDITED,
             Some(picture),
-            |files, _, _| {
-                Ok(Some(edit::Edited {
-                    files: files.to_vec(),
-                    document: Document::parse(files)?,
-                }))
-            },
+            |before, _, _| Ok(Some(before.clone())),
         )?;
         Ok((version, before))
     })
@@ -242,21 +257,23 @@ fn retried<T>(mut once: impl FnMut() -> anyhow::Result<T>) -> anyhow::Result<T> 
     }
 }
 
-/// Saves a change of the card's files that `change` makes of them at a moment,
-/// told whether the title is another (`None` where it changes nothing), made of
-/// its version `version`, as [`edit_as`] says; `title` the card's title from
-/// then on, where it names one, and `image` the picture it shows, where another.
+/// Saves a change of the card's files that `change` makes of them (and of them
+/// parsed, read once here) at a moment, told whether the title is another
+/// (`None` where it changes nothing), made of its version `version`, as
+/// [`edit_as`] says; `title` tells of the card as it is its title from then on,
+/// where it names one, and `image` the picture it shows, where another.
 #[allow(clippy::too_many_arguments)] // Each says one thing of the change; a struct would only rename them.
-fn change_as(
+fn change_as<'t>(
     db: &dyn Storage,
     user: i64,
     card_id: i64,
     version: i64,
-    title: Option<&str>,
+    title: impl FnOnce(&Document) -> Option<&'t str>,
     made: &str,
     image: Option<i64>,
-    change: impl FnOnce(&[(String, String)], i64, bool) -> anyhow::Result<Option<edit::Edited>>,
+    change: impl FnOnce(&edit::Edited, i64, bool) -> anyhow::Result<Option<edit::Edited>>,
 ) -> anyhow::Result<CardVersion> {
+    let (card, files) = kept_card(db, user, card_id)?;
     ensure!(
         drafts::made_by(made),
         Fail::said(
@@ -266,7 +283,6 @@ fn change_as(
         .with("what", "draft_made_by")
         .with("made", made.to_string())
     );
-    let (card, files) = kept_card(db, user, card_id)?;
     // A change made of a version of a card that is not its newest by now.
     let late = |newest: i64| {
         anyhow::Error::new(
@@ -284,10 +300,11 @@ fn change_as(
     if version != card.version {
         return Err(late(card.version));
     }
-    let title = title.unwrap_or(&card.title);
+    let before = edit::Edited::read(files)?;
+    let title = title(&before.document).unwrap_or(&card.title);
     let renamed = title != card.title;
     let now = now_ms();
-    let Some(mut edited) = change(&files, now, renamed)? else {
+    let Some(mut edited) = change(&before, now, renamed)? else {
         return Ok(CardVersion {
             id: card.version_id,
             number: card.version,
@@ -296,7 +313,7 @@ fn change_as(
     };
     drafts::record(
         &mut edited.files,
-        Some(&Document::parse(&files)?),
+        Some(&before.document),
         &edited.document,
         made,
         now,
@@ -335,6 +352,7 @@ fn version_made(db: &dyn Storage, version_id: i64) -> anyhow::Result<i64> {
 /// its chats move to it. Run when the server starts alone on its data. A card
 /// that cannot be read, or one with a chat with a character its newest version
 /// lacks, keeps its versions and is tried again at the next start.
+/// legacy(0.1.0): remove at consolidation.
 pub fn fold_versions(db: &dyn Storage) -> anyhow::Result<()> {
     let cards = db.cards_with_versions()?;
     for card_id in &cards {

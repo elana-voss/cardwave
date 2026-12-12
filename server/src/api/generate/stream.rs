@@ -6,8 +6,9 @@
 //! whether anything came. A reply that passes the hook (`after`) is withheld:
 //! saved as it comes, so a restart keeps it as written, but nothing of it is
 //! pushed before its end, and pages reading the chat meanwhile are served it
-//! as claimed (`AppState::claimed`). Text cut by a drift below what is saved
-//! is saved whole at the next `flush`; saved text otherwise only grows.
+//! as claimed (`state::Claims`). Text cut by a drift below what is saved
+//! is saved whole by the `flush` before a withheld reply's edit; saved text
+//! otherwise only grows.
 
 use std::pin::Pin;
 use std::time::Duration;
@@ -102,12 +103,12 @@ impl Pushed {
             return Ok(());
         }
         if content.len() < self.saved {
-            // Cut by a drift below what is saved: written whole; the pages,
-            // told past it, are told the whole by the reply's end.
+            // Cut by a drift below what is saved, flushed so only before a
+            // withheld reply's edit (`job.edit`): written whole; the pages,
+            // told nothing of it yet, are told the whole by the reply's end.
             let whole = content.to_string();
             (state.work(move |db| chats::rewrite_reply(db, user, message_id, &whole))).await?;
             self.saved = content.len();
-            self.start = content.encode_utf16().count();
             return Ok(());
         }
         let text = content[self.saved..].to_string();

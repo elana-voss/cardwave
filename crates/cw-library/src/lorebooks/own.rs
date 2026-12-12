@@ -5,8 +5,7 @@
 //! another card or a chat has it).
 
 use anyhow::{Context, ensure};
-use cw_ccv4::edit::Edited;
-use cw_ccv4::lore::{self, Rewritten};
+use cw_ccv4::lore;
 use cw_ccv4::{Document, drafts, mapping};
 use cw_core::NotFound;
 use cw_core::{Code, Fail};
@@ -104,9 +103,8 @@ pub fn move_to_library(
     // Attached before the card lets go of its own, so that a failure of either
     // leaves the card as it was: the lorebook made of it goes again.
     let taken = db.attach_lorebook(card_id, moved.id).and_then(|()| {
-        cards::change_with(db, user, card_id, drafts::EDITED, |files| {
-            let Rewritten { files, document } = lore::take_out(files, reference)?;
-            Ok((Some(Edited { files, document }), ()))
+        cards::change_with(db, user, card_id, drafts::EDITED, |before| {
+            Ok((Some(lore::take_out(before, reference)?), ()))
         })
     });
     if let Err(error) = taken {
@@ -149,9 +147,8 @@ pub fn move_back(
     let book = lore::book(&from).context(
         Fail::said(Code::NotReadable, "the lorebook is empty").with("what", "lorebook_empty"),
     )?;
-    cards::change_with(db, user, card_id, drafts::EDITED, |files| {
-        let Rewritten { files, document } = lore::put_in(files, &from, &book)?;
-        Ok((Some(Edited { files, document }), ()))
+    cards::change_with(db, user, card_id, drafts::EDITED, |before| {
+        Ok((Some(lore::put_in(before, &from, &book)?), ()))
     })?;
     db.detach_lorebook(card_id, lorebook_id)?;
     set_trashed(db, user, lorebook_id, true)?;

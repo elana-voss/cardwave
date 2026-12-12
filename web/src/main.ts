@@ -1,19 +1,18 @@
-// The app's start: which screen an address shows (`screen`, by address.ts's reading, made by the tabs, tabs.ts, each tab's its own; first
-// run hides the rail and the tabs, `drawn`), one file per screen in views/; every tab's screen hears the server's
-// events. `go` shows a new address in the tab in view, `open` a screen anew for a line of "Create". `start` restores
-// the tabs per account (`tabs.restore`) once the server's first word is heard (`listen`; a screen made before it
-// would read itself again then, redrawing its buttons under a click), and leads a start without an address to first
-// run while `GET /api/provider` answers `null`; it waits `START_WAIT` at most for each. `before` is where first
-// run's "Confirm" leads back to. The account's pages (`#/account`, `#/settings`) are one on the rail
+// The app's start: which screen an address shows (`screen`, by address.ts's reading, made by the tabs, tabs.ts, each
+// tab's its own; first run hides the rail and the tabs, `drawn`), one file per screen in views/; every tab's screen
+// hears the server's events. `go` shows a new address in the tab in view, `open` a screen anew for a line of "Create".
+// `start` restores the tabs per account (`tabs.restore`) once the server's first word is heard (`listen`; a screen
+// made before it would read itself again then, redrawing its buttons under a click), and leads a start without an
+// address to first run while `GET /api/provider` answers `null`; it waits `START_WAIT` at most for each. `before` is
+// where first run's "Confirm" leads back to. The account's pages (`#/account`, `#/settings`) are one on the rail
 // (`"account"`); account.ts hears a change of the account and asks again after a drop (`heard`). Where the server
-// waits for the password, `start` shows the start screen (password.ts) alone, without the rail and the socket, and
-// so the sign-in screen (accounts.ts, `GET /api/sign-in`); the app starts anew once unlocked, and when a backup was
+// waits for the password, `start` shows the start screen (password.ts) alone, without the rail and the socket, and so
+// the sign-in screen (accounts.ts, `GET /api/sign-in`); the app starts anew once unlocked, and when a backup was
 // restored (`restored`). In the desktop app the companion's window (companion-app.ts) is told, by the app's window
-// alone (`appWindow`), the tab in view; `#/companion` is the list of chats under the window that picks the
-// companion; the app looks for a newer version (settings/update.ts) and has the system tell a reply's end (chat/notify.ts);
-// the tab in view tells chat/activity.ts the chat in view (`chatShown`), which marks the others' activity. The user's
-// own CSS (own-css.ts) shows before the first screen. The UI's words are in the settings' language, else the computer's (app-language.ts,
-// language.ts); a change remakes the tabs' screens (`relanguage`). A phone's keyboard is followed (shell/keyboard.ts).
+// alone (`appWindow`), the tab in view; `#/companion` is the list of chats under the window that picks the companion;
+// the app looks for a newer version (settings/update.ts) and has the system tell a reply's end (chat/notify.ts); the
+// tab in view tells chat/activity.ts the chat in view (`chatShown`), which marks the others' activity. The user's own
+// CSS (own-css.ts) shows before the first screen.
 import { reread, setElsewhere, take } from "./account";
 import { signInScreen } from "./settings/accounts";
 import { companionApp, connectEvents, getLock, getProvider, getSettings, getSignIn, getStatus, startedSignedIn, unlock } from "./api/client";
@@ -49,8 +48,9 @@ import { documentsView } from "./views/documents";
 import { generatorView } from "./views/generator";
 import { interviewView } from "./views/interview";
 import { personasView } from "./views/personas";
+import { promptView } from "./views/prompt";
+import { promptsView } from "./views/prompts";
 import { profileView } from "./views/profile";
-import { promptPresetView } from "./views/prompt-preset";
 import { serverView } from "./views/server";
 import { settingsView } from "./views/settings";
 import { voicesView } from "./views/voices";
@@ -91,15 +91,12 @@ function open(address: string): View | null {
 
 const rail = makeRail(open, () => tabs.now().view);
 
-/** Makes the screen the address names: `#/chats`, `#/chats/12`, `#/library`, `#/library/3`, `#/library/3/character/1`, `#/library/3/edit`, `#/library/3/edit/1`, `#/library/new`, `#/library/lorebooks`, `#/library/lorebooks/3`, `#/library/lorebooks/3/lore.x` (an entry by its reference, or `new`), `#/library/3/lorebook` (the card's own, its first; `#/library/3/lorebook.x` another), each with an entry after it as a library lorebook's, `#/library/personas`, `#/knowledge/memories`, `#/knowledge/documents`, `#/generator`, `#/interview`, `#/account/profile`, `#/account/server`, `#/settings`, `#/settings/trash`, `#/settings/advanced`, `#/settings/providers`, `#/settings/advanced/prompts/3` (a prompt preset, or `new`), `#/settings/advanced/css`, `#/settings/tools/written`, `#/settings/tools/coding`, `#/settings/about`, `#/settings/voices`, `#/chats/12/tasks/3` (a coding task), `#/setup`. */
+/** Makes the screen the address names: `#/chats`, `#/chats/12`, `#/library`, `#/library/3`, `#/library/3/character/1`, `#/library/3/edit`, `#/library/3/edit/1`, `#/library/new`, `#/library/lorebooks`, `#/library/lorebooks/3`, `#/library/lorebooks/3/lore.x` (an entry by its reference, or `new`), `#/library/3/lorebook` (the card's own, its first; `#/library/3/lorebook.x` another), each with an entry after it as a library lorebook's, `#/library/personas`, `#/library/prompts`, `#/library/prompts/3` (a prompt, or `default`; `#/library/prompts/3/2` its entry by its place), `#/knowledge/memories`, `#/knowledge/documents`, `#/generator`, `#/interview`, `#/account/profile`, `#/account/server`, `#/settings`, `#/settings/trash`, `#/settings/advanced`, `#/settings/providers`, `#/settings/advanced/css`, `#/settings/tools/written`, `#/settings/tools/coding`, `#/settings/about`, `#/settings/voices`, `#/chats/12/tasks/3` (a coding task), `#/setup`. */
 function screen(address: string): View {
   const { current, id, part, of } = addressOf(address);
   const numbered = number(id);
   if (current === "setup") return setupView(before);
   if (current === "settings") {
-    // A prompt preset's editor is under "Advanced", `new` for one not made yet.
-    const preset = id === "advanced" && part === "prompts" && (of === "new" || number(of) !== null);
-    if (preset) return promptPresetView(number(of));
     if (id === "advanced" && part === "css") return cssReferenceView();
     if (id === "tools" && part === "written") return writtenToolsView();
     if (id === "tools" && part === "coding") return codingTeamView();
@@ -117,6 +114,7 @@ function screen(address: string): View {
   if (current === "library") {
     if (id === "lorebooks") return number(part) === null ? lorebooksView() : lorebookView({ library: number(part)! });
     if (id === "personas") return personasView();
+    if (id === "prompts") return part ? promptView(part) : promptsView();
     if (id === "new") return newCardView();
     if (numbered === null) return libraryView();
     // A card's own lorebook: its first, or the one its reference names.
@@ -171,6 +169,9 @@ tabs.watch(() => {
  * Shows the first screen. A start without an address leads to first run while the user has no model provider. An
  * address that was asked for is shown as it is, and so is the list of chats when the server does not say, or not
  * within `START_WAIT`: the window does not stay empty for a server that hangs.
+ *
+ * The UI's words are in the settings' language, else the computer's (app-language.ts, language.ts); a change remakes
+ * the tabs' screens (`relanguage`). A phone's keyboard is followed (shell/keyboard.ts).
  */
 async function start(): Promise<void> {
   // The font is there before the first screen is made, which is made after the server's answer: a screen made
@@ -247,7 +248,7 @@ function companion(show: () => void): void {
  */
 function go(): void {
   if (location.hash === "#/companion") return companion(() => tabs.go("#/chats"));
-  tabs.go(location.hash);
+  tabs.go(location.hash, true);
   if (!location.hash.startsWith("#/setup")) before = location.hash;
 }
 followKeyboard();

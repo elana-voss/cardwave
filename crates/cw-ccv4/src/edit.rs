@@ -5,15 +5,14 @@
 //! stay; a file the edit does not change stays to the letter, one it changes
 //! ends its lines as Unix does and loses a byte-order mark. A text a pinned
 //! draft stands in for (section 3.3.4) is written into that draft.
-//!
 //! Traps: a key is written through `set` and `set_list`, never `insert`, which
 //! drops the comments around a line that is there; a table is asked for a key
 //! with `find`, as asking an `Item` puts the key there. Comments between the
 //! items of a changed list are lost. The three serve the lorebook's editor too
 //! (`lore.rs`). A talkativeness is written into the character only once it is
 //! changed; a text may only be in modes the card has, and no modes is no key.
-//! Parts: `card` (the files open for an edit), `apply`, `first` ([`first_only`]).
-//! A card's other languages are `super::languages`: `of` shows one by its code.
+//! Parts: `card` (the files open for an edit), `apply`, `first` ([`first_only`]);
+//! other languages are `super::languages` (`of` shows one by its code).
 
 use std::collections::HashSet;
 
@@ -108,7 +107,9 @@ pub struct CardEdit {
     /// The number of the version these texts are of. An edit of another than
     /// the card's newest is refused.
     pub version: i64,
-    /// What the library calls the card.
+    /// What the library calls the card; where another language is shown and the
+    /// card has no `meta-info` title, that language's first character's label
+    /// ([`Document::language_title`]), which an edit writes there.
     pub title: String,
     pub tags: Vec<String>,
     /// Who made the card; empty when it does not say.
@@ -136,6 +137,10 @@ pub struct CardEdit {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub language: Option<String>,
+    /// Whether a translation carries the title (`Document::title_translates`).
+    /// Not read from an edit.
+    #[serde(default)]
+    pub title_translates: bool,
 }
 
 /// Tags as they are kept: each once, whatever its case, without the space
@@ -342,9 +347,13 @@ impl CardEdit {
             .filter(|_| {
                 document.characters().first().copied() != characters.first().map(String::as_str)
             });
+        let title = document
+            .language_title(language.as_deref())
+            .map_or_else(|| title.to_string(), |(_, label)| label);
         Self {
             version,
-            title: title.to_string(),
+            title,
+            title_translates: document.title_translates(),
             tags: tidy(&document.tags()),
             creator: document.creator().unwrap_or("").to_string(),
             modes: document.modes(),

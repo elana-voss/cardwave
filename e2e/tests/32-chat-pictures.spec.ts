@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from "@playwright/test";
-import { button, expect, goHeard, test, viewLine } from "../test";
+import { button, composer, expect, goHeard, messages, test, viewLine } from "../test";
 import { ccv4File, pictureFile } from "../card";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
 import { picture, railChats, SIZES, stopClock, THEMES } from "../pictures";
@@ -152,7 +152,6 @@ async function make(request: APIRequestContext): Promise<void> {
 test.beforeAll(({ request }) => make(request));
 test.afterAll(() => provider.close());
 
-const messages = (page: Page) => page.locator(".message");
 
 /**
  * Marks the chats seen, so no activity mark hangs on which tests opened a chat before: after a failed test the next
@@ -202,7 +201,7 @@ for (const [width, height] of SIZES) {
       // back in the next test of the same chat by timing alone: so the field is emptied and its forgetting awaited.
       test("the menu of the message field's \"+\" open, with words in the field", async ({ page, request }) => {
         await open(page, solo, 3);
-        const field = page.getByLabel("Message", { exact: true });
+        const field = composer(page);
         await field.fill("i want see lamp");
         await button(page, "Attach, or let the AI write").click();
         await page.getByRole("menuitem", { name: "Write for me" }).hover();

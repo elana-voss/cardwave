@@ -18,6 +18,6 @@ def test_a_finished_run_gives_its_counts():
 
 
 if __name__ == "__main__":
-    for name, test in sorted(globals().items()):
-        if name.startswith("test_"):
-            test()
+    import testmain
+
+    testmain.run(globals(), "e2e_failures")

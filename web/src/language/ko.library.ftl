@@ -328,6 +328,10 @@ card-pictures-show-all = 모든 그림 보기
 ## importing (library/importing.ts)
 
 importing-why = 이유는?
+importing-prompts-done = { $failed ->
+    [0] 프롬프트 { $count }개를 가져왔습니다
+   *[other] 프롬프트 { $count }개: { $imported }개 가져옴, { $failed }개 실패
+}
 
 ## lorebook-entry (lorebook/lorebook-entry.ts)
 
@@ -370,6 +374,7 @@ list-screen-last-seen = { $about }: { $at }
 list-screen-chats = 채팅
 list-screen-lorebooks = 로어북
 list-screen-personas = 페르소나
+list-screen-prompts = 프롬프트
 
 sort-filter-sort-and-filter = 정렬 및 필터
 sort-filter-sort = 정렬
@@ -442,6 +447,10 @@ importing-some = { $kind ->
     [lorebook] { $count ->
         [0] 로어북 없음
        *[other] 로어북 { $count }개
+    }
+    [prompt] { $count ->
+        [0] 프롬프트 없음
+       *[other] 프롬프트 { $count }개
     }
    *[file] { $count ->
         [0] 파일 없음
@@ -652,6 +661,98 @@ lorebooks-used-by-in-chats = 사용 중: { $names } · { $count ->
    *[other] 채팅 { $count }개
 }
 lorebooks-not-used = 아직 사용되지 않음
+prompts-default = 기본
+prompts-default-line = 카드 자체의 텍스트를 평소 순서대로 · 프롬프트가 없는 모든 카드가 이것을 따릅니다
+prompt-card-about = 이 캐릭터의 채팅에서 AI에게 주는 내용과 그 순서
+prompt-open = “{ $name }” 열기
+prompts-entries-on = 항목 { $count }개 중 { $on }개 켜짐
+prompts-used-by = { $count ->
+    [0] 사용하는 카드 없음
+   *[other] 카드 { $count }장이 사용
+}
+prompts-delete-ask = “{ $name }”을(를) 삭제할까요?
+prompts-delete-ask-cards = { $count ->
+   *[other] “{ $name }”을(를) 삭제할까요? 이 프롬프트의 카드 { $count }장은 그때부터 기본을 따릅니다.
+}
+prompts-deleted = “{ $name }”을(를) 삭제했습니다.
+prompts-only-default = SillyTavern 프리셋을 가져오세요. 각각 JSON 파일 하나이며 여러 개를 한 번에 가져올 수 있습니다. 직접 만들 수도 있습니다.
+prompts-couldnt-load = 프롬프트를 불러올 수 없습니다.
+prompts-search = 프롬프트 검색
+prompts-name-or-entry = 이름 또는 항목
+prompts-prefer-prompt = AI를 위한 지시는 카드의 것을 우선
+prompts-prefer-instructions = 최근 메시지 뒤의 지시는 카드의 것을 우선
+prompts-prefer-hint = 카드에 있으면 프롬프트의 것을 대신합니다
+prompts-came = { $count ->
+   *[other] 항목 { $count }개 · { $on }개 켜짐
+}
+prompts-renamed = “{ $name }”(으)로 가져왔습니다: “{ $taken }”은(는) 이미 있습니다
+prompts-refused-text-completion = 텍스트 완성 프리셋입니다. 항목은 채팅 완성 프리셋에만 있습니다.
+prompts-refused-not-a-preset = SillyTavern 프리셋이 아닙니다
+prompts-refused-broken = 파일을 읽을 수 없습니다
+prompt-entry = 항목
+prompt-entries-label = 항목
+prompt-entries = 항목 · { $all }개 중 { $on }개 켜짐
+prompt-entries-all = 항목 · { $all }
+prompt-new-entry = 새 항목
+prompt-find-entry = 항목 찾기
+prompt-no-entry-found = 일치하는 항목이 없습니다
+prompt-head-entry = 항목 (AI가 읽는 순서)
+prompt-head-on = 켜짐
+prompt-on = 켜짐
+prompt-off = 꺼짐
+prompt-drag = 끌어서 이동
+prompt-default-meta = 프롬프트가 없는 모든 카드
+prompt-default-line = Default는 바꿀 수 없습니다. 복제해서 나만의 것으로 만드세요.
+prompt-name = 프롬프트 이름
+prompt-rename = 이름 바꾸기
+prompt-gone = 이 프롬프트는 더 이상 없습니다.
+prompt-entry-name = 항목 이름
+prompt-entry-menu = 항목 메뉴
+prompt-delete-entry = 항목 삭제
+prompt-main = AI를 위한 지시
+prompt-post-history = 최근 메시지 뒤의 지시
+prompt-special-about = 모든 프롬프트에 있습니다. 비우거나 끌 수 있지만 삭제할 수는 없습니다.
+prompt-role-system = 시스템
+prompt-role-user = 나
+prompt-role-assistant = AI
+prompt-said-as = 말하는 쪽
+prompt-where = 위치
+prompt-in-place = 제자리
+prompt-in-chat = 채팅 안
+prompt-where-hint = 제자리: 목록에서의 위치. 채팅 안: 채팅 메시지 사이, 아래에서 정한 만큼 앞.
+prompt-messages-back = 몇 개 메시지 전
+prompt-messages-back-hint = 0: 최신 메시지 뒤. 4: 메시지 4개 전.
+prompt-text = 텍스트
+prompt-empty = 비어 있음 · 여기서는 AI에게 아무것도 전하지 않습니다
+prompt-empty-special = 비어 있음 · 카드에 자체 지시가 없으면 여기서는 AI에게 아무것도 전하지 않습니다
+prompt-card-may-replace = 카드가 이것을 대신할 수 있음
+prompt-may-replace-main = “AI를 위한 지시는 카드의 것을 우선”이 켜져 있는 동안 카드 자체의 AI 지시가 이 텍스트를 대신합니다
+prompt-may-replace-post = “최근 메시지 뒤의 지시는 카드의 것을 우선”이 켜져 있는 동안 카드 자체의 지시가 이 텍스트를 대신합니다
+prompt-off-main = 모든 프롬프트에서 꺼짐: “AI를 위한 지시는 카드의 것을 우선”이 꺼져 있습니다
+prompt-off-post = 모든 프롬프트에서 꺼짐: “최근 메시지 뒤의 지시는 카드의 것을 우선”이 꺼져 있습니다
+prompt-from-card = 카드에서
+prompt-from-persona = 내 페르소나에서
+prompt-from-lorebooks = 로어북에서
+prompt-from-chat = 채팅 메시지
+prompt-slot-description = 설명
+prompt-slot-personality = 성격
+prompt-slot-scenario = 시나리오
+prompt-slot-persona = 페르소나
+prompt-slot-lorebook = 로어북
+prompt-slot-examples = 대화 예시
+prompt-slot-chat = 채팅
+prompt-slot-description-about = 카드의 설명, 그 페이지에 적힌 그대로.
+prompt-slot-personality-about = 카드의 성격, 그 페이지에 적힌 그대로.
+prompt-slot-scenario-about = 카드의 시나리오, 그 페이지에 적힌 그대로.
+prompt-slot-examples-about = 카드의 대화 예시, 그 페이지에 적힌 그대로.
+prompt-slot-persona-about = 채팅할 때 쓰는 페르소나, 그 페이지에 적힌 그대로.
+prompt-slot-lorebook-about = 최근 메시지가 불러오는 로어북 항목.
+prompt-slot-chat-about = 채팅의 메시지. 가장 최근 것이 마지막입니다.
+prompt-line-special = { $role } · 카드가 대신할 수 있음
+prompt-line-in-place = { $role } · 제자리
+prompt-line-back = { $role } · { $count ->
+   *[other] { $count }개 메시지 전
+}
 
 ## lorebook (views/lorebook.ts)
 

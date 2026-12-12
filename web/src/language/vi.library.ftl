@@ -327,6 +327,10 @@ card-pictures-show-all = Hiện tất cả hình
 ## importing (library/importing.ts)
 
 importing-why = Vì sao?
+importing-prompts-done = { $failed ->
+    [0] Đã nhập { $count } prompt
+   *[other] { $count } prompt: đã nhập { $imported }, { $failed } thất bại
+}
 
 ## lorebook-entry (lorebook/lorebook-entry.ts)
 
@@ -369,6 +373,7 @@ list-screen-last-seen = { $about }: { $at }
 list-screen-chats = cuộc trò chuyện
 list-screen-lorebooks = sổ bối cảnh
 list-screen-personas = persona
+list-screen-prompts = prompt
 
 sort-filter-sort-and-filter = Sắp xếp và lọc
 sort-filter-sort = Sắp xếp
@@ -441,6 +446,10 @@ importing-some = { $kind ->
     [lorebook] { $count ->
         [0] Không có sổ bối cảnh nào
        *[other] { $count } sổ bối cảnh
+    }
+    [prompt] { $count ->
+        [0] Không có prompt nào
+       *[other] { $count } prompt
     }
    *[file] { $count ->
         [0] Không có tệp nào
@@ -651,6 +660,98 @@ lorebooks-used-by-in-chats = Được dùng bởi { $names } · { $count ->
    *[other] trong { $count } cuộc trò chuyện
 }
 lorebooks-not-used = Chưa được dùng
+prompts-default = Mặc định
+prompts-default-line = Các văn bản riêng của thẻ theo thứ tự thường lệ · mọi thẻ không có prompt đều theo nó
+prompt-card-about = AI được đưa gì trong các cuộc trò chuyện của nhân vật này, và theo thứ tự nào
+prompt-open = Mở “{ $name }”
+prompts-entries-on = Bật { $on } trên { $count } mục
+prompts-used-by = { $count ->
+    [0] không thẻ nào dùng
+   *[other] { $count } thẻ đang dùng
+}
+prompts-delete-ask = Xóa “{ $name }”?
+prompts-delete-ask-cards = { $count ->
+   *[other] Xóa “{ $name }”? { $count } thẻ của nó sẽ theo Mặc định từ đó.
+}
+prompts-deleted = Đã xóa “{ $name }”.
+prompts-only-default = Nhập preset SillyTavern, mỗi cái một tệp JSON, nhiều cái cùng lúc, hoặc tự tạo.
+prompts-couldnt-load = Không tải được prompt của bạn.
+prompts-search = Tìm prompt
+prompts-name-or-entry = Tên hoặc mục
+prompts-prefer-prompt = Ưu tiên hướng dẫn của thẻ cho AI
+prompts-prefer-instructions = Ưu tiên hướng dẫn của thẻ sau các tin nhắn mới nhất
+prompts-prefer-hint = Khi thẻ có, chúng thay cho của prompt
+prompts-came = { $count ->
+   *[other] { $count } mục · bật { $on }
+}
+prompts-renamed = Đã nhập thành “{ $name }”: “{ $taken }” đã có
+prompts-refused-text-completion = Đây là preset text completion; chỉ preset chat completion mới có mục.
+prompts-refused-not-a-preset = Không phải preset SillyTavern
+prompts-refused-broken = Không đọc được tệp
+prompt-entry = Mục
+prompt-entries-label = Các mục
+prompt-entries = Các mục · bật { $on } / { $all }
+prompt-entries-all = Các mục · { $all }
+prompt-new-entry = Mục mới
+prompt-find-entry = Tìm một mục
+prompt-no-entry-found = Không có mục nào khớp
+prompt-head-entry = Mục, theo thứ tự AI đọc
+prompt-head-on = Bật
+prompt-on = Bật
+prompt-off = Tắt
+prompt-drag = Kéo để di chuyển
+prompt-default-meta = Mọi thẻ không có prompt
+prompt-default-line = Không thể đổi Default. Nhân bản để tạo bản của bạn.
+prompt-name = Tên prompt
+prompt-rename = Đổi tên
+prompt-gone = Prompt này không còn nữa.
+prompt-entry-name = Tên mục
+prompt-entry-menu = Menu mục
+prompt-delete-entry = Xóa mục
+prompt-main = Hướng dẫn cho AI
+prompt-post-history = Hướng dẫn sau các tin nhắn mới nhất
+prompt-special-about = Mọi prompt đều có; có thể để trống và tắt, không xóa được.
+prompt-role-system = Hệ thống
+prompt-role-user = Bạn
+prompt-role-assistant = AI
+prompt-said-as = Nói với vai
+prompt-where = Ở đâu
+prompt-in-place = Tại chỗ
+prompt-in-chat = Trong cuộc trò chuyện
+prompt-where-hint = Tại chỗ: vị trí trong danh sách. Trong cuộc trò chuyện: giữa các tin nhắn, lùi lại số tin đặt bên dưới.
+prompt-messages-back = Số tin nhắn trước
+prompt-messages-back-hint = 0: sau tin nhắn mới nhất. 4: lùi bốn tin nhắn.
+prompt-text = Văn bản
+prompt-empty = Trống · ở đây AI không được nói gì
+prompt-empty-special = Trống · ở đây AI không được nói gì, trừ khi thẻ có hướng dẫn riêng
+prompt-card-may-replace = Thẻ có thể thay thế mục này
+prompt-may-replace-main = Hướng dẫn riêng của thẻ cho AI thay cho văn bản này khi “Ưu tiên hướng dẫn của thẻ cho AI” đang bật
+prompt-may-replace-post = Hướng dẫn riêng của thẻ sau các tin nhắn mới nhất thay cho văn bản này khi “Ưu tiên hướng dẫn của thẻ sau các tin nhắn mới nhất” đang bật
+prompt-off-main = Tắt cho mọi prompt: “Ưu tiên hướng dẫn của thẻ cho AI” đang tắt
+prompt-off-post = Tắt cho mọi prompt: “Ưu tiên hướng dẫn của thẻ sau các tin nhắn mới nhất” đang tắt
+prompt-from-card = Từ thẻ
+prompt-from-persona = Từ persona của bạn
+prompt-from-lorebooks = Từ các lorebook
+prompt-from-chat = Các tin nhắn của cuộc trò chuyện
+prompt-slot-description = Mô tả
+prompt-slot-personality = Tính cách
+prompt-slot-scenario = Bối cảnh
+prompt-slot-persona = Persona
+prompt-slot-lorebook = Sổ bối cảnh
+prompt-slot-examples = Ví dụ hội thoại
+prompt-slot-chat = Cuộc trò chuyện
+prompt-slot-description-about = Mô tả của thẻ, như được viết trên trang của nó.
+prompt-slot-personality-about = Tính cách của thẻ, như được viết trên trang của nó.
+prompt-slot-scenario-about = Bối cảnh của thẻ, như được viết trên trang của nó.
+prompt-slot-examples-about = Các ví dụ hội thoại của thẻ, như được viết trên trang của nó.
+prompt-slot-persona-about = Persona bạn dùng để trò chuyện, như được viết trên trang của nó.
+prompt-slot-lorebook-about = Các mục của lorebook mà những tin nhắn mới nhất gọi ra.
+prompt-slot-chat-about = Các tin nhắn của cuộc trò chuyện, tin mới nhất ở cuối.
+prompt-line-special = { $role } · thẻ có thể thay thế
+prompt-line-in-place = { $role } · tại chỗ
+prompt-line-back = { $role } · { $count ->
+   *[other] { $count } tin nhắn trước
+}
 
 ## lorebook (views/lorebook.ts)
 

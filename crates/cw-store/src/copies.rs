@@ -2,7 +2,7 @@
 //! (`card_versions.content`: its picture's hash and its files, sorted), written by `seal` wherever a
 //! version's files are written, so a copy is found by one indexed lookup, not by reading the files of every
 //! card of the same picture (all JSON cards share the picture of one pixel). A version written before the
-//! column has none and is no copy of anything (greenfield: nothing is rebuilt).
+//! column has none and is no copy of anything (nothing is rebuilt).
 
 use cw_ccv4::png::Container;
 use rusqlite::{Connection, params};

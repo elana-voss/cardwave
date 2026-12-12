@@ -17,8 +17,8 @@ pub const NAME: &str = "dice";
 const MOST_COUNT: u64 = 100;
 const MOST_SIDES: u64 = 1_000;
 
-/// The tool as the model is told of it.
-pub(crate) fn definition() -> Tool {
+/// The tool as the model is told of it, whatever the settings.
+pub(crate) fn definition(_: &cw_library::settings::Tools) -> Tool {
     crate::tools::tool(
         NAME,
         "Rolls dice: `count` dice of `sides` sides each, as 2d10 is count 2 and sides 10. Gives each die and the total. Roll with it whenever a story or game asks for chance; never make a roll up.",

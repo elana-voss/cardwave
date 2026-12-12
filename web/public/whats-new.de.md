@@ -1,3 +1,17 @@
+# 0.5.0
+
+SillyTavern-Presets lassen sich als Prompts importieren, die Karte einer Figur in einer anderen Sprache lässt sich beim Öffnen eines Chats übersetzen, und gemeinsam erstellte Charaktere folgen mehr Schreibregeln.
+
+- Bibliothek › Prompts listet die Prompts. „SillyTavern-Presets importieren“ unter Erstellen liest Preset-Dateien, auch mehrere auf einmal. Die Einträge eines Prompts lassen sich ein- und ausschalten, verschieben, bearbeiten, hinzufügen und löschen. „Default“ lässt sich nicht ändern; dupliziere es, um einen eigenen Prompt zu machen.
+- Eine Karte kann einen eigenen Prompt haben, und ein Chat kann in seinem Seitenbereich einen wählen. Jede Karte ohne eigenen Prompt folgt „Default“.
+- Ist die Karte einer Figur in einer anderen Sprache als Cardwave, zeigt der Chat „Dieser Charakter ist auf [Sprache]. Die Karte übersetzen?“ mit „Übersetzen“ und „Nicht jetzt“.
+- „Gemeinsam einen Charakter erstellen“ schreibt nach mehr Schreibregeln und prüft jede Begrüßung darauf, was sie dich tun, sehen, fühlen oder sagen lässt. Eine kurze Spielkarte wird wegen ihrer Länge nicht mehr zur Überarbeitung geschickt.
+- Unter Einstellungen › Stimmen liest Cardwave mit Kyutais neueren Pocket-TTS-Modellen für Englisch, Französisch, Deutsch, Italienisch, Portugiesisch und Spanisch. Beim Erstellen einer Stimme aus einer Aufnahme steht der Hinweis, nur eine Stimme zu verwenden, die kopiert werden darf.
+- Einstellungen › Werkzeuge hat „Namen pro Antwort“ und „Die Tags des Namens an die KI senden“ für das Namenswerkzeug.
+- Kann ein Update deine Daten nicht öffnen, sagt Cardwave, welche Version du zuerst installieren sollst. „Trotzdem aktualisieren“ lässt deine Daten unberührt auf dem Computer.
+- Konto › Freigabe sagt, wenn andere Geräte Cardwave ohne Verschlüsselung erreichen.
+- Viele kleinere Fehler sind behoben.
+
 # 0.4.2
 
 Einträge im Lorebook lassen sich vor manchen Figuren geheim halten, und ein Bearbeitungsmodell kann die Antwort einer Figur straffen, bevor sie erscheint.

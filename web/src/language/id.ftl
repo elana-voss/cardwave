@@ -27,6 +27,7 @@ page-chats = Chat
 page-characters = Karakter
 page-lorebooks = Lorebook
 page-personas = Persona
+page-prompts = Prompt
 page-memories = Memori
 page-documents = Dokumen
 page-generator = Generator karakter
@@ -46,8 +47,8 @@ page-coding-task = Tugas pemrograman
 page-chat = Chat
 page-new-card = Karakter baru
 page-lorebook = Lorebook
+page-prompt = Prompt
 page-card = Karakter
-page-prompt-preset = Preset prompt
 page-first-run = Siapkan Cardwave
 
 ## The places pages are under
@@ -83,8 +84,10 @@ create-from-picks = Generator karakter
 create-together = Buat karakter bersama
 create-new-persona = Persona baru
 create-new-lorebook = Lorebook baru
+create-new-prompt = Prompt baru
 create-import-card = Impor kartu
 create-import-lorebook = Impor lorebook
+create-import-prompts = Impor preset SillyTavern
 create-new = Baru
 create-import = Impor
 
@@ -199,6 +202,9 @@ settings-data = Data
 settings-version = Versi { $version } · lisensi
 settings-licences = Lisensi
 settings-advanced-about = Model pembantu, pustaka, alat untuk AI, ekspor, chat tanpa karakter, sampling, preset, CSS-mu sendiri
+settings-experimental = Eksperimental
+settings-story-director = Sutradara cerita
+settings-story-director-about = Mengarahkan cerita dari balik layar dalam chat dengan karakter; masih diuji coba
 settings-setup-about = Penyedia, model, dan suara, langkah demi langkah
 settings-providers-about = Alamat dan kunci layanan yang menjalankan model
 settings-this-computer = komputer ini
@@ -359,7 +365,7 @@ common-save = Simpan
 common-cancel = Batal
 common-name = Nama
 
-## Model presets and prompt presets (settings/presets.ts, settings/prompt-presets.ts)
+## Model presets (settings/presets.ts)
 
 preset-what = Preset menyimpan model chat beserta nilai sampling-nya. Pakai beralih ke preset itu.
 preset-temperature = temperatur { $value }
@@ -375,17 +381,6 @@ preset-replace-hint = Model obrolan, penyedianya, dan sampling di halaman ini. M
 preset-keeps-hint = Preset ini menyimpan model chat di Pengaturan › Model, penyedianya, dan sampling di halaman ini.
 preset-name = Nama
 preset-edit = Sunting preset
-prompt-presets = Preset prompt
-prompt-system = Prompt sistem
-prompt-note = { $depth ->
-   *[other] Catatan, { $depth } pesan ke belakang
-}
-prompt-system-note = { $depth ->
-   *[other] Prompt sistem · catatan, { $depth } pesan ke belakang
-}
-prompt-as-card = Sesuai karakter
-prompt-default = Bawaan
-prompt-default-name = “{ $name }” adalah prompt milik karakter itu sendiri.
 
 ## Tools (settings/tools.ts, chat/tool-ask.ts)
 
@@ -410,6 +405,10 @@ tools-pictures-first = Siapkan model gambar dulu
 tools-app = Pakai dan ubah karakter, chat, dan pengaturanmu; setiap perubahan ditanyakan dulu
 tools-dice = Membiarkan AI melempar dadu; Cardwave yang melemparnya, jadi hasilnya adil.
 tools-names = Memberi AI nama yang cocok untuk setiap karakter baru dari daftar besar, agar nama tidak berulang.
+tools-send-tags = Kirim tag nama ke AI
+tools-send-tags-says = Aktif, AI juga mendapat tag nama itu (zaman, peran, daya tarik, dan lainnya), yang bisa mewarnai narasi; nonaktif, hanya nama dan gendernya.
+tools-per-reply = Nama per balasan
+tools-per-reply-says = Jumlah nama terbanyak yang diberikan alat dalam satu balasan; setelahnya AI menggambarkan orang lain tanpa nama.
 tools-excluded = Nama yang dikecualikan
 tools-excluded-says = Nama depan dan nama keluarga yang tidak pernah diberikan kepada AI. Satu per baris, atau dipisahkan koma atau titik koma; huruf besar dan aksen tidak berpengaruh.
 tools-excluded-example = Chloe, Tiffany, Leo
@@ -451,6 +450,11 @@ update-ok = OK
 update-download = Unduh
 update-install = Perbarui dan mulai ulang
 update-installing = Mengunduh Cardwave { $version }…
+update-breaks = Cardwave { $version } tidak bisa membuka pustaka, obrolan, dan pengaturanmu dari versi ini. Untuk menyimpannya, pasang Cardwave { $floor } dulu, buka sekali, lalu perbarui.
+update-anyway = Tetap perbarui
+update-anyway-ask = Cardwave { $version } tidak akan berjalan dengan datamu. Data tetap di komputer ini, tidak diubah.
+update-breaks-notice = Cardwave { $version } tersedia, tetapi tidak bisa membuka datamu.
+update-changed = Sementara itu versi yang lebih baru telah keluar. Periksa pembaruan lagi.
 update-auto = Periksa secara otomatis
 update-auto-about = Cari versi baru saat mulai dan sekali sehari
 notify-switch = Notifikasi
@@ -809,6 +813,7 @@ about-version-built = Versi { $version } · { $built }
 about-copy = Salin
 about-copy-version = Salin versi
 about-copied = Versi disalin.
+about-experimental-appeared = Eksperimental sekarang ada di akhir Pengaturan.
 about-models = Model
 about-figures = Figur dan animasi
 about-voices = Suara
@@ -823,18 +828,9 @@ about-or = atau
 about-and = dan
 about-with = dengan
 
-## Prompt preset (views/prompt-preset.ts)
+## Lorebook entry's depth (lorebook/lorebook-entry.ts)
 
-prompt-new = Preset prompt baru
-promptpage-system = Prompt sistem
-prompt-system-about = Menggantikan prompt sistem kartu. Biarkan kosong untuk mempertahankan milik kartu.
-promptpage-note = Catatan
-prompt-note-about = AI membacanya sebelum setiap balasan; Anda tidak melihatnya di obrolan. Letaknya sejauh pesan yang diatur di bawah.
 prompt-depth = Pesan ke belakang
-prompt-intro = Petunjuk untuk AI. Pilih preset di panel samping obrolan untuk memakainya di sana.
-prompt-depth-about = 1 menaruhnya tepat sebelum pesan terbaru, 4 empat pesan sebelumnya.
-prompt-saved = Preset “{ $name }” disimpan.
-prompt-gone = Preset prompt ini sudah dihapus. Kembali dan pilih yang lain.
 
 ## Profile (views/profile.ts)
 
@@ -864,6 +860,8 @@ server-firewall-still = Windows masih memblokir perangkat lain.
 server-firewall-allow-here = Izinkan Cardwave di pengaturan Windows Firewall, untuk jaringan pribadi.
 server-switch-on-about = Ponsel dan komputer lain di jaringan ini lalu dapat membuka Cardwave. Setiap akun masuk dengan kata sandinya.
 server-switch-on = Nyalakan
+server-unencrypted = Perangkat lain menjangkau Cardwave tanpa enkripsi. Siapa pun di jaringan yang sama, termasuk Wi-Fi kafe atau hotel, dapat membaca kata sandi dan chat-mu. Tailscale mengenkripsi koneksi dan merupakan cara yang lebih aman.
+server-unencrypted-anywhere = Ini berlaku untuk Alamat; “Dari mana saja” melewati Tailscale.
 server-network-about = Ponsel dan komputer lain membuka Cardwave di browser
 server-other-devices = Perangkat lain
 server-inside = Hanya perangkat di jaringan ini yang bisa menjangkaunya, kecuali Anda mengatur router agar yang lain bisa masuk.

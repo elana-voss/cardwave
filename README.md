@@ -4,6 +4,8 @@ Chat with characters. Bring any AI provider you already use, or run a model on y
 
 **[Download for Windows or Linux](https://github.com/elana-voss/cardwave/releases/latest)** / [cardwave.cc](https://cardwave.cc) / [Discord](https://discord.gg/C62KZVg6J)
 
+Windows may show *Windows protected your PC* when you run the installer. Cardwave is not code-signed yet, so Windows does not know the publisher. Click **More info**, then **Run anyway**. The installer and its source are public on GitHub. If your antivirus removes the file, restore it or allow it.
+
 Beta: Cardwave is in active development. An update may not keep what an earlier version stored, so export the cards you care about and keep a backup.
 
 ![A chat in Cardwave](docs/screenshots/chat.png)

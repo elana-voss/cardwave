@@ -5,10 +5,10 @@
 # by `rustup component add rustfmt`.
 [workspace]
 resolver = "3"
-members = ["server", "desktop", "crates/cw-core", "crates/cw-platform", "crates/cw-faces", "crates/cw-whisper", "crates/cw-prompt", "crates/cw-ccv4", "crates/cw-key", "crates/cw-accounts", "crates/cw-modelfiles", "crates/cw-provider", "crates/cw-search", "crates/cw-voice", "crates/cw-dictation", "crates/cw-library", "crates/cw-sandbox", "crates/cw-coding", "crates/cw-chat", "crates/cw-find", "crates/cw-store"]
+members = ["server", "desktop", "crates/cw-core", "crates/cw-nodes", "crates/cw-platform", "crates/cw-faces", "crates/cw-whisper", "crates/cw-pocket", "crates/cw-prompt", "crates/cw-ccv4", "crates/cw-key", "crates/cw-accounts", "crates/cw-modelfiles", "crates/cw-provider", "crates/cw-search", "crates/cw-voice", "crates/cw-dictation", "crates/cw-library", "crates/cw-sandbox", "crates/cw-coding", "crates/cw-chat", "crates/cw-find", "crates/cw-store"]
 
 [workspace.package]
-version = "0.4.2"
+version = "0.5.0"
 edition = "2024"
 license = "UNLICENSED"
 publish = false
@@ -30,9 +30,11 @@ cw-key = { path = "crates/cw-key" }
 cw-ccv4 = { path = "crates/cw-ccv4" }
 cw-prompt = { path = "crates/cw-prompt" }
 cw-whisper = { path = "crates/cw-whisper" }
+cw-pocket = { path = "crates/cw-pocket" }
 cw-faces = { path = "crates/cw-faces" }
 cw-platform = { path = "crates/cw-platform" }
 cw-core = { path = "crates/cw-core" }
+cw-nodes = { path = "crates/cw-nodes" }
 axum = { version = "0.8", features = ["ws"] }
 # The engine of the tools the model writes (`tools::written`); it builds QuickJS from C.
 rquickjs = "0.14"
@@ -65,6 +67,8 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 rusqlite = { version = "0.42.0", features = ["bundled-sqlcipher-vendored-openssl", "backup"] }
 sqlite-vec = "0.1.9"
 getrandom = "0.3"
+# AES-256-GCM (the password seal) and, from 223 2C, ML-DSA-87: cw-key alone. The features rustls already builds it with.
+aws-lc-rs = { version = "1.19", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }
 regex = "1"
 unicode-normalization = "0.1"
 # Lorebook keys are JavaScript regexes; this engine has their lookaround and backreferences.
@@ -83,8 +87,15 @@ base64 = "0.22"
 percent-encoding = "2"
 # An answer made here in the client's own type (the pretend model, This computer's models).
 http = "1"
-# Calls to model providers. TLS is the operating system's own (on Windows no OpenSSL is linked for it).
-reqwest = { version = "0.12", default-features = false, features = ["json", "native-tls", "stream"] }
+# Calls to model providers and downloads; the updater's own reqwest (tauri-plugin-updater) is this one too. TLS is
+# rustls with aws-lc-rs ("rustls"), the system's roots by rustls-platform-verifier; no OpenSSL is linked for it.
+reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "form", "rustls"] }
+# The process's TLS for every client (cw-platform's http.rs alone): aws-lc-rs, X25519MLKEM768 offered first
+# ("prefer-post-quantum") and the classical groups after, TLS 1.2 and 1.3 (milestone 223, choices 1 and 3).
+rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "std", "tls12", "prefer-post-quantum"] }
+# The system's roots, the verifier reqwest's "rustls" takes; named in cw-platform's http.rs alone, which makes it at a
+# client's first connection rather than with the client (a Linux system without CA certificates; milestone 223).
+rustls-platform-verifier = "0.7"
 # A card's picture made small for the lists (PNG read, JPEG and PNG written), and a JPEG or WebP made a card's
 # PNG (`cards::pictures::as_png`); no other format.
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp"] }
@@ -110,9 +121,10 @@ windows-sys = { version = "0.61", features = ["Win32_System_JobObjects", "Win32_
 # Documents of a chat or a character: the text of a PDF, and of a Word file (a zip of XML).
 lopdf = { version = "0.45", default-features = false }
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
-# models.dev's whole list, shipped gzipped (provider/models_dev.rs); zip brings it anyway.
+# The gzipped files built into the app (cw-platform's packed.rs: the names database, models.dev's list); zip brings it anyway.
 flate2 = "1"
-# A password over the database key: argon2id makes a key of it, which seals the database key (ChaCha20-Poly1305).
+# A password over the database key: argon2id makes a key of it, which seals the database key (AES-256-GCM, cw-key);
+# chacha20poly1305 only reads seals made up to 0.4.2.
 argon2 = "0.5"
 chacha20poly1305 = "0.10"
 # The server forwards a request to the app it opens once the password is given.
@@ -121,6 +133,8 @@ tower = { version = "0.5", features = ["util"] }
 tokio-util = { version = "0.7", features = ["io"] }
 # The stand-in HTTP server of the provider crate's tests.
 wiremock = "0.6"
+# A test's own folder, removed when dropped, also after a failed assertion.
+tempfile = "3.20"
 # Landlock for the tools' sandbox on Linux, by the kernel feature's own project.
 landlock = "0.4.8"
 # HTML read by a browser's parser (the web tools' pages).
@@ -131,8 +145,30 @@ ego-tree = "0.11"
 html5ever = "0.40"
 # The MCP server: its protocol by the official SDK, mounted on the axum router.
 rmcp = { version = "3.11", default-features = false, features = ["server", "transport-streamable-http-server"] }
-# The voice model's runtime, ONNX Runtime, loaded from the library the voice downloads (`server/src/voice.rs`).
-ort = { version = "=2.0.0-rc.13", default-features = false, features = ["std", "load-dynamic"] }
+# Kyutai's Pocket TTS (crates/cw-pocket): `ptts` and `xn` as Kyutai's checkout pins them (`tools/check.sh pocket`), the
+# rest what its files name.
+ptts = { git = "https://github.com/gabrieldemarmiesse/xn-ptts", rev = "7efa26973f81bba42cf2ace8da2c1eb9b605d54d", default-features = false }
+xn = "0.2.11"
+half = "2"
+log = "0.4"
+rand_distr = "0.5"
+safetensors = "0.7"
+sentencepiece = { version = "0.14", features = ["static"] }
+serde_yaml = "0.9"
+symphonia = { version = "0.5.3", features = ["all"] }
+tokenizers = { version = "0.23.1", default-features = false, features = ["fancy-regex"] }
+# The server's build.rs reads the API's routes and their handlers; its tests talk to the events' WebSocket.
+syn = { version = "2", features = ["full", "visit"] }
+quote = "1"
+tokio-tungstenite = "0.29"
+# The desktop app (desktop/Cargo.toml says why each).
+tauri-build = "2"
+tauri = "2"
+tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls", "system-proxy"] }
+rfd = { version = "0.15", default-features = false, features = ["gtk3"] }
+tauri-plugin-single-instance = "2"
+tauri-plugin-notification = "=2.8.1"
+webkit2gtk = "=2.0.2"
 
 # Debug builds keep line numbers only: full debug info made the test programs' linking take most of the
 # machine's memory and `target` grow past 49 GB.

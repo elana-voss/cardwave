@@ -1,18 +1,18 @@
 # Builds a release's installers once, and users get exactly these: started by hand on the public repo with the tag
 # (`gh workflow run installer.yml -f tag=v<version>`), it builds Windows' (job `windows`) and Linux's AppImage and
 # .deb (job `linux`); then `feed` writes the app updater's feed latest.json once, an entry per installer
-# (tools/release_feed.py), and puts the installers, their .sig and the feed on a draft release of that tag, its notes
+# (tools/release_feed.py), and puts the installers, their .sig and .mldsa87 and the feed on a draft release of that tag, its notes
 # the top section of web/public/whats-new.md. The draft's files are what the installer tests run on; publishing the
 # draft (`gh release edit <tag> --draft=false --latest`) builds nothing again. Installers are signed for the updater
-# with the project's key (the repository secrets TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD;
-# tools/updater_sign.sh, which signs without them with a throwaway key). The app reads the feed from the latest
+# with the project's keys, minisign and ML-DSA-87 (the repository secrets TAURI_SIGNING_PRIVATE_KEY,
+# TAURI_SIGNING_PRIVATE_KEY_PASSWORD and CARDWAVE_MLDSA87_KEY; tools/updater_sign.sh, which signs without them with a
+# throwaway key). The app reads the feed from the latest
 # release (desktop/tauri.conf.json, plugins.updater), so a release is published as the latest, never as a
 # pre-release, and its version is the workspace's (`Cargo.toml`). The job `guard` refuses any other tag and a tag
 # whose release is published, whose files users have (tools/release_guard.py); the upload asks it again.
 #
-# First the checks that need no screen: the workspace's tests (the desktop crate's too, whose build needs llama-server
-# and the UI's build) and the UI's module tests. The browser tests (their pictures differ by machine) and the desktop
-# window's tests stay on the owner's computer (tools/check.sh). GitHub's cache keeps the Rust builds
+# No tests run here: the full check runs on the owner's computer before this workflow starts (the skill
+# cardwave-release; tools/check.sh). GitHub's cache keeps the Rust builds
 # (Swatinem/rust-cache), the npm downloads, llama-server (tools/llama.py) and the Vulkan SDK, which dictation's
 # whisper.cpp is built with. Steps run in bash (Git Bash on Windows). A public repo's runs cost nothing; a private
 # one's minutes count against the account's 2,000 free minutes a month, Windows' twice.
@@ -25,8 +25,9 @@ on:
         description: The release's tag, v and the workspace's version (v0.3.0)
         required: true
 
+# Read only, but for the job `feed`, which writes the draft release. A third party's action is pinned by its commit.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   # Nothing is built for a tag other than v<workspace version> or a release already published (tools/release_guard.py).
@@ -37,7 +38,8 @@ jobs:
       - uses: actions/checkout@v7
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 tools/release_guard.py "${{ inputs.tag }}" "${{ github.repository }}"
+          TAG: ${{ inputs.tag }}
+        run: python3 tools/release_guard.py "$TAG" "${{ github.repository }}"
 
   windows:
     needs: guard
@@ -55,12 +57,14 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true  # Kyutai's Pocket TTS (crates/cw-pocket/kyutai)
       - run: rustup update stable --no-self-update && rustup default stable
       # A newer runner image moves the compiler; a build kept from an older one names the old path (0.3.2's first
       # run: whisper.cpp's CMake failed on MSVC 14.51, gone in the image with 14.52). The runner's own variable is
       # not in the env context, so it is copied there.
       - run: echo "IMAGE_VERSION=$ImageVersion" >> "$GITHUB_ENV"
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           cache-on-failure: true
           key: image-${{ env.IMAGE_VERSION }}
@@ -71,15 +75,13 @@ jobs:
           cache-dependency-path: |
             web/package-lock.json
             desktop/package-lock.json
-      # Dictation's whisper.cpp is built with Vulkan: its headers, its loader and glslc come with the SDK, which
-      # the action keeps in GitHub's cache (stripped down); it sets VULKAN_SDK. The loader (vulkan-1.dll) is
-      # installed too, as the server's tests load it. whisper-rs's bindings are made by libclang, which the
-      # runner's LLVM (C:\Program Files\LLVM) has.
-      - uses: jakoch/install-vulkan-sdk-action@v1.7.0
+      # Dictation's whisper.cpp is built with Vulkan: its headers and glslc come with the SDK, which the action
+      # keeps in GitHub's cache (stripped down); it sets VULKAN_SDK. whisper-rs's bindings are made by libclang,
+      # which the runner's LLVM (C:\Program Files\LLVM) has.
+      - uses: jakoch/install-vulkan-sdk-action@d17de7e2f5e50efb5d2123efed18497d3c58c533 # v1.7.0
         with:
           # The one this computer builds with.
           vulkan_version: 1.4.363.0
-          install_runtime: true
           cache: true
           stripdown: true
       - uses: actions/cache@v6
@@ -87,11 +89,6 @@ jobs:
           path: desktop/llama
           key: llama-windows-${{ hashFiles('tools/llama.py') }}
       - run: npm ci --prefix web && npm ci --prefix desktop
-      - name: Workspace tests
-        run: python tools/llama.py && npm --prefix web run build && cargo test --workspace
-      - name: UI module tests
-        working-directory: web
-        run: npm test
       - name: Installer
         working-directory: desktop
         run: npm run dist
@@ -100,6 +97,7 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          CARDWAVE_MLDSA87_KEY: ${{ secrets.CARDWAVE_MLDSA87_KEY }}
         run: bash ../tools/updater_sign.sh ../target/release/bundle/nsis/*.exe
       - uses: actions/upload-artifact@v7
         with:
@@ -118,7 +116,9 @@ jobs:
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v7
-      # The runner's disk holds too little for the workspace's debug and release builds (about 14 GB free; 33 GB
+        with:
+          submodules: true
+      # The runner's disk holds too little for the Rust builds (about 14 GB free; 33 GB
       # after the first four went, still full in the release build, 153): the toolchains this build never uses go.
       - name: Room on the disk
         run: |
@@ -127,14 +127,14 @@ jobs:
             /opt/hostedtoolcache/PyPy /opt/hostedtoolcache/go /opt/hostedtoolcache/Ruby
           sudo docker image prune -a -f >/dev/null
           df -h / | tail -n 1
-      # The packages WSL's copy builds with too (tools/linux.sh): Tauri's, whisper.cpp's, the bundles', the Secret Service.
+      # The packages WSL's copy builds with too (tools/linux.sh): Tauri's, whisper.cpp's, the bundles'.
       - run: sudo bash tools/linux.sh packages
       - run: rustup update stable --no-self-update && rustup default stable
       # A newer runner image moves the compiler; a build kept from an older one names the old path (0.3.2's first
       # run: whisper.cpp's CMake failed on MSVC 14.51, gone in the image with 14.52). The runner's own variable is
       # not in the env context, so it is copied there.
       - run: echo "IMAGE_VERSION=$ImageVersion" >> "$GITHUB_ENV"
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           cache-on-failure: true
           key: image-${{ env.IMAGE_VERSION }}
@@ -146,7 +146,7 @@ jobs:
             web/package-lock.json
             desktop/package-lock.json
       # The same SDK as Windows' (it sets VULKAN_SDK and LD_LIBRARY_PATH to its own loader).
-      - uses: jakoch/install-vulkan-sdk-action@v1.7.0
+      - uses: jakoch/install-vulkan-sdk-action@d17de7e2f5e50efb5d2123efed18497d3c58c533 # v1.7.0
         with:
           vulkan_version: 1.4.363.0
           cache: true
@@ -164,15 +164,6 @@ jobs:
           missing=$(for f in llama-server *.so*; do env -u LD_LIBRARY_PATH ldd "$f"; done | grep "not found" || true)
           [ -z "$missing" ] || { echo "llama-server lacks: $missing"; exit 1; }
           env -u LD_LIBRARY_PATH ./llama-server --version
-      # The coding tools' commands need Landlock (crates/cw-sandbox/src/linux.rs); their tests fail without it.
-      - name: The kernel's sandbox
-        run: uname -r && cat /sys/kernel/security/lsm && echo
-      # The key's tests need a Secret Service: an unlocked throwaway gnome-keyring on a D-Bus session of its own.
-      - name: Workspace tests
-        run: npm --prefix web run build && dbus-run-session -- bash tools/linux.sh keyring cargo test --workspace
-      - name: UI module tests
-        working-directory: web
-        run: npm test
       # As WSL's `tools/wsl.sh dist`: tools/linux.sh bundle, which keeps libvulkan out of the AppImage.
       - name: AppImage and .deb
         run: df -h / | tail -n 1 && bash tools/linux.sh bundle
@@ -181,6 +172,7 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          CARDWAVE_MLDSA87_KEY: ${{ secrets.CARDWAVE_MLDSA87_KEY }}
         run: bash ../tools/updater_sign.sh ../target/release/bundle/appimage/*.AppImage ../target/release/bundle/deb/*.deb
       - uses: actions/upload-artifact@v7
         with:
@@ -193,6 +185,8 @@ jobs:
   # After both builds: the feed, once, with an entry per installer, so neither build overwrites the other's.
   feed:
     needs: [windows, linux]
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

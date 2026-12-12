@@ -116,6 +116,8 @@ struct Loaded {
     file: PathBuf,
     running: Running,
     users: Arc<Users>,
+    /// Its chat template refused a test chat at load: it is sent the strict role order.
+    strict: bool,
 }
 
 /// How many answers of the model loaded are being read, and when the last
@@ -259,8 +261,13 @@ pub async fn answer(http: &Client, mut request: Request) -> cw_platform::http::R
         Ok(file) => file,
         Err(error) => return Ok(failed(404, &error)),
     };
-    let (url, authorization, using) = match load(http, &file).await {
-        Ok(loaded) => loaded,
+    let Serving {
+        url,
+        authorization,
+        using,
+        ..
+    } = match load(http, &file).await {
+        Ok(serving) => serving,
         Err(error) => return Ok(failed(503, &error)),
     };
     // The address was made by `launch`, a plain one with a port.
@@ -284,8 +291,8 @@ pub(crate) async fn window(
         Fail::said(Code::NotPossible, "not an address of This computer")
             .with("what", "no_local_models"),
     )?;
-    let (url, authorization, _using) = load(http, &model_file(&folder, id)?).await?;
-    crate::window::props(http, &url, Some(&authorization)).await
+    let serving = load(http, &model_file(&folder, id)?).await?;
+    crate::window::props(http, &serving.url, Some(&serving.authorization)).await
 }
 
 /// The file of the model `id` in `folder`, where it is one of its models.
@@ -303,16 +310,81 @@ fn model_file(folder: &Path, id: &str) -> anyhow::Result<PathBuf> {
     Ok(folder.join(id))
 }
 
-/// The address of `llama-server` with the model's `file` loaded, loading it
-/// in place of another first, its `Authorization` header and a use of it.
-async fn load(http: &Client, file: &Path) -> anyhow::Result<(String, String, Use)> {
+/// Whether This computer's model `provider` asks for takes only the strict
+/// role order (`order`): its template refused a test chat at load. False for
+/// another provider and a model not in its folder, whose request tells why; the
+/// model loaded is read as it is (its template is the file's), another is loaded,
+/// and one that fails to load fails here, so the request does not load it again.
+pub(crate) async fn strict(http: &Client, provider: &crate::Provider) -> anyhow::Result<bool> {
+    let Some(file) = folder_at(&provider.base_url).filter(|_| at(&provider.base_url)) else {
+        return Ok(false);
+    };
+    let Ok(file) = model_file(&file, &provider.model) else {
+        return Ok(false);
+    };
+    if let Some(now) = LOADED.lock().await.as_ref().filter(|now| now.file == file) {
+        return Ok(now.strict);
+    }
+    Ok(load(http, &file).await?.strict)
+}
+
+/// Whether the template of `llama-server` at `url` refuses a test chat with
+/// system messages later and the model's turn first: any answer but a success.
+pub(crate) async fn refuses_order(http: &Client, url: &str, authorization: &str) -> bool {
+    let turn = |role, content| json!({ "role": role, "content": content });
+    let chat = [
+        ("system", "a"),
+        ("assistant", "b"),
+        ("user", "c"),
+        ("system", "d"),
+        ("user", "e"),
+    ];
+    let messages: Vec<Value> = chat.iter().map(|(role, text)| turn(*role, *text)).collect();
+    let asked = http
+        .post(format!("{url}/apply-template"))
+        .json(&json!({ "messages": messages }));
+    let asked = asked.header(cw_platform::http::header::AUTHORIZATION, authorization);
+    match asked.timeout(crate::window::ASK_LIMIT).send().await {
+        Ok(answer) if answer.status().is_success() => false,
+        Ok(answer) => {
+            tracing::info!(
+                "the model's template refused a test chat ({}); the strict role order is sent",
+                answer.status()
+            );
+            true
+        }
+        Err(failure) => {
+            tracing::info!("{url}/apply-template was not answered: {failure}");
+            false
+        }
+    }
+}
+
+/// A model's `llama-server`, loaded ([`load`]).
+struct Serving {
+    /// Its address.
+    url: String,
+    /// Its `Authorization` header.
+    authorization: String,
+    /// A use of it, held while its answer is read.
+    using: Use,
+    /// Whether its template refused a test chat ([`refuses_order`]).
+    strict: bool,
+}
+
+/// `llama-server` with the model's `file` loaded, loading it in place of
+/// another first.
+async fn load(http: &Client, file: &Path) -> anyhow::Result<Serving> {
     let mut loaded = LOADED.lock().await;
     if let Some(now) = loaded.as_ref().filter(|now| now.file == file) {
         // One that ended (out of memory, ended by hand) is started anew.
         if now.running.alive(http).await {
-            let running = &now.running;
-            let using = Use::of(&now.users);
-            return Ok((running.url().into(), running.authorization(), using));
+            return Ok(Serving {
+                url: now.running.url().into(),
+                authorization: now.running.authorization(),
+                using: Use::of(&now.users),
+                strict: now.strict,
+            });
         }
     }
     // Another model's answers are read to their end first; given up on
@@ -338,12 +410,19 @@ async fn load(http: &Client, file: &Path) -> anyhow::Result<(String, String, Use
     let using = Use::of(&users);
     let url = running.url().to_string();
     let authorization = running.authorization();
+    let strict = refuses_order(http, &url, &authorization).await;
     *loaded = Some(Loaded {
         file: file.to_path_buf(),
         running,
         users,
+        strict,
     });
-    Ok((url, authorization, using))
+    Ok(Serving {
+        url,
+        authorization,
+        using,
+        strict,
+    })
 }
 
 /// Lets the model of `users` go once it was not used for `IDLE`; ends when
@@ -478,6 +557,45 @@ mod tests {
         assert_eq!(users.reading.load(Ordering::SeqCst), 1);
         while answer.next().await.is_some() {}
         assert_eq!(users.reading.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn a_template_refusing_the_test_chat_asks_for_the_strict_order() {
+        use wiremock::{Mock, MockServer, ResponseTemplate, matchers::path};
+        let refusing = MockServer::start().await;
+        let alternate = "Conversation roles must alternate user/assistant/user/assistant/...";
+        Mock::given(path("/apply-template"))
+            .respond_with(ResponseTemplate::new(500).set_body_string(alternate))
+            .mount(&refusing)
+            .await;
+        let taking = MockServer::start().await;
+        Mock::given(path("/apply-template"))
+            .respond_with(ResponseTemplate::new(200).set_body_string(r#"{"prompt":"a"}"#))
+            .mount(&taking)
+            .await;
+        let http = Client::new();
+        assert!(refuses_order(&http, &refusing.uri(), "Bearer k").await);
+        assert!(!refuses_order(&http, &taking.uri(), "Bearer k").await);
+        let asked = refusing.received_requests().await.unwrap();
+        let roles: Vec<Value> = asked[0].body_json::<Value>().unwrap()["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m["role"].clone())
+            .collect();
+        assert_eq!(roles[1], "assistant", "the model's turn before the user's");
+    }
+
+    /// No runner is set up in these tests, so the model cannot load.
+    #[tokio::test]
+    async fn a_model_that_cannot_load_fails_at_the_look_at_its_order() {
+        let scratch = tempfile::tempdir().unwrap();
+        let folder = scratch.path();
+        std::fs::write(folder.join("tide.gguf"), b"GGUF").unwrap();
+        let provider = crate::Provider::new(address_of(folder).unwrap(), "", "tide.gguf");
+        let told = strict(&Client::new(), &provider).await;
+        let failure = told.expect_err("the load's failure, not a guess at the order");
+        assert!(format!("{failure:#}").contains("not set up"), "{failure:#}");
     }
 
     #[test]

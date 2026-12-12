@@ -17,6 +17,7 @@ import type { SignInWith } from "../generated/SignInWith";
 import type { ChangePassword } from "../generated/ChangePassword";
 import type { ChangeSettings } from "../generated/ChangeSettings";
 import type { Companion } from "../generated/Companion";
+import type { ChangeExperimental } from "../generated/ChangeExperimental";
 import type { LockState } from "../generated/LockState";
 import type { RenameAccount } from "../generated/RenameAccount";
 import type { Settings } from "../generated/Settings";
@@ -101,20 +102,25 @@ export const restoreBackup = async (file: Blob, password?: string) => {
   await send("POST", "/api/backup", file, undefined, password === undefined ? {} : { "X-Cardwave-Password": encodeURIComponent(password) });
 };
 export const changeSettings = (change: ChangeSettings) => request<Settings>("PATCH", "/api/settings", change);
-/** The page's change of the companion on its way, so that the next reads what this one stored. */
-let companionChange: Promise<unknown> = Promise.resolve();
+/** The page's change of the companion kept whole on its way, so that the next reads what this one stored. */
+let wholeChange: Promise<unknown> = Promise.resolve();
 /**
- * Changes `patch` of the companion's settings, kept whole on the server, onto the companion as read just before,
- * so that nothing else of it is undone; the page's changes go one after another. Answers the settings then.
+ * Changes `patch` of the companion's settings (which the server keeps whole) onto them as read just before, so that
+ * nothing else of it is undone; the changes go one after another. Answers the settings then.
  */
 export function changeCompanion(patch: Partial<Companion>): Promise<Settings> {
-  const sent = companionChange.then(async () => {
-    const { companion } = await getSettings();
-    return changeSettings({ companion: { ...companion, ...patch } });
+  const sent = wholeChange.then(async () => {
+    const held = (await getSettings()).companion;
+    return changeSettings({ companion: { ...held, ...patch } });
   });
-  companionChange = sent.catch(() => {});
+  wholeChange = sent.catch(() => {});
   return sent;
 }
+/**
+ * Changes the experimental features sent (Settings' Experimental section, the story director's view); the server
+ * merges them, so a page that read the others long ago undoes none of them.
+ */
+export const changeExperimental = (change: ChangeExperimental) => changeSettings({ experimental: change });
 /** Starts importing the cards of `folder` and its subfolders, in the background (409 while one goes on). */
 export const importCardFolder = (folder: string) => request<FolderImport>("POST", "/api/card-folder/import", { folder });
 /** How far the last import of a folder of cards came, `null` before any since the server started. */

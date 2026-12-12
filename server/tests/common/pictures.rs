@@ -2,26 +2,10 @@
 //! `describing_pictures.rs`, `pictures_sent.rs`): a chat at a stand-in
 //! provider, with a helper model or without, and the stand-in's answers.
 
-use rusqlite::OptionalExtension;
 use serde_json::json;
 
 use super::api::{Api, JSON, Says, says};
 use super::server::Server;
-
-/// The picture `id`'s description as the server keeps it.
-pub fn description(server: &Server, id: i64) -> Option<String> {
-    let db = server.db();
-    db.with(|conn| {
-        conn.query_row(
-            "select description from attachments where id = ?1",
-            [id],
-            |r| r.get(0),
-        )
-        .optional()
-    })
-    .unwrap()
-    .flatten()
-}
 
 /// A model's answer of `words`, as one document.
 pub fn answer(words: &str) -> Says {

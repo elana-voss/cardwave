@@ -625,3 +625,283 @@ fn the_waiting_quote_of_a_chat_deleted_goes_with_it() {
         .unwrap();
     assert_eq!(left, ["chat.12", "chat.12.quote", "interview"]);
 }
+
+/// The last release published, its number of schema steps (`steps::all().count()`, a folded first step counting
+/// one) and their fingerprint (`fingerprint`); the publishing of each release, a consolidation's too, sets it to
+/// that release (the skill cardwave-release).
+const RELEASED: (&str, usize, u64) = ("0.4.2", 94, 0xe1ae_d44c_8d80_234d);
+
+/// FNV-1a over the steps' texts, each ended by a zero byte: stable across Rust versions, as `DefaultHasher` is not.
+fn fingerprint(steps: &[&str]) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    for byte in steps.iter().flat_map(|step| step.bytes().chain([0])) {
+        hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+    }
+    hash
+}
+
+/// An ordinary update keeps the user's installation: the steps the last release ran are unchanged, and a
+/// database it wrote opens in this build, which runs only the steps after them.
+#[test]
+fn a_database_of_the_last_release_opens_and_its_steps_are_unchanged() {
+    let (release, count, expected) = RELEASED;
+    let theirs: Vec<&str> = steps::all().take(count).collect();
+    assert_eq!(
+        theirs.len(),
+        count,
+        "this build has fewer steps than {release}"
+    );
+    assert_eq!(
+        fingerprint(&theirs),
+        expected,
+        "a step {release} had changed (fingerprint {:#x})",
+        fingerprint(&theirs)
+    );
+    let mut conn = Connection::open_in_memory().unwrap();
+    for step in &theirs {
+        conn.execute_batch(step).unwrap();
+    }
+    // After a consolidation the first step stands for `FOLDED` steps (`run`).
+    let offset = steps::FOLDED.saturating_sub(1);
+    conn.pragma_update(None, "user_version", (count + offset) as u32)
+        .unwrap();
+    migrate(&mut conn).unwrap();
+    let now = conn
+        .pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0))
+        .unwrap();
+    assert_eq!(now as usize, schema_version());
+}
+
+/// After a consolidation folded the steps up to the floor into one, a database that ran some but not all of
+/// them is refused, untouched, naming the floor; one at the floor runs only the steps after; a new one runs all.
+#[test]
+fn a_database_below_the_floor_is_refused_untouched() {
+    let folded = [
+        "create table a (x); create table b (x); create table c (x);",
+        "create table d (x);",
+    ];
+    let version = |conn: &Connection| {
+        conn.pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0))
+            .unwrap()
+    };
+
+    let mut below = Connection::open_in_memory().unwrap();
+    below
+        .execute_batch("create table a (x); pragma user_version = 1;")
+        .unwrap();
+    let refused = run(&mut below, &folded, 3, "9.9.9").unwrap_err();
+    let fail = cw_core::failed_as(&refused, BELOW_FLOOR).expect("refused as below the floor");
+    assert!(fail.has("floor", "9.9.9"));
+    assert_eq!(version(&below), 1);
+
+    let mut at = Connection::open_in_memory().unwrap();
+    at.execute_batch(
+        "create table a (x); create table b (x); create table c (x); pragma user_version = 3;",
+    )
+    .unwrap();
+    run(&mut at, &folded, 3, "9.9.9").unwrap();
+    assert_eq!(version(&at), 4);
+
+    let mut new = Connection::open_in_memory().unwrap();
+    run(&mut new, &folded, 3, "9.9.9").unwrap();
+    assert_eq!(version(&new), 4);
+}
+
+/// The step that makes prompt presets entries: a chat that went by the preset in use keeps it as its own,
+/// one that chose its own keeps it, the preset in use goes, and a preset from before has no entries yet
+/// (read from its `blocks`), nothing else kept and is not imported.
+#[test]
+fn a_chat_that_went_by_the_preset_in_use_keeps_it_as_its_own() {
+    register_vec();
+    let mut conn = Connection::open_in_memory().unwrap();
+    let before = steps::all()
+        .position(|step| step.contains("create table card_prompt_presets"))
+        .unwrap();
+    for step in steps::all().take(before) {
+        conn.execute_batch(step).unwrap();
+    }
+    conn.pragma_update(None, "user_version", before as u32)
+        .unwrap();
+    conn.execute_batch(
+        r#"insert into users (id, name, created_at, settings) values (1, 'erin', 0, '{}'), (2, 'odo', 0, '{}');
+         insert into prompt_presets (id, user_id, name, blocks, created_at) values
+            (1, 1, 'Terse', '[prompt.system]
+text = "Write tersely."', 0), (2, 1, 'Noted', '[prompt.authors-note]
+text = "Rain."
+depth = 2', 0);
+         update users set prompt_preset_id = 1 where id = 1;
+         insert into chats (id, user_id, title, created_at, updated_at, prompt_preset_own, prompt_preset_id) values
+            (1, 1, 'by the one in use', 0, 0, 0, null), (2, 1, 'its own', 0, 0, 1, 2),
+            (3, 1, 'the card', 0, 0, 1, null), (4, 2, 'none in use', 0, 0, 0, null);"#,
+    )
+    .unwrap();
+    migrate(&mut conn).unwrap();
+    let chats: Vec<Option<i64>> = conn
+        .prepare("select prompt_preset_id from chats order by id")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(chats, [Some(1), Some(2), None, None]);
+    let presets: Vec<(Option<String>, String)> = conn
+        .prepare("select entries, kept || imported from prompt_presets order by id")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(
+        presets,
+        [(None, "{}0".to_string()), (None, "{}0".to_string())]
+    );
+    let gone = |table: &str, column: &str| {
+        let sql =
+            format!("select count(*) from pragma_table_info('{table}') where name = '{column}'");
+        conn.query_row(&sql, [], |r| r.get::<_, i64>(0)).unwrap() == 0
+    };
+    assert!(gone("users", "prompt_preset_id") && gone("chats", "prompt_preset_own"));
+}
+
+/// A folder that ran 229c before a preset's `imported` was stored (229c as at 4e386537) is given the column by
+/// the step after it, and a preset saves there.
+#[test]
+fn a_folder_that_ran_229c_without_imported_gets_it() {
+    register_vec();
+    let mut conn = Connection::open_in_memory().unwrap();
+    let through = steps::all()
+        .position(|step| step.contains("create table prompt_entry_drafts"))
+        .unwrap()
+        + 1;
+    for step in steps::all().take(through) {
+        conn.execute_batch(step).unwrap();
+    }
+    conn.pragma_update(None, "user_version", through as u32)
+        .unwrap();
+    conn.execute_batch("insert into users (id, name, created_at) values (1, 'erin', 0);")
+        .unwrap();
+    migrate(&mut conn).unwrap();
+    let saved = conn.execute(
+        "insert into prompt_presets (user_id, name, blocks, entries, kept, imported, created_at)
+         values (1, 'Noir', '', '[]', '{}', 1, 0)",
+        [],
+    );
+    assert_eq!(saved.map_err(|e| e.to_string()), Ok(1));
+}
+
+/// A preset whose entries were stored before they had a `kind` (dcce6f94 to 98f60701: every field on every
+/// entry, `slot` and `special` null where not one) opens with its own entries, not Default's.
+#[test]
+fn a_preset_stored_before_entry_kinds_keeps_its_entries() {
+    use cw_prompt::preset::{EntryKind, PromptEntry, Slot, Special};
+    register_vec();
+    let mut conn = Connection::open_in_memory().unwrap();
+    let through = steps::all()
+        .position(|step| step.contains("add column imported"))
+        .unwrap()
+        + 1;
+    for step in steps::all().take(through) {
+        conn.execute_batch(step).unwrap();
+    }
+    conn.pragma_update(None, "user_version", through as u32)
+        .unwrap();
+    let before = r#"[{"id":1,"name":"","on":true,"role":"system","text":"Write tersely.","slot":null,"special":"main","card_may_replace":false,"depth":null,"order":100},{"id":2,"name":"","on":false,"role":"system","text":"","slot":"chat","special":null,"card_may_replace":false,"depth":null,"order":100},{"id":3,"name":"Note","on":true,"role":"user","text":"Rain.","slot":null,"special":null,"card_may_replace":false,"depth":2,"order":90},{"id":4,"name":"","on":true,"role":"system","text":"","slot":null,"special":"post_history","card_may_replace":true,"depth":null,"order":100}]"#;
+    conn.execute(
+        "insert into users (id, name, created_at) values (1, 'erin', 0);",
+        [],
+    )
+    .unwrap();
+    conn.execute(
+        "insert into prompt_presets (user_id, name, blocks, entries, kept, imported, created_at)
+         values (1, 'Noir', '', ?1, '{}', 1, 0)",
+        [before],
+    )
+    .unwrap();
+    migrate(&mut conn).unwrap();
+    let kept: String = conn
+        .query_row("select entries from prompt_presets", [], |r| r.get(0))
+        .unwrap();
+    // The stored JSON itself, so an unreadable form fails here rather than reading as Default's.
+    let entries: Vec<PromptEntry> = serde_json::from_str(&kept).unwrap();
+    let kinds: Vec<_> = entries.iter().map(|e| e.kind.clone()).collect();
+    assert_eq!(
+        kinds,
+        [
+            EntryKind::Special {
+                special: Special::Main,
+                text: "Write tersely.".to_string(),
+                card_may_replace: false
+            },
+            EntryKind::Slot { slot: Slot::Chat },
+            EntryKind::Text {
+                text: "Rain.".to_string(),
+                depth: Some(2)
+            },
+            EntryKind::Special {
+                special: Special::PostHistory,
+                text: String::new(),
+                card_may_replace: true
+            },
+        ]
+    );
+    let common: Vec<_> = entries
+        .iter()
+        .map(|e| (e.id, e.name.as_str(), e.on, e.role, e.order))
+        .collect();
+    assert_eq!(
+        common,
+        [
+            (1, "", true, cw_prompt::Role::System, 100),
+            (2, "", false, cw_prompt::Role::System, 100),
+            (3, "Note", true, cw_prompt::Role::User, 90),
+            (4, "", true, cw_prompt::Role::System, 100),
+        ]
+    );
+}
+
+/// NODES' second build (243k) changes what a kept state holds, so a step empties its states and answers
+/// (docs/nodes-spec.md, section 14); chats, their messages and cards stay, and each chat's dial and rhythm
+/// with them, a chat set to Off still Off.
+#[test]
+fn the_reset_of_nodes_empties_its_states_and_answers_only() {
+    register_vec();
+    let mut conn = Connection::open_in_memory().unwrap();
+    let before = steps::all()
+        .position(|step| step.contains("delete from nodes_states"))
+        .expect("the reset step of NODES' second build");
+    for step in steps::all().take(before) {
+        conn.execute_batch(step).unwrap();
+    }
+    conn.pragma_update(None, "user_version", before as u32)
+        .unwrap();
+    conn.execute_batch(
+        r#"insert into users (id, name, created_at) values (1, 'erin', 0);
+         insert into cards (id, user_id, title, created_at, updated_at) values (1, 1, 'Card', 0, 0);
+         insert into chats (id, user_id, title, created_at, updated_at) values (1, 1, 'a', 0, 0), (2, 1, 'b', 0, 0);
+         insert into messages (id, chat_id, role, content, created_at) values
+            (1, 1, 'user', 'hi', 0), (2, 1, 'assistant', 'hello', 0), (3, 2, 'assistant', 'hey', 0);
+         insert into nodes_states (message_id, kept) values (2, '{"state": {}}'), (3, '{"state": {}}');
+         insert into nodes_answers (chat_id, message_id, answer) values (1, 1, '{}'), (2, null, '{}');
+         insert into nodes_chats (chat_id, dial, rhythm) values (1, 'off', 'every3'), (2, 'bold', 'every1');"#,
+    )
+    .unwrap();
+    migrate(&mut conn).unwrap();
+    let count = |table: &str| -> i64 {
+        conn.query_row(&format!("select count(*) from {table}"), [], |r| r.get(0))
+            .unwrap()
+    };
+    assert_eq!((count("nodes_states"), count("nodes_answers")), (0, 0));
+    assert_eq!(
+        (count("chats"), count("messages"), count("cards")),
+        (2, 3, 1)
+    );
+    let dials: Vec<(String, String)> = conn
+        .prepare("select dial, rhythm from nodes_chats order by chat_id")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    let want = [("off", "every3"), ("bold", "every1")].map(|(d, r)| (d.to_string(), r.to_string()));
+    assert_eq!(dials, want);
+}

@@ -1,8 +1,10 @@
-//! Puts the prompt's parts in their places: the history, the depth
-//! insertions, what is recalled for the reply; answers where the tools' note
-//! stands and where the steady start ends (`BuiltPrompt::cache_at`).
+//! Puts the prompt's parts in their places: the preset's start, the history,
+//! what the preset puts after it, the depth insertions, what is recalled for
+//! the reply; answers where the tools' note stands and where the steady start
+//! ends (`BuiltPrompt::cache_at`).
 
 use super::Builder;
+use super::preset::{Placed, push_joined};
 use crate::PromptMessage;
 
 impl Builder<'_, '_> {
@@ -13,23 +15,27 @@ impl Builder<'_, '_> {
         // go inside that span and nowhere else, as in SillyTavern: the system
         // blocks above the log and the injected and post-history messages below
         // it are never counted as positions.
+        let head = std::mem::take(&mut self.head);
+        self.compose(head);
         let log_start = self.messages.len();
         self.messages.extend(history.into_iter().rev());
         let log_end = self.messages.len();
 
         self.messages.extend(self.injected.take());
-        self.messages.extend(self.post_history.take());
+        let tail = std::mem::take(&mut self.tail);
+        self.compose(tail);
 
         let mut insertions = std::mem::take(&mut self.depth_insertions);
         insertions.append(&mut self.depth_prompts);
         insertions.sort_by_key(|(_, depth)| std::cmp::Reverse(*depth));
         // What is recalled for the reply, nearest of all before the newest
-        // message, the memory note last.
+        // message, the memory note and the story director's block last.
         let recalled = [
             self.tools.take(),
             self.triggered.take(),
             self.documents.take(),
             self.memory.take(),
+            self.story.take(),
         ];
         let at = insertions
             .iter()
@@ -65,5 +71,26 @@ impl Builder<'_, '_> {
             .collect();
         cache_at.dedup();
         (tools_at, cache_at)
+    }
+
+    /// Adds the preset's parts in order: its messages, neighbouring ones of
+    /// one role joined where no block between them was sent, and the steady
+    /// lorebook entries' and the examples' blocks where their slots stand.
+    fn compose(&mut self, parts: Vec<Placed>) {
+        let mut joinable = false;
+        for part in parts {
+            let block = match part {
+                Placed::Text(message) => {
+                    push_joined(&mut self.messages, &mut joinable, message);
+                    continue;
+                }
+                Placed::Lorebook => self.steady_lore.take(),
+                Placed::Examples => self.examples.take(),
+            };
+            if let Some(block) = block {
+                self.messages.push(block);
+                joinable = false;
+            }
+        }
     }
 }

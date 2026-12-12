@@ -61,9 +61,8 @@ mod tests {
 
     #[test]
     fn a_file_keeps_the_pages_name_and_is_numbered_where_it_is_taken() {
-        let folder =
-            std::env::temp_dir().join(format!("cardwave-downloads-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let folder = scratch.path();
         let chosen = folder.join("Desk_Lamp.png");
         let named = Named::default();
 
@@ -95,6 +94,5 @@ mod tests {
             named.destination("blob:c", &chosen),
             Some(folder.join(".._up_x.png"))
         );
-        std::fs::remove_dir_all(&folder).unwrap();
     }
 }

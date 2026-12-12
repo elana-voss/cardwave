@@ -1,6 +1,7 @@
 //! A value kept as JSON in a text column: `to` writes it, `of` reads it back; the one way this crate reads one.
-//! A column that does not parse is an error, never a silent default (greenfield: an older form is dropped by its
-//! schema step, not read). Trap: `or_none` is for a column read only to be shown (a reply's parts, a card's line
+//! A column that does not parse is an error, never a silent default. Not through here: a prompt preset's
+//! `entries` and its older CCV4 `blocks` (legacy(0.4.2), read at runtime, no step converts them) go out as text
+//! to cw-chat (`prompt_presets::entries::of_kept`), which logs unreadable entries and reads Default's. Trap: `or_none` is for a column read only to be shown (a reply's parts, a card's line
 //! in a list; `column` reads it from its row), where the screen opens all the same and the log says why the
 //! part is missing.
 

@@ -326,6 +326,10 @@ card-pictures-show-all = 顯示所有圖片
 ## importing (library/importing.ts)
 
 importing-why = 為什麼？
+importing-prompts-done = { $failed ->
+    [0] 已匯入 { $count } 個提示詞
+   *[other] { $count } 個提示詞：已匯入 { $imported } 個，{ $failed } 個失敗
+}
 
 ## lorebook-entry (lorebook/lorebook-entry.ts)
 
@@ -368,6 +372,7 @@ list-screen-last-seen = { $about }：{ $at }
 list-screen-chats = 聊天
 list-screen-lorebooks = 世界書
 list-screen-personas = 使用者角色
+list-screen-prompts = 提示詞
 
 sort-filter-sort-and-filter = 排序和篩選
 sort-filter-sort = 排序
@@ -440,6 +445,10 @@ importing-some = { $kind ->
     [lorebook] { $count ->
         [0] 沒有世界書
        *[other] { $count } 本世界書
+    }
+    [prompt] { $count ->
+        [0] 沒有提示詞
+       *[other] { $count } 個提示詞
     }
    *[file] { $count ->
         [0] 沒有檔案
@@ -650,6 +659,98 @@ lorebooks-used-by-in-chats = 使用者：{ $names } · { $count ->
    *[other] 在 { $count } 個聊天中
 }
 lorebooks-not-used = 尚未使用
+prompts-default = 預設
+prompts-default-line = 卡片自己的文字，按平常順序 · 沒有提示詞的卡片都依它
+prompt-card-about = 在這個角色的聊天中給 AI 的內容及其順序
+prompt-open = 打開「{ $name }」
+prompts-entries-on = { $count } 個條目中開啟 { $on } 個
+prompts-used-by = { $count ->
+    [0]沒有卡片使用
+   *[other] { $count } 張卡片在用
+}
+prompts-delete-ask = 刪除「{ $name }」？
+prompts-delete-ask-cards = { $count ->
+   *[other] 刪除「{ $name }」？它的 { $count } 張卡片此後依預設。
+}
+prompts-deleted = 已刪除「{ $name }」。
+prompts-only-default = 匯入 SillyTavern 預設，每個一個 JSON 檔，可一次多個，或自己新增。
+prompts-couldnt-load = 無法載入你的提示詞。
+prompts-search = 搜尋提示詞
+prompts-name-or-entry = 名稱或條目
+prompts-prefer-prompt = 優先使用卡片給 AI 的指示
+prompts-prefer-instructions = 優先使用卡片在最新訊息之後的指示
+prompts-prefer-hint = 卡片有時，它們取代提示詞裡的
+prompts-came = { $count ->
+   *[other] { $count } 個條目 · 開啟 { $on } 個
+}
+prompts-renamed = 已匯入為「{ $name }」：「{ $taken }」已被使用
+prompts-refused-text-completion = 這是文字補全預設；只有聊天補全預設才有條目。
+prompts-refused-not-a-preset = 不是 SillyTavern 預設
+prompts-refused-broken = 無法讀取該檔案
+prompt-entry = 條目
+prompt-entries-label = 條目
+prompt-entries = 條目 · { $all } 個中開啟 { $on } 個
+prompt-entries-all = 條目 · { $all }
+prompt-new-entry = 新條目
+prompt-find-entry = 尋找條目
+prompt-no-entry-found = 沒有相符的條目
+prompt-head-entry = 條目，依 AI 讀取的順序
+prompt-head-on = 開啟
+prompt-on = 開啟
+prompt-off = 關閉
+prompt-drag = 拖曳以移動
+prompt-default-meta = 所有沒有提示詞的卡片
+prompt-default-line = Default 無法變更。複製它來製作你自己的。
+prompt-name = 提示詞名稱
+prompt-rename = 重新命名
+prompt-gone = 此提示詞已不存在。
+prompt-entry-name = 條目名稱
+prompt-entry-menu = 條目選單
+prompt-delete-entry = 刪除條目
+prompt-main = 給 AI 的指示
+prompt-post-history = 最新訊息之後的指示
+prompt-special-about = 每個提示詞都有它；可以清空和關閉，不能刪除。
+prompt-role-system = 系統
+prompt-role-user = 你
+prompt-role-assistant = AI
+prompt-said-as = 以誰的身分
+prompt-where = 位置
+prompt-in-place = 在其位置
+prompt-in-chat = 在聊天中
+prompt-where-hint = 在其位置：它在清單中的位置。在聊天中：在聊天訊息之間，往前的則數在下方設定。
+prompt-messages-back = 往前幾則訊息
+prompt-messages-back-hint = 0：最新訊息之後。4：往前 4 則訊息。
+prompt-text = 文字
+prompt-empty = 空 · 這裡不告訴 AI 任何內容
+prompt-empty-special = 空 · 這裡不告訴 AI 任何內容，除非卡片有自己的指示
+prompt-card-may-replace = 卡片可取代此項
+prompt-may-replace-main = 「優先使用卡片給 AI 的指示」開啟時，卡片自己給 AI 的指示取代此文字
+prompt-may-replace-post = 「優先使用卡片在最新訊息之後的指示」開啟時，卡片自己的指示取代此文字
+prompt-off-main = 所有提示詞皆關閉：「優先使用卡片給 AI 的指示」已關閉
+prompt-off-post = 所有提示詞皆關閉：「優先使用卡片在最新訊息之後的指示」已關閉
+prompt-from-card = 來自卡片
+prompt-from-persona = 來自你的人設
+prompt-from-lorebooks = 來自設定集
+prompt-from-chat = 聊天的訊息
+prompt-slot-description = 描述
+prompt-slot-personality = 性格
+prompt-slot-scenario = 場景
+prompt-slot-persona = 使用者角色
+prompt-slot-lorebook = 世界書
+prompt-slot-examples = 對話範例
+prompt-slot-chat = 聊天
+prompt-slot-description-about = 卡片的描述，與其頁面上寫的一致。
+prompt-slot-personality-about = 卡片的性格，與其頁面上寫的一致。
+prompt-slot-scenario-about = 卡片的情境，與其頁面上寫的一致。
+prompt-slot-examples-about = 卡片的對話範例，與其頁面上寫的一致。
+prompt-slot-persona-about = 你聊天時使用的人設，與其頁面上寫的一致。
+prompt-slot-lorebook-about = 最新訊息喚起的設定集條目。
+prompt-slot-chat-about = 聊天的訊息，最新的在最後。
+prompt-line-special = { $role } · 卡片可取代
+prompt-line-in-place = { $role } · 在其位置
+prompt-line-back = { $role } · { $count ->
+   *[other] 往前 { $count } 則訊息
+}
 
 ## lorebook (views/lorebook.ts)
 

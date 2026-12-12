@@ -13,8 +13,8 @@ use cw_core::{Code, Fail};
 use toml::{Table, Value};
 use toml_edit::{DocumentMut, Item};
 
-use crate::edit::{find, home_of, set_list};
-use crate::lore::{Open, Rewritten, joined, unplace};
+use crate::edit::{Edited, find, home_of, set_list};
+use crate::lore::{Open, joined, unplace};
 use crate::{Document, drafts, mapping, split_reference, strings};
 
 /// The lorebook `book` of a card's `document` as a library lorebook's one
@@ -57,11 +57,10 @@ fn inline_drafts(toml: &str) -> anyhow::Result<String> {
     Ok(file.to_string())
 }
 
-/// Takes the lorebook `book` out of a card's `files`: its block, the blocks of
-/// its entries that no other lorebook of the card lists, and its line in each
-/// character's `lorebooks`.
-pub fn take_out(files: &[(String, String)], book: &str) -> anyhow::Result<Rewritten> {
-    let mut open = Open::of(files, book)?;
+/// Takes the lorebook `book` out of a card read already, `parsed`: its block,
+/// the blocks of its entries that no other lorebook of the card lists, and its line in each character's `lorebooks`.
+pub fn take_out(parsed: &Edited, book: &str) -> anyhow::Result<Edited> {
+    let mut open = Open::of(parsed, book)?;
     let id = open.id.clone();
     let others = open.listed_elsewhere();
     for entry in open.listed.clone() {
@@ -122,17 +121,13 @@ pub fn take_out(files: &[(String, String)], book: &str) -> anyhow::Result<Rewrit
     Ok(rewritten)
 }
 
-/// Puts the lorebook `book` of `from` (a library lorebook) into a card's
-/// `files` as its own: its block and its entries' into the file of the card's
-/// first character, and its line last in that character's `lorebooks`; its
+/// Puts the lorebook `book` of `from` (a library lorebook) into a card read
+/// already, `parsed`, as its own: its block and its entries' into the file of
+/// the card's first character, and its line last in that character's `lorebooks`; its
 /// entries' history is the one `from` has.
 /// Refused where the card has a block of one of their IDs by now.
-pub fn put_in(
-    files: &[(String, String)],
-    from: &Document,
-    book: &str,
-) -> anyhow::Result<Rewritten> {
-    let document = Document::parse(files)?;
+pub fn put_in(parsed: &Edited, from: &Document, book: &str) -> anyhow::Result<Edited> {
+    let Edited { files, document } = parsed;
     let character = document.characters().first().map(|one| one.to_string());
     let character = character.context(
         Fail::said(Code::NotPossible, "the card has no character")
@@ -198,7 +193,7 @@ pub fn put_in(
         )
         .with("what", "lorebook_put_in")
     );
-    Ok(Rewritten {
+    Ok(Edited {
         files: written,
         document,
     })

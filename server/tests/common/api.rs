@@ -58,18 +58,6 @@ pub struct Says {
     pub held: bool,
 }
 
-/// A reply of the one piece "OK", as OpenAI's API streams it.
-pub fn ok_stream() -> String {
-    let piece = serde_json::json!({ "choices": [{ "delta": { "content": "OK" } }] });
-    format!(
-        "data: {piece}
-
-data: [DONE]
-
-"
-    )
-}
-
 /// `says`, held until the test calls `Api::release`.
 pub fn held(says: Says) -> Says {
     Says { held: true, ..says }
@@ -264,6 +252,8 @@ impl Drop for Api {
 
 /// OpenRouter's list, saying `openai/o3-mini` cannot stop thinking, answered in place of openrouter.ai (`cw_provider::stand_in`): the
 /// process's, so one test binary has one.
+// Used by the programs of their own `presets.rs` and `provider_list.rs` alone.
+#[allow(dead_code)]
 pub async fn openrouter_mandatory() -> Api {
     let listed = serde_json::json!({ "data": [{ "id": "openai/o3-mini", "supported_parameters": ["reasoning"],
         "reasoning": { "mandatory": true, "supported_efforts": ["low", "medium", "high"] } }] });

@@ -177,6 +177,22 @@ function refocusHeld(list: HTMLElement, held: string, head: HTMLButtonElement[])
   else head.find((one) => !one.hidden)?.focus();
 }
 
+/** "Select" and the head's buttons while picking: Select all or none, Archive (or Unarchive), Move to Trash, Cancel. */
+function headButtons(screen: Screen, picked: Picks, change: ReturnType<typeof changer>, act: { start(): void; stop(): void; mark(): void }) {
+  const allOrNone = () => {
+    if (picked.all()) picked.none();
+    else picked.takeAll();
+    act.mark();
+  };
+  return {
+    select: headButton(wording("chats-select"), "btn btn-secondary", act.start),
+    all: headButton("", "btn btn-quiet", allOrNone),
+    archive: headButton("", "btn btn-secondary", () => void change.run(screen.archived() ? UNARCHIVE : ARCHIVE), "archive"),
+    trash: headButton(wording("card-box-move-to-trash"), "btn btn-secondary c-danger", () => void change.run(TRASH), "trash"),
+    cancel: headButton(wording("common-cancel"), "btn btn-quiet", act.stop),
+  };
+}
+
 /** Puts "Select" and the others into the head, and picks in `screen`'s list; see the file's head. */
 export function picking(screen: Screen) {
   const { node, bar, list, others } = screen;
@@ -195,11 +211,7 @@ export function picking(screen: Screen) {
       if (!on && select.hidden && node.isConnected) refocus();
     },
   });
-  const select = headButton(wording("chats-select"), "btn btn-secondary", start);
-  const all = headButton("", "btn btn-quiet", () => { if (picked.all()) picked.none(); else picked.takeAll(); mark(); });
-  const archive = headButton("", "btn btn-secondary", () => void change.run(screen.archived() ? UNARCHIVE : ARCHIVE), "archive");
-  const trash = headButton(wording("card-box-move-to-trash"), "btn btn-secondary c-danger", () => void change.run(TRASH), "trash");
-  const cancel = headButton(wording("common-cancel"), "btn btn-quiet", stop);
+  const { select, all, archive, trash, cancel } = headButtons(screen, picked, change, { start, stop, mark });
   const actions = bar.appendChild(el("div", { className: "flex ai-c g-8" }, select, ...others));
 
   /** Sets the head and the drawn rows as they are picked. */

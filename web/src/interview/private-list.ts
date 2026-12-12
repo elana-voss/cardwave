@@ -12,6 +12,7 @@ import { el, segmented } from "../dom";
 import { icon } from "../icons";
 import { textWords } from "../language/interview";
 import { wording } from "../language/language";
+import { labelled } from "../edit-form";
 import { pillWords } from "./answers";
 
 const UNKNOWN = "don't know";
@@ -80,7 +81,7 @@ export function privateBox(args: { state: PrivateState; changed: (repaint: boole
       if (row.answer === "no") line.append(never);
       else never.remove();
     });
-    return el("div", { className: "fld" }, el("span", { className: "label" }, pillWords(textWords(row.topic))), line);
+    return labelled(pillWords(textWords(row.topic)), line);
   });
   refresh.forEach((one) => one());
   const free = el("input", { className: "field", ariaLabel: wording("interview-private-free"), value: state.free });
@@ -97,6 +98,6 @@ export function privateBox(args: { state: PrivateState; changed: (repaint: boole
     { className: "flex f-col g-16" },
     el("div", { className: "gh m0" }, el("h2", {}, wording("interview-private-line")), el("button", { type: "button", className: "btn btn-quiet", onclick: skip }, wording("interview-skip-all"))),
     el("p", { className: "hint" }, wording("interview-private-hint")),
-    el("div", { className: "flex f-col g-16" }, ...rows, el("div", { className: "fld" }, el("span", { className: "label" }, wording("interview-private-free")), free)),
+    el("div", { className: "flex f-col g-16" }, ...rows, labelled(wording("interview-private-free"), free)),
   );
 }

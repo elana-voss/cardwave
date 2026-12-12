@@ -4,7 +4,7 @@
 // `setSettings` changes the settings and fails the spec itself, with the server's answer, where they are refused.
 // `chatWith` starts a chat past the page (`POST /api/chats`) with a card's first character or the given ones,
 // fails the spec with the server's answer where it is refused, and answers the chat's id; what a spec adds to a chat
-// (a message, a patch, a lorebook) it does itself after it.
+// (a message, a patch, a lorebook) it does itself after it. `prompts` reads the prompts stored.
 import { expect, type APIRequestContext, type APIResponse } from "@playwright/test";
 
 /** Stores the chat model as first run's "Confirm" does (`PUT /api/provider`). */
@@ -48,3 +48,15 @@ export async function chatWith(request: APIRequestContext, who: number | Cast[],
   expect(response.status(), await response.text()).toBe(201);
   return (await response.json()).chat.id;
 }
+
+/** A prompt as `GET /api/prompt-presets` lists it: Default's id is null; an entry is named, on or off, and of a kind (a slot has no text). */
+export interface Prompt {
+  id: number | null;
+  name: string;
+  entries: { name: string; on: boolean; kind: "text" | "slot" | "special"; text?: string }[];
+  /** How many cards outside the Trash go by it. */
+  cards: number;
+}
+
+/** The prompts stored, Default among them. */
+export const prompts = async (request: APIRequestContext): Promise<Prompt[]> => (await request.get("/api/prompt-presets")).json();

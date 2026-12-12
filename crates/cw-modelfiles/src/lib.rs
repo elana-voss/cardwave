@@ -2,7 +2,7 @@
 //! pack's id, a model's file, or `()` for the one search model), and the
 //! client they download with ([`client`]). A file's download is
 //! [`download_file`]'s, a model of several files' (`Part`) [`download`]'s,
-//! a zip unpacked where its part says; the rest is bookkeeping: [`Fetches::begin`]
+//! the rest is bookkeeping: [`Fetches::begin`]
 //! marks one running and hands over what stops it, [`Fetches::progress`]
 //! counts its bytes and tells at each hundredth, [`Fetches::finish`] forgets
 //! it, or keeps why it failed where it did not end by [`Fetches::cancel`].
@@ -252,8 +252,7 @@ mod tests {
             size: 1,
             sha256: String::new(),
         };
-        let path = std::env::temp_dir().join(format!("cw-modelfiles-fault-{}", at.port()));
-        let mut file = tokio::fs::File::create(&path).await.unwrap();
+        let mut file = tokio::fs::File::from_std(tempfile::tempfile().unwrap());
         let failure = fetch(
             &client().unwrap(),
             &model,
@@ -265,8 +264,6 @@ mod tests {
         )
         .await
         .unwrap_err();
-        drop(file);
-        let _ = std::fs::remove_file(&path); // A file left in the temporary folder harms nothing.
         let why = cw_core::told(&failure, Code::DownloadFailed);
         assert!(failure.is::<BrokeOff>(), "{failure:#}");
         assert_eq!(
@@ -293,8 +290,7 @@ mod tests {
             size: 1,
             sha256: String::new(),
         };
-        let path = std::env::temp_dir().join(format!("cw-modelfiles-silent-{}", at.port()));
-        let mut file = tokio::fs::File::create(&path).await.unwrap();
+        let mut file = tokio::fs::File::from_std(tempfile::tempfile().unwrap());
         let stop = AtomicBool::new(true);
         let failure = tokio::time::timeout(
             Duration::from_secs(5),
@@ -311,21 +307,17 @@ mod tests {
         .await
         .expect("a cancel is not held up by the request")
         .unwrap_err();
-        drop(file);
-        let _ = std::fs::remove_file(&path); // A file left in the temporary folder harms nothing.
         silent.abort();
         assert!(failure.is::<Cancelled>(), "{failure:#}");
     }
 }
 
 /// A file a model needs (the voice's, dictation's): where it comes from, and
-/// where it is kept in the model's folder. Where `unpack` is set, the download is a zip and the file
-/// kept is the one of that name in it.
+/// where it is kept in the model's folder.
 #[derive(Clone, Debug)]
 pub struct Part {
     pub file: ModelFile,
     pub path: String,
-    pub unpack: Option<String>,
 }
 
 /// The bytes of `parts` together.
@@ -371,35 +363,11 @@ pub async fn download(
     for part in parts {
         let to = folder.join(&part.path);
         if !to.exists() {
-            let fetched = match &part.unpack {
-                None => to.clone(),
-                Some(_) => to.with_extension("zip"),
-            };
-            if !fetched.exists() {
-                download_file(http, &part.file, &fetched, |done| told(before + done), stop).await?;
-            }
-            if let Some(inside) = &part.unpack {
-                let (zip, inside, to) = (fetched.clone(), inside.clone(), to.clone());
-                let unpacked = tokio::task::spawn_blocking(move || unpack(&zip, &inside, &to));
-                unpacked.await.context(Fail::new(Code::Internal))??;
-                tokio::fs::remove_file(&fetched).await?;
-            }
+            download_file(http, &part.file, &to, |done| told(before + done), stop).await?;
         }
         before += part.file.size;
         told(before);
     }
-    Ok(())
-}
-
-/// Writes the file `inside` of the zip `zip` to `to`, by way of a file beside it.
-fn unpack(zip: &Path, inside: &str, to: &Path) -> anyhow::Result<()> {
-    let mut archive = zip::ZipArchive::new(std::fs::File::open(zip)?)?;
-    let mut file = archive
-        .by_name(inside)
-        .with_context(|| format!("{inside} is not in the package"))?;
-    let part = to.with_extension("part");
-    std::io::copy(&mut file, &mut std::fs::File::create(&part)?)?;
-    std::fs::rename(&part, to)?;
     Ok(())
 }
 

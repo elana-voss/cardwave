@@ -9,6 +9,7 @@
 // button reads "Writing the character…" and Stop beside it hangs up, which gives the page back as it was; then the new
 // card's page opens. A failure stands in red over the button with the picks kept. Leaving the page stops it too.
 import { wording } from "../language/language";
+import { labelled } from "../edit-form";
 import { setOff, setFieldOff } from "../off";
 import { generateCard } from "../api/client";
 import type { Age } from "../api/generated/Age";
@@ -113,9 +114,6 @@ function pills<T>(label: string, options: readonly (readonly [string, T])[], val
   return el("div", { className: "pills", role: "group", ariaLabel: label }, ...row);
 }
 
-/** A labelled row of `choice`. */
-const field = (label: string, row: HTMLElement) => el("div", { className: "fld" }, el("span", { className: "label" }, label), row);
-
 export function generatorView(): View {
   const picks: GeneratorPicks = {
     gender: null,
@@ -149,12 +147,12 @@ export function generatorView(): View {
       el(
         "div",
         { className: "flex f-col g-16" },
-        field(wording("gen-gender"), anyChoice(wording("gen-gender"), GENDERS, (gender) => (picks.gender = gender))),
-        field(wording("gen-being"), anyChoice(wording("gen-being"), BEINGS, (being) => (picks.being = being))),
-        field(wording("gen-age"), anyChoice(wording("gen-age"), AGES, (age) => (picks.age = age))),
-        field(wording("gen-build"), anyChoice(wording("gen-build"), BUILDS, (build) => (picks.build = build))),
-        field(wording("gen-hair"), anyChoice(wording("gen-hair"), HAIRS, (hair) => (picks.hair = hair))),
-        field(wording("gen-hair-colour"), anyChoice(wording("gen-hair-colour"), COLOURS, (colour) => (picks.hair_colour = colour))),
+        labelled(wording("gen-gender"), anyChoice(wording("gen-gender"), GENDERS, (gender) => (picks.gender = gender))),
+        labelled(wording("gen-being"), anyChoice(wording("gen-being"), BEINGS, (being) => (picks.being = being))),
+        labelled(wording("gen-age"), anyChoice(wording("gen-age"), AGES, (age) => (picks.age = age))),
+        labelled(wording("gen-build"), anyChoice(wording("gen-build"), BUILDS, (build) => (picks.build = build))),
+        labelled(wording("gen-hair"), anyChoice(wording("gen-hair"), HAIRS, (hair) => (picks.hair = hair))),
+        labelled(wording("gen-hair-colour"), anyChoice(wording("gen-hair-colour"), COLOURS, (colour) => (picks.hair_colour = colour))),
       ),
     ),
     group(wording("gen-personality"), null, el("div", { className: "flex f-col g-14" }, ...sliders)),

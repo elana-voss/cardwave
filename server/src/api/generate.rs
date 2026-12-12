@@ -1,19 +1,17 @@
 //! Replies from the model, streamed into a new message and pushed over the
 //! event socket; one at a time per chat, stoppable. A reply: `pick_mode`,
-//! `claim`, `memory::recall`, `build` (tools, the prompt of `chats::reply`;
-//! `toolless` where the server refused tools); `turn::next` picks the speaker.
-//! Its rounds are in `rounds` (held to the Reply length unless the model
-//! thinks, `Provider::limited`), saved and pushed in `stream`; a call to allow
-//! waits in `AppState::asks` for `answer`. Its end is trimmed (`trim::kept`),
-//! passes the hook (`cw_chat::after`, FairCopy: `edit_reply`, raced against the
-//! stop, dropped where the message changed) and is kept by `writer::finish`
-//! (model, times, the provider's count of the prompt). A reply to be edited is
-//! saved as it comes but not pushed; until its end the pages are served its
-//! text as claimed (`AppState::claimed`: empty, or a continue's old text;
-//! `Claim` takes it off however the writer's task ends).
+//! `claim`, `memory::recall`, `director_due` and `directed` (the story
+//! director's call, raced against Stop), `story_turn` (the reply's NODES turn; its block goes to the
+//! prompt in `build`, where the turn's state is kept last, if the block went in, and `generate` then pushes
+//! `PageEvent::NodesKept`), `build` (tools, the prompt of `chats::reply`; `toolless` where the
+//! server refused tools); `turn::next` picks the speaker. Its rounds are in `rounds` (held to the
+//! Reply length unless the model thinks, `Provider::limited`), saved and
+//! pushed in `stream`; a call to allow waits in `AppState::asks` for `answer`.
+//! Its end is trimmed (`trim::kept`), passes the hook in `edit`, is kept by
+//! `writer::finish`. A reply to be edited is saved as it comes but not pushed;
+//! until its end the pages get the message's text before it (`state::Claims`).
 //! `draft` (`POST /api/chats/{id}/draft`): the message field's text alone,
-//! asked once. A chat model that sees no picture gets its description
-//! (`attachments::blind`).
+//! asked once. A model that sees no picture gets its description (`attachments::blind`).
 //! Trap: the provider's window is settled first (`AppState::settled`).
 
 use std::collections::HashMap;
@@ -24,23 +22,20 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::post;
 use axum::{Extension, Json, Router};
-use cw_chat::after::{
-    self, Notice, Why,
-    fair_copy::{self, FairCopy},
-};
+use cw_chat::after;
 use cw_chat::assistant;
 use cw_chat::chats::reply;
 use cw_chat::chats::{self, Chat, Message, MessageView, NewMessage, turn};
 use cw_chat::chats::{ReplyEnd, trim};
-use cw_chat::images;
+use cw_chat::nodes;
 use cw_coding::tools::{ToolAsk, Toolbox};
 use cw_core::NotFound;
 use cw_core::{Code, Fail};
 use cw_core::{Events, PageEvent};
 use cw_library::settings;
+use cw_nodes::Dice;
 use cw_prompt::builder::BuiltPrompt;
 use cw_prompt::{PromptMessage, Role};
-use cw_provider::kinds::{self, Kind};
 use cw_provider::{self as provider, Finish, Provider, Refusal};
 use cw_store::Db;
 use serde::{Deserialize, Serialize};
@@ -54,8 +49,10 @@ use crate::AppState;
 use stream::Pushed;
 use writer::{Read, Writer};
 
+mod edit;
 mod rounds;
 mod stream;
+pub(crate) mod tools;
 mod writer;
 
 pub fn routes() -> Router<AppState> {
@@ -200,6 +197,18 @@ async fn generate(
         )
         .await;
         claimed.inputs.state.meaning = recalled.meaning;
+        let (claimed, mut turn) = state
+            .run(move |db| {
+                let turn = director_due(db, user, &claimed);
+                Ok((claimed, turn))
+            })
+            .await?;
+        if let Some(turn) = &mut turn
+            && let Some(ask) = turn.ask()
+        {
+            let asked = directed(&state, &writer, &claimed.provider, ask).await;
+            turn.asked(asked);
+        }
         let pictured = (claimed.inputs.state.messages.iter()).any(|m| !m.pictures.is_empty());
         let blind = super::attachments::blind(&state, &claimed.provider, pictured).await;
         let building = Building {
@@ -209,11 +218,22 @@ async fn generate(
             owner: user == state.local_user(),
             toolless: (state.http.refusals()).holds(&claimed.provider, Refusal::Tools),
             blind,
+            turn,
             // Cardwave's own tools ask the API as this request's caller.
             api,
             caller,
         };
-        let (job, message) = state.run(move |db| build(db, claimed, building)).await?;
+        let (job, message, kept) = state.run(move |db| build(db, claimed, building)).await?;
+        if kept {
+            let message_id = message.message.id;
+            state.push(
+                user,
+                &PageEvent::NodesKept {
+                    chat_id,
+                    message_id,
+                },
+            );
+        }
         tokio::spawn(async move {
             // Its sender dropped (the request given up), the reply is written all the same.
             let _ = answered.await;
@@ -284,6 +304,8 @@ struct Claimed {
     continued: Option<String>,
     /// What steers a continued reply ([`Generate::direction`]).
     direction: Option<String>,
+    /// The reply is another version of the one before (Write again).
+    again: bool,
 }
 
 /// Ends a claimed message that gets no reply. Should this fail too, a stop ends it.
@@ -322,6 +344,7 @@ fn claim(
             inputs,
             continued: Some(reply.content.clone()),
             direction: new.direction.clone(),
+            again: false,
             reply,
         });
     }
@@ -365,6 +388,7 @@ fn claim(
         inputs,
         continued: None,
         direction: None,
+        again: again.is_some(),
         reply,
     })
 }
@@ -384,15 +408,22 @@ struct Building {
     toolless: bool,
     /// The chat model sees no picture of the chat (`attachments::blind`).
     blind: bool,
+    /// The reply's NODES turn as begun, with what the director's call gave
+    /// where one was due (`director_due`).
+    turn: Option<nodes::Turn>,
     /// The API Cardwave's own tools ask, and as whom.
     api: Api,
     caller: Caller,
 }
 
 /// Builds the prompt of a claimed reply as `building` says, and answers with
-/// its job and its message, read again after the build, which notes on it what
-/// it used.
-fn build(db: &Db, claimed: Claimed, building: Building) -> anyhow::Result<(Job, MessageView)> {
+/// its job, its message, read again after the build, which notes on it what
+/// it used, and whether a NODES turn was kept on it.
+fn build(
+    db: &Db,
+    claimed: Claimed,
+    building: Building,
+) -> anyhow::Result<(Job, MessageView, bool)> {
     let user = building.caller.user;
     let Claimed {
         chat,
@@ -415,13 +446,23 @@ fn build(db: &Db, claimed: Claimed, building: Building) -> anyhow::Result<(Job, 
     let before = continued.unwrap_or_default();
     let made = (|| -> anyhow::Result<_> {
         let speaker = (card_id, character_id.as_str(), mode.as_deref());
-        let (toolbox, notes, definitions) = chat_tools(
+        let (toolbox, notes, definitions) = tools::chat_tools(
             db,
             (user, chat.id),
             (building.owner, code),
             speaker,
             (building.api, building.caller, building.toolless),
         )?;
+        let whose = provider.whose();
+        let size = provider.context()?;
+        let window = chats::window(db, user, chat.id, size, &provider.model, &whose)?;
+        let (played, story) = story_turn(
+            db,
+            (user, &chat, &reply),
+            continuing,
+            &inputs,
+            (window.size, building.turn),
+        );
         let given = reply::Given {
             memory: building.memory.as_deref(),
             documents: building.documents.as_deref(),
@@ -430,10 +471,8 @@ fn build(db: &Db, claimed: Claimed, building: Building) -> anyhow::Result<(Job, 
             length,
             bubble: building.bubble.as_deref(),
             blind: building.blind,
+            story: story.as_deref(),
         };
-        let whose = provider.whose();
-        let size = provider.context()?;
-        let window = chats::window(db, user, chat.id, size, &provider.model, &whose)?;
         let (prompt, fitted) = prompt_of(
             db,
             (user, &chat, &reply),
@@ -445,10 +484,15 @@ fn build(db: &Db, claimed: Claimed, building: Building) -> anyhow::Result<(Job, 
         let on = settings::get(db, user)?.fair_copy;
         let edit = after::edited(on, card_id, mode.as_deref(), code)
             .then(|| edit_of(db, user, chat.id, reply.parent_id));
-        Ok((prompt, fitted, message, toolbox, edit))
+        // Kept last, once nothing before the reply's call can fail, whatever
+        // the reply's end; a block that did not fit leaves the turn as one
+        // that never ran.
+        let sent = story.is_none() || prompt.story_sent;
+        let kept = kept_turn(db, (user, &chat, &reply), played.filter(|_| sent));
+        Ok((prompt, fitted, message, toolbox, edit, kept))
     })();
     // Without a prompt there is no reply; a continued one keeps what it had.
-    let (prompt, fitted, message, toolbox, edit) =
+    let (prompt, fitted, message, toolbox, edit, kept) =
         made.inspect_err(|_| let_go(db, user, &reply, head_before, &before))?;
     let provider = provider.limited(length);
     Ok((
@@ -468,6 +512,7 @@ fn build(db: &Db, claimed: Claimed, building: Building) -> anyhow::Result<(Job, 
             edit,
         },
         message,
+        kept,
     ))
 }
 
@@ -500,122 +545,113 @@ fn prompt_of(
     }
 }
 
-/// The toolbox of a reply in the chat `(user, chat_id)`, its notes and its definitions
-/// as the first round offers them (`rounds`), counted in the prompt; none where the
-/// toolbox offers no tool.
-fn chat_tools(
+/// Keeps a reply's played turn (`nodes::keep`): whether it was kept; a
+/// failure is logged and the reply goes on.
+fn kept_turn(
     db: &Db,
-    (user, chat_id): (i64, i64),
-    owner_code: (bool, bool),
-    (card_id, character_id, mode): (Option<i64>, &str, Option<&str>),
-    (api, caller, toolless): (Api, Caller, bool),
-) -> anyhow::Result<(Option<Toolbox>, String, Option<String>)> {
-    let (personal, app) = speaker_tools(db, card_id, character_id, mode)?;
-    let api = app.then_some((api, caller));
-    let toolbox = toolbox(db, user, owner_code, personal.as_deref(), api)?
-        .map(|toolbox| toolbox.in_chat(chat_id));
-    let (notes, definitions) = match &toolbox {
-        Some(toolbox) if !toolless => {
-            let tools = toolbox.definitions();
-            let counted = (!tools.is_empty()).then(|| provider::Tool::counted(&tools));
-            (toolbox.notes().join("\n\n"), counted)
+    (user, chat, reply): (i64, &Chat, &Message),
+    played: Option<nodes::Played>,
+) -> bool {
+    played.is_some_and(|played| {
+        (nodes::keep(db, user, chat.id, reply.id, reply.parent_id, &played))
+            .inspect_err(|why| {
+                tracing::error!("chat {}: a NODES turn cannot be kept: {why:#}", chat.id)
+            })
+            .unwrap_or(false)
+    })
+}
+
+/// The speaker's chat number where a reply runs a NODES turn: a character's
+/// reply where `nodes::runs_as` holds, the rule the side panel's part goes by.
+fn story_speaker(chat: &Chat, reply: &Message, inputs: &chats::PromptInputs) -> Option<i64> {
+    let runs = nodes::runs_as(chat, inputs.card_id, inputs.mode.as_deref());
+    reply.speaker_id.filter(|_| runs)
+}
+
+/// The NODES turn of a claimed reply, begun with the director's run due
+/// (`nodes::prepare`); none for a continued reply or where `story_speaker`
+/// runs none. A failure is logged and the reply goes on without it.
+fn director_due(db: &Db, user: i64, claimed: &Claimed) -> Option<nodes::Turn> {
+    let (chat, reply, inputs) = (&claimed.chat, &claimed.reply, &claimed.inputs);
+    if claimed.continued.is_some() {
+        return None;
+    }
+    let for_reply = nodes::ForReply {
+        follows: reply.parent_id,
+        again: claimed.again,
+        speaker: story_speaker(chat, reply, inputs)?.to_string(),
+        name: inputs.character.display_name().to_string(),
+    };
+    let provider = &claimed.provider;
+    let prepared = provider.context().and_then(|size| {
+        let window = chats::window(db, user, chat.id, size, &provider.model, &provider.whose())?;
+        nodes::prepare(db, (user, chat), (for_reply, window), inputs)
+    });
+    prepared.unwrap_or_else(|why| {
+        tracing::error!("chat {}: the story director's run failed: {why:#}", chat.id);
+        None
+    })
+}
+
+/// The director's call, raced against the reply's Stop: a Stop's permit is
+/// given back, so the reply's first round ends stopped before a word.
+async fn directed(
+    state: &AppState,
+    writer: &Writer,
+    provider: &Provider,
+    ask: &nodes::Ask,
+) -> nodes::Asked {
+    tokio::select! {
+        asked = nodes::call(&state.http, provider, ask, state.director_limit) => asked,
+        () = writer.stop.notified() => {
+            writer.stop.notify_one();
+            ask.stopped()
         }
-        _ => (String::new(), None),
-    };
-    Ok((toolbox, notes, definitions))
+    }
 }
 
-/// How the tools go by who replies, the character `character` of the card
-/// `card_id` (none in a chat without a character) in `mode`: in a personal
-/// mode the tools its personality keeps from it, and whether Cardwave's own
-/// are offered (in a chat without a character, and in a personal mode).
-fn speaker_tools(
+/// The story director's turn of a reply as begun (`nodes::reply_turn`), and
+/// the block it sends; a continued reply sends the block it kept. A failure
+/// is logged and the reply goes on without NODES.
+fn story_turn(
     db: &Db,
-    card_id: Option<i64>,
-    character: &str,
-    mode: Option<&str>,
-) -> anyhow::Result<(Option<Vec<assistant::Tool>>, bool)> {
-    let personal = match card_id.filter(|_| assistant::is_personal(mode)) {
-        Some(card_id) => Some(assistant::kept(db, card_id, character)?.0),
-        None => None,
-    };
-    let app = card_id.is_none() || personal.is_some();
-    Ok((personal, app))
-}
-
-/// Whether a reply of that speaker (`speaker_tools`) is offered any tool
-/// besides Code mode's `make_tool` and the chat tools, by the rule of `toolbox`: what the chat's
-/// side panel tells of Reply length (`ChatView::tools`).
-pub(crate) fn offers_tools(
-    db: &Db,
-    user: i64,
-    owner: bool,
-    card_id: Option<i64>,
-    character: &str,
-    mode: Option<&str>,
-) -> anyhow::Result<bool> {
-    let (personal, app) = speaker_tools(db, card_id, character, mode)?;
-    Ok(tools_of(db, user, (owner, false), personal.as_deref(), app)?.cuts())
-}
-
-/// The tools the user's settings offer a reply, with `make_tool` where the
-/// chat's Code mode is on (`code`); of a character in a personal mode
-/// (`personal`, the tools it may not use), only those its personality lets it
-/// use, with coding tasks; Cardwave's own (`tools::app`) only with `api`, the
-/// API they ask and as whom.
-pub(crate) fn toolbox(
-    db: &Db,
-    user: i64,
-    (owner, code): (bool, bool),
-    personal: Option<&[assistant::Tool]>,
-    api: Option<(Api, Caller)>,
-) -> anyhow::Result<Option<Toolbox>> {
-    let toolbox = tools_of(db, user, (owner, code), personal, api.is_some())?
-        .with_app(api.map(|(api, caller)| super::app_tools::ask_app(api, caller)));
-    Ok(toolbox.offers().then_some(toolbox))
-}
-
-/// The toolbox of `toolbox` before its API, Cardwave's own tools with `app`.
-fn tools_of(
-    db: &Db,
-    user: i64,
-    (owner, code): (bool, bool),
-    personal: Option<&[assistant::Tool]>,
-    app: bool,
-) -> anyhow::Result<Toolbox> {
-    let mut tools = settings::get(db, user)?.tools;
-    tools.app &= app;
-    let coding = personal.is_some_and(|off| assistant::restrict(&mut tools, off));
-    let image = match tools.pictures && kinds::picked(db, user, Kind::Images)?.is_some() {
-        true => Some(images::whom(db, user)?),
-        false => None,
-    };
-    Ok(Toolbox::of(
-        tools,
-        (owner, code),
-        image,
-        user,
-        (coding, super::app_tools::tool_routes()),
-    )
-    .with_written(cw_coding::tools::written::list(db, user)?))
+    (user, chat, reply): (i64, &Chat, &Message),
+    continuing: bool,
+    inputs: &chats::PromptInputs,
+    (window, turn): (usize, Option<nodes::Turn>),
+) -> (Option<nodes::Played>, Option<String>) {
+    if continuing {
+        let block = nodes::continued(db, user, chat, reply.id, inputs);
+        return (
+            None,
+            block.unwrap_or_else(|why| {
+                tracing::error!(
+                    "chat {}: the story director's turn failed: {why:#}",
+                    chat.id
+                );
+                None
+            }),
+        );
+    }
+    let played = turn.and_then(|turn| nodes::reply_turn(turn, window, &mut Dice::default()));
+    let block = (played.as_ref()).map(|played| played.kept.block.clone());
+    (played, block.filter(|block| !block.is_empty()))
 }
 
 /// Writes the reply into its message and tells the pages how it ended.
 async fn write_reply(writer: Writer, mut job: Job) {
     let messages = std::mem::take(&mut job.messages);
     let mut content = std::mem::take(&mut job.before);
-    // Pages are served what the message held while a reply to be edited is written.
-    let state = writer.state.clone();
-    if job.edit.is_some() {
-        state.claimed().insert(job.message_id, content.clone());
-    }
-    // Where its end could not run its save, or the task died, the claim goes all the same.
-    let _claim = Claim(state.clone(), job.message_id);
+    // Pages are served what the message held while a reply to be edited is written;
+    // the claim goes however the task ends.
+    let withheld = job.edit.is_some();
+    let claims = &writer.state.claims;
+    let _claim = withheld.then(|| claims.hold(job.message_id, content.clone()));
     // A continued reply's own words are trimmed alone.
     let from = content.len();
     let mut made = Vec::new();
     let mut pushed = Pushed::new(&content);
-    pushed.withheld = job.edit.is_some();
+    pushed.withheld = withheld;
     let mut first = chats::FirstRound::default();
     let reply = (&mut pushed, &mut content, &mut made);
     let began = Instant::now();
@@ -638,22 +674,13 @@ async fn write_reply(writer: Writer, mut job: Job) {
         .and_then(cw_core::coded)
         .is_some_and(|fail| fail.code == Code::NoText);
     let due = (failure.is_none() || no_words) && end != ReplyEnd::Stopped;
-    let (kept, notices) = match job.edit.take() {
-        Some(edit) if due && !kept.trim().is_empty() => {
-            // All of it saved, the edit is dropped where the message changed meanwhile.
-            // A failed save leaves less than `content` there, which drops it too.
-            let _ = pushed.flush(&writer, job.message_id, &content).await;
-            let held = (job.message_id, content.as_str());
-            let written = kept.clone();
-            let (edited, notices) = edit_reply(&writer, held, edit, kept).await;
-            // An edited reply is no longer one of no words.
-            if edited != written {
-                failure = None;
-            }
-            (edited, notices)
-        }
-        _ => (kept, Vec::new()),
-    };
+    let held = (job.message_id, content.as_str());
+    let (kept, notices, rewritten) =
+        edit::edited(&writer, job.edit.take(), due, held, &mut pushed, kept).await;
+    // An edited reply is no longer one of no words.
+    if rewritten {
+        failure = None;
+    }
     // New to the user where the final text differs from what the message had before
     // (all of a new reply's): an edit that rewrote a continue of no words too.
     let before = content.get(..from).unwrap_or_default();
@@ -671,69 +698,6 @@ async fn write_reply(writer: Writer, mut job: Job) {
         notices,
     };
     writer::finish(writer, job, read).await;
-}
-
-/// A reply's claim (`AppState::claimed`) on its message, taken off when dropped.
-struct Claim(AppState, i64);
-
-impl Drop for Claim {
-    fn drop(&mut self) {
-        self.0.claimed().remove(&self.1);
-    }
-}
-
-/// Passes the reply `kept` through the hook's registrants (FairCopy, with the
-/// edit model and the user's last message of `edit`), unless the user stops it
-/// first, which keeps the reply as written; so does a message deleted or
-/// changed meanwhile (it no longer holds `held`), which drops the edit.
-async fn edit_reply(
-    writer: &Writer,
-    (message_id, held): (i64, &str),
-    edit: anyhow::Result<(Provider, String)>,
-    kept: String,
-) -> (String, Vec<Notice>) {
-    let stopped = writer.stop.notified();
-    let edited = async {
-        let (provider, user_said) = match edit {
-            Ok(edit) => edit,
-            Err(failure) => return (kept.clone(), vec![notice(Why::OwnFault, failure)]),
-        };
-        let provider = match writer.state.settled(provider).await {
-            Ok(provider) => provider,
-            Err(failure) => return (kept.clone(), vec![notice(Why::Failed, failure)]),
-        };
-        let http = writer.state.http.clone();
-        let registrants: Vec<Box<dyn after::Registrant>> =
-            vec![Box::new(FairCopy::new(http, provider, user_said))];
-        after::run(&registrants, kept.clone()).await
-    };
-    let (text, notices) = tokio::select! {
-        biased;
-        _ = stopped => return (kept, Vec::new()),
-        edited = edited => edited,
-    };
-    for notice in &notices {
-        if let Some(failure) = &notice.failure {
-            tracing::warn!("{} left a reply as written: {failure:#}", notice.by);
-        }
-    }
-    let (state, user) = (&writer.state, writer.user);
-    let now = state
-        .work(move |db| Ok(chats::view(db, user, message_id)?.message.content))
-        .await;
-    match now {
-        Ok(now) if now == held => (text, notices),
-        _ => (kept, Vec::new()),
-    }
-}
-
-/// FairCopy's notice that it left the reply as written for `why`.
-fn notice(why: Why, failure: anyhow::Error) -> Notice {
-    Notice {
-        by: fair_copy::NAME,
-        why,
-        failure: Some(failure),
-    }
 }
 
 /// Answers the call of a tool that waits in the chat.
@@ -775,18 +739,11 @@ async fn stop(
                 .run(move |db| chats::finish_abandoned(db, user, chat_id))
                 .await?;
             for (message_id, message) in ended {
-                state.push_reply(
-                    user,
-                    ReplyEvent::ReplyEnded {
-                        chat_id,
-                        message_id,
-                        // What was written before the end was lost is kept, as a reply's.
-                        fresh: message.is_some(),
-                        message: message.map(Box::new),
-                        error: None,
-                        notices: Vec::new(),
-                    },
-                );
+                // What was written before the end was lost is kept, as a reply's.
+                let fresh = message.is_some();
+                let end =
+                    ReplyEvent::ended((chat_id, message_id), message, fresh, None, Vec::new());
+                state.push_reply(user, end);
             }
         }
     }

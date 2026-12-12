@@ -121,6 +121,9 @@ pub struct Provider {
     pub reply_limit: Option<u32>,
     /// Whether an answer of its model carried thinking (`kinds::saw_thinking`).
     pub seen_thinking: bool,
+    /// Whether its model was learned to take only the strict role order
+    /// (`order`), kept per model by the server (`kinds::needs_strict_roles`).
+    pub strict_roles: bool,
     /// Its model's context window, where known: none until [`window::settled`].
     pub window: Option<usize>,
     /// The most tokens its model writes in one reply, where known: filled by
@@ -146,6 +149,7 @@ impl Provider {
             listed: Listed::default(),
             reply_limit: None,
             seen_thinking: false,
+            strict_roles: false,
             window: None,
             output_limit: None,
         }
@@ -205,6 +209,13 @@ impl Provider {
             reply_limit: (!self.thinks()).then_some(length),
             ..self
         }
+    }
+
+    /// `wanted` tokens of a reply within its model's output limit, where known:
+    /// a provider may refuse a limit above it (400).
+    pub(crate) fn within_output(&self, wanted: u64) -> u64 {
+        self.output_limit
+            .map_or(wanted, |output| wanted.min(u64::from(output)))
     }
 
     /// Whose API it is, in words (`kinds::whose`).

@@ -1,6 +1,6 @@
 // The chat screen's state, which its parts in this folder share, and what they all do with it: read the chat
 // (`load`), run one action at a time (`act`), tell what went wrong (`failed`, `tell`), put a message into the view
-// (`show`), ask for a reply (`reply`), read anew whether Reply length is used (`toolsNow`) and keep the thread at its
+// (`show`), ask for a reply (`reply`), read anew whether Reply length is used (`toolsNow`) and the settings it goes by (`settingsNow`), the card's prompt and the prompts (`cardPromptNow`, `promptsNow`, `setCast` for a cast changed) and keep the thread at its
 // end when the page shrinks, as an open keyboard does (`keepEnd`). The screen
 // (views/chat.ts) makes it (`newScreen`) and sets `render` and `onEvent`; the parts draw only from it.
 //
@@ -17,14 +17,14 @@ import type { Lorebook } from "../api/generated/Lorebook";
 import type { MessageView } from "../api/generated/MessageView";
 import type { Persona } from "../api/generated/Persona";
 import type { Personality } from "../api/generated/Personality";
-import type { PromptPreset } from "../api/generated/PromptPreset";
+import type { PromptName } from "../api/generated/PromptName";
 import type { Quote } from "../api/generated/Quote";
 import type { ServerEvent } from "../api/generated/ServerEvent";
 import type { ToolAsk } from "../api/generated/ToolAsk";
 import type { VoiceModel } from "../api/generated/VoiceModel";
-import { generate, getChat, getPersonality, getSettings, getVoice, libraryLorebooks, listPersonas, listPromptPresets, needsSetup, stopReply } from "../api/client";
+import { cardPrompt, generate, getChat, getPersonality, getSettings, getVoice, libraryLorebooks, listPersonas, needsSetup, promptNames, stopReply } from "../api/client";
 import type { taskCard } from "./coding";
-import { el, reason } from "../dom";
+import { el, newest as numbering, reason } from "../dom";
 import { isPersonal, modeInUse } from "../card/modes";
 import { readWebPictures } from "../narration";
 
@@ -39,10 +39,12 @@ type Talk = { asked: number; asking: boolean; timer: number; stopped: boolean };
 export interface Screen {
   readonly chatId: number;
   view: ChatView | null;
-  /** The user's personas in plain view, the prompt presets and the library's lorebooks, for the side panel. */
+  /** The user's personas in plain view, the library's lorebooks and the prompts, for the side panel. */
   personas: Persona[];
-  prompts: PromptPreset[];
   library: Lorebook[];
+  prompts: PromptName[];
+  /** The prompt given to the card of a chat of one character (`null`: Default). */
+  cardPrompt: number | null;
   /** The voice, which reads a message aloud once it is downloaded, and the message it reads. */
   voice: VoiceModel | null;
   reading: number | null;
@@ -54,6 +56,8 @@ export interface Screen {
   asking: ToolAsk | null;
   /** Whether the tool Files is on, without which a coding task cannot start. */
   filesOn: boolean;
+  /** Whether the account's story director is on, without which a reply's statistics name none of it. */
+  nodesOn: boolean;
   /** The message the next one branches off after, while the user has chosen to branch. */
   branchAt: number | null;
   /** The reply chosen with a click, whose "Used in this reply" the side panel shows; else the newest's. */
@@ -79,6 +83,8 @@ export interface Screen {
   unset: boolean;
   /** A request is on its way; further actions wait for it. */
   working: boolean;
+  /** The card is being translated (translate-offer.ts): the whole chat waits, Send too. */
+  translating: boolean;
   drafting: Drafting | null;
   /** Replies known to have ended, so a late answer to `generate` does not bring one back. */
   readonly ended: Set<number>;
@@ -103,14 +109,16 @@ export function newScreen(chatId: number): Screen {
     chatId,
     view: null,
     personas: [],
-    prompts: [],
     library: [],
+    prompts: [],
+    cardPrompt: null,
     voice: null,
     reading: null,
     account: undefined,
     personality: null,
     asking: null,
     filesOn: false,
+    nodesOn: false,
     branchAt: null,
     chosen: null,
     panelShown: false,
@@ -123,6 +131,7 @@ export function newScreen(chatId: number): Screen {
     notice: "",
     unset: false,
     working: false,
+    translating: false,
     drafting: null,
     ended: new Set(),
     loading: null,
@@ -191,15 +200,15 @@ export function load(s: Screen): Promise<void> {
         getChat(s.chatId),
         or(listPersonas(), s.personas),
         or(libraryLorebooks(), s.library),
-        or(listPromptPresets(), s.prompts),
+        or(promptNames(), s.prompts),
         getVoice().catch(() => s.voice),
         known().catch(() => {}),
         // Whether a picture from another website shows; held back where the settings do not say.
         readWebPictures(),
-        filesNow(s),
+        settingsNow(s),
       ]);
       s.asking = s.view.asking;
-      await personalityNow(s).catch((error: unknown) => failed(s, error));
+      await Promise.all([personalityNow(s), cardPromptNow(s)].map((read) => read.catch((error: unknown) => failed(s, error))));
     } catch (error) {
       failed(s, error);
     }
@@ -210,11 +219,11 @@ export function load(s: Screen): Promise<void> {
   return s.loading;
 }
 
-/** Reads whether the tool Files is on; where the settings do not say, it is held off. */
-export const filesNow = (s: Screen) =>
+/** Reads whether the tool Files and the story director are on; where the settings do not say, both are held off. */
+export const settingsNow = (s: Screen) =>
   getSettings().then(
-    ({ tools }) => void (s.filesOn = tools.files),
-    () => void (s.filesOn = false),
+    ({ tools, experimental }) => void Object.assign(s, { filesOn: tools.files, nodesOn: experimental.nodes }),
+    () => void Object.assign(s, { filesOn: false, nodesOn: false }),
   );
 
 /**
@@ -224,6 +233,30 @@ export const filesNow = (s: Screen) =>
 export async function toolsNow(s: Screen): Promise<void> {
   const { thinks, tools } = await getChat(s.chatId);
   if (s.view) Object.assign(s.view, { thinks, tools });
+}
+
+/** Reads the prompt given to the card of a chat of one character; with more characters there is none (Default). */
+export async function cardPromptNow(s: Screen): Promise<void> {
+  const [only] = s.view?.characters.length === 1 ? s.view.characters : [];
+  const order = promptReads.get(s) ?? promptReads.set(s, numbering()).get(s)!;
+  const mine = order.ask();
+  const prompt = only ? await cardPrompt(only.card_id) : null;
+  // An answer to an older reading never replaces a newer one's.
+  if (order.take(mine)) s.cardPrompt = prompt;
+}
+/** The numbering of each chat screen's readings of the card's prompt. */
+const promptReads = new WeakMap<Screen, ReturnType<typeof numbering>>();
+
+/** Reads the prompts' names and the card's prompt anew: a prompt or a card was changed in another window. */
+export async function promptsNow(s: Screen): Promise<void> {
+  const [prompts] = await Promise.all([promptNames(), cardPromptNow(s)]);
+  s.prompts = prompts;
+}
+
+/** Takes the chat as it reads once a character joined or left it, and reads the card's prompt, which goes by the cast. */
+export async function setCast(s: Screen, view: ChatView): Promise<void> {
+  s.view = view;
+  await cardPromptNow(s);
 }
 
 /** Reads the personality of the chat's first character where the mode it is in is personal; else there is none. */

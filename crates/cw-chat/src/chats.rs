@@ -30,7 +30,7 @@ use cw_library::trash;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::prompt_presets::ChatPromptPreset;
+use crate::prompt_presets::PromptChoice;
 
 pub mod again;
 pub mod characters;
@@ -46,6 +46,7 @@ pub mod sentences;
 mod side;
 pub mod title;
 pub(crate) mod transcript;
+pub mod translated;
 pub mod trim;
 pub mod turn;
 
@@ -82,8 +83,8 @@ pub struct Chat {
     pub turn_order: TurnOrder,
     /// The chat character picked by hand, who replies in the order's place.
     pub replier_id: Option<i64>,
-    /// The prompt preset it goes by (`prompt_presets`).
-    pub prompt_preset: ChatPromptPreset,
+    /// The prompt it goes by (`prompt_presets`).
+    pub prompt: PromptChoice,
     /// The mode the user set it to; none where it picks by itself (`assistant`).
     pub mode: Option<String>,
     /// The mode it picked last by itself.
@@ -216,6 +217,7 @@ pub trait Storage:
     + crate::assistant::Storage
     + crate::images::Storage
     + crate::figures::Storage
+    + crate::nodes::Storage
     + cards::Storage
     + lorebooks::Storage
     + personas::Storage
@@ -271,6 +273,18 @@ pub trait Storage:
     /// Takes a lorebook of the library along; one taken already stays.
     fn take_lorebook(&self, chat_id: i64, lorebook_id: i64) -> anyhow::Result<()>;
     fn chats_of_card(&self, user: i64, card_id: i64) -> anyhow::Result<Vec<Chat>>;
+    /// How many greetings the chat holds where it holds only those it started
+    /// with, none edited and nothing after them (0 for a chat without a
+    /// message); else none.
+    fn only_greetings(&self, chat_id: i64) -> anyhow::Result<Option<usize>>;
+    /// The user's chats, not in the Trash, that hold only their greetings,
+    /// all spoken by a character of the card `card_id`; not a chat started
+    /// before the kind of its greetings was kept.
+    fn greeted_chats(&self, user: i64, card_id: i64) -> anyhow::Result<Vec<translated::Greeted>>;
+    /// Gives the chat's greetings, in their order, the texts and macros' states
+    /// of `greetings`, where it still holds only as many and some; whether it did.
+    fn regreet(&self, chat_id: i64, greetings: &[(String, Option<String>)])
+    -> anyhow::Result<bool>;
     fn rename_chat(&self, user: i64, chat_id: i64, title: &str) -> anyhow::Result<()>;
     /// Gives the chat `to` the settings of `from` (`again::again`): `pairs`
     /// are each character of `from` with its place in `to`.

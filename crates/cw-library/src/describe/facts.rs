@@ -1,9 +1,14 @@
 //! What a card's page shows of a character without a model (`facts`).
+//! Traps: no screen reads more than `permanent_tokens`; the rest reaches only the card's
+//! answer of the server. `speaks_for_user` reads every greeting by the check of made
+//! cards (`interview::craft::acting`), so imported and made cards are judged alike.
 
 use cw_ccv4::{Document, mapping};
 use cw_prompt::tokens;
 use serde::Serialize;
 use ts_rs::TS;
+
+use crate::interview::craft;
 
 /// A description longer than this, in tokens, is called long on the card's page.
 const LONG_DESCRIPTION: usize = 1_500;
@@ -16,9 +21,8 @@ pub struct Facts {
     pub example_dialogue: bool,
     /// How many greetings a chat can open with.
     pub greetings: usize,
-    /// Whether the first greeting writes what the user says or does: a line
-    /// that begins `{{user}}:`, or `{{user}}` before a word that ends in -s or
-    /// -ed ("{{user}} walks in").
+    /// Whether any greeting acts or speaks for the user, as the check of made
+    /// cards reads it ("{{user}} sat down.", "Your hand reaches for the cup.").
     pub(crate) speaks_for_user: bool,
     /// An estimate of the tokens of the character's texts that go with every
     /// message: the system prompt, description, personality, scenario, example
@@ -44,67 +48,48 @@ pub fn facts(document: &Document, id: &str) -> Facts {
     ];
     Facts {
         example_dialogue: !texts.mes_example.trim().is_empty(),
-        speaks_for_user: greetings
-            .first()
-            .is_some_and(|first| speaks_for_user(first)),
+        speaks_for_user: speaks_for_user(&greetings),
         greetings: greetings.len(),
         permanent_tokens: permanent.iter().map(|text| tokens::estimate(text)).sum(),
         long_description: tokens::estimate(&texts.description) > LONG_DESCRIPTION,
     }
 }
 
-/// Words after `{{user}}` that end in -s or -ed and say what is, not what the user does.
-const NOT_DONE: &[&str] = &[
-    "was",
-    "has",
-    "does",
-    "his",
-    "its",
-    "this",
-    "yes",
-    "across",
-    "always",
-    "perhaps",
-    "unless",
-    "towards",
-    "besides",
-    "sometimes",
-];
-
-fn speaks_for_user(greeting: &str) -> bool {
-    let lower = greeting.to_lowercase();
-    if lower
-        .lines()
-        .any(|line| line.trim_start().starts_with("{{user}}:"))
-    {
-        return true;
-    }
-    lower.split("{{user}}").skip(1).any(|after| {
-        let Some(rest) = after.strip_prefix(' ') else {
-            return false;
-        };
-        let word: String = rest.chars().take_while(|c| c.is_alphabetic()).collect();
-        word.len() > 2
-            && (word.ends_with('s') || word.ends_with("ed"))
-            && !NOT_DONE.contains(&word.as_str())
-    })
+/// Whether any of `greetings` acts or speaks for the user, read as the check of made
+/// cards reads a greeting ([`craft::acting`]).
+fn speaks_for_user(greetings: &[String]) -> bool {
+    greetings
+        .iter()
+        .any(|greeting| craft::acting(greeting).is_some())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn speaks(greetings: &[&str]) -> bool {
+        speaks_for_user(
+            &greetings
+                .iter()
+                .map(|text| text.to_string())
+                .collect::<Vec<_>>(),
+        )
+    }
+
     #[test]
-    fn a_greeting_speaks_for_the_user_only_where_a_verb_follows_the_macro() {
-        assert!(speaks_for_user("{{user}} nods and sits."));
-        assert!(speaks_for_user("{{user}} walks in."));
-        for greeting in [
+    fn a_greeting_acting_for_the_user_by_the_check_of_made_cards_makes_it_true() {
+        assert!(speaks(&["{{user}} sat down."]));
+        assert!(speaks(&["Your hand reaches for the cup."]));
+        assert!(speaks(&["{{user}} walks in."]));
+        assert!(speaks(&["She looks up.", "Rain falls.", "You nod."]));
+    }
+
+    #[test]
+    fn clean_greetings_and_none_make_it_false() {
+        assert!(!speaks(&[]));
+        assert!(!speaks(&[
             "She spots {{user}} across the room.",
-            "{{user}} always sat here.",
-            "{{user}} perhaps knows.",
-            "Unless {{user}} unless the rain stops.",
-        ] {
-            assert!(!speaks_for_user(greeting), "{greeting}");
-        }
+            "\"You look tired,\" she says.",
+        ]));
     }
 }

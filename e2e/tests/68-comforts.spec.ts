@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from "@playwright/test";
-import { expect, test } from "../test";
+import { composer, expect, messages, test } from "../test";
 import { chatWith } from "../stored";
 import { cardFile } from "../card";
 import { PICTURE, startFakeProvider, type FakeProvider } from "../fake-provider";
@@ -37,7 +37,6 @@ async function chat(request: APIRequestContext): Promise<number> {
 /** Waits until the server has the unsaved text typed into a field. */
 const unsaved = (page: Page) => page.waitForResponse((answer) => answer.url().includes("/api/unsaved/") && answer.request().method() === "PUT");
 
-const field = (page: Page) => page.getByLabel("Message", { exact: true });
 
 test("the reply's bubble shows its typing sign at once, and the field and the messages take words while it arrives", async ({ page, request }) => {
   const id = await chat(request);
@@ -50,20 +49,20 @@ test("the reply's bubble shows its typing sign at once, and the field and the me
     await route.fallback();
   });
   const held = api.hold(["The tide", " turns tonight."]);
-  await field(page).fill("Why tonight?");
+  await composer(page).fill("Why tonight?");
   await page.getByRole("button", { name: "Send" }).click();
-  const waiting = page.locator("article.message.asked");
+  const waiting = messages(page, "asked");
   await expect(waiting.locator(".typing")).toBeVisible();
   await expect(waiting.locator(".speaker")).toHaveText("Mira");
   let_go();
-  const reply = page.locator("article.message.assistant").last();
+  const reply = messages(page, "assistant").last();
   await expect(reply.locator(".text")).toHaveText("The tide");
   await expect(waiting).toHaveCount(0);
 
   // While it arrives: words typed in the field, and the user's message changed.
   await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
-  await field(page).fill("And tomorrow?");
-  const mine = page.locator("article.message.user").last();
+  await composer(page).fill("And tomorrow?");
+  const mine = messages(page, "user").last();
   await mine.getByRole("button", { name: "Message options" }).click();
   await page.getByRole("menuitem", { name: "Edit message" }).click();
   await page.getByLabel("Edit message").fill("Why tonight, keeper?");
@@ -71,7 +70,7 @@ test("the reply's bubble shows its typing sign at once, and the field and the me
   await expect(mine.locator(".text")).toHaveText("Why tonight, keeper?");
   held.release();
   await expect(reply.locator(".text")).toHaveText("The tide turns tonight.");
-  await expect(field(page)).toHaveValue("And tomorrow?");
+  await expect(composer(page)).toHaveValue("And tomorrow?");
 });
 
 test("a reply come whole before its request answers has no bubble waiting beside it", async ({ page, request }) => {
@@ -85,11 +84,11 @@ test("a reply come whole before its request answers has no bubble waiting beside
     await route.fulfill({ response });
   });
   api.next(["Before the tide."]);
-  await field(page).fill("When?");
+  await composer(page).fill("When?");
   await page.getByRole("button", { name: "Send" }).click();
-  const reply = page.locator("article.message.assistant").last();
+  const reply = messages(page, "assistant").last();
   await expect(reply.locator(".text")).toHaveText("Before the tide.");
-  await expect(page.locator("article.message.asked")).toHaveCount(0);
+  await expect(messages(page, "asked")).toHaveCount(0);
   answer();
   await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
 });
@@ -98,9 +97,9 @@ test("a message's links open beside the app and its pictures show", async ({ pag
   const id = await chat(request);
   await page.goto(`/#/chats/${id}`);
   api.next([`See [the map](https://example.com/map). ![A lamp](data:image/png;base64,${PICTURE})`]);
-  await field(page).fill("Show me.");
+  await composer(page).fill("Show me.");
   await page.getByRole("button", { name: "Send" }).click();
-  const reply = page.locator("article.message.assistant").last();
+  const reply = messages(page, "assistant").last();
   const link = reply.getByRole("link", { name: "the map" });
   await expect(link).toHaveAttribute("href", "https://example.com/map");
   await expect(link).toHaveAttribute("target", "_blank");
@@ -120,9 +119,9 @@ test("a picture from another website is held back until Show pictures from other
   await expect(web).not.toBeChecked();
   await page.goto(`/#/chats/${id}`);
   api.next(["![A boat](https://pictures.example/boat.png)"]);
-  await field(page).fill("Show me the boat.");
+  await composer(page).fill("Show me the boat.");
   await page.getByRole("button", { name: "Send" }).click();
-  const reply = page.locator("article.message.assistant").last();
+  const reply = messages(page, "assistant").last();
   const held = reply.locator(".web-picture");
   await expect(held).toContainText("A picture from another website is hidden");
   await expect(held).toContainText("You can change this in Settings › Appearance at any time.");
@@ -130,7 +129,7 @@ test("a picture from another website is held back until Show pictures from other
   expect(asked).toEqual([]);
   await held.getByRole("button", { name: "Show pictures from the web" }).click();
   // The page loads again, as its policy let no picture from the web load before.
-  const boat = page.locator("article.message.assistant").last().getByRole("img", { name: "A boat" });
+  const boat = messages(page, "assistant").last().getByRole("img", { name: "A boat" });
   await expect.poll(() => boat.evaluate((picture: HTMLImageElement) => picture.complete && picture.naturalWidth)).toBeGreaterThan(0);
   expect(asked).toEqual(["https://pictures.example/boat.png"]);
   // Kept by the server: Settings shows it on, and switched off there the chat holds the picture back again.
@@ -140,13 +139,13 @@ test("a picture from another website is held back until Show pictures from other
   await expect(web).toBeEnabled();
   await expect(web).not.toBeChecked();
   await page.goto(`/#/chats/${id}`);
-  await expect(page.locator("article.message.assistant").last().locator(".web-picture")).toBeVisible();
+  await expect(messages(page, "assistant").last().locator(".web-picture")).toBeVisible();
 });
 
 test("Escape closes one thing at a time: the menu, then the message being edited, then the reply chosen", async ({ page, request }) => {
   const id = await chat(request);
   await page.goto(`/#/chats/${id}`);
-  const greeting = page.locator("article.message.assistant").first();
+  const greeting = messages(page, "assistant").first();
   await greeting.locator(".bubble").click();
   await expect(greeting).toHaveClass(/\bchosen\b/);
   await greeting.getByRole("button", { name: "Message options" }).click();
@@ -167,16 +166,16 @@ test("what was typed and not saved comes back: the message field, a message bein
   const id = await chat(request);
   await page.goto(`/#/chats/${id}`);
   let sent = unsaved(page);
-  await field(page).fill("Half a thought");
+  await composer(page).fill("Half a thought");
   await sent;
-  const greeting = page.locator("article.message.assistant").first();
+  const greeting = messages(page, "assistant").first();
   await greeting.getByRole("button", { name: "Message options" }).click();
   await page.getByRole("menuitem", { name: "Edit message" }).click();
   sent = unsaved(page);
   await page.getByLabel("Edit message").fill("You came in the gale.");
   await sent;
   await page.reload();
-  await expect(field(page)).toHaveValue("Half a thought");
+  await expect(composer(page)).toHaveValue("Half a thought");
   await expect(page.getByLabel("Edit message")).toHaveCount(0);
   await greeting.getByRole("button", { name: "Message options" }).click();
   await page.getByRole("menuitem", { name: "Edit message" }).click();

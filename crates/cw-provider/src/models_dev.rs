@@ -257,11 +257,10 @@ mod tests {
 
     const NEW: &str = r#"{ "reef": { "models": { "tide-1": { "id": "tide-1" } } } }"#;
 
-    /// The list in an empty folder of the test's own.
-    fn listing(test: &str, source: String) -> Arc<ModelsDev> {
-        let dir = std::env::temp_dir().join(format!("cw-{test}-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        Arc::new(ModelsDev::new(Some(source), &dir))
+    /// The list in an empty folder of the test's own, which goes with the `TempDir`.
+    fn listing(source: String) -> (Arc<ModelsDev>, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        (Arc::new(ModelsDev::new(Some(source), dir.path())), dir)
     }
 
     /// Waits until `done`, at most 5 s.
@@ -278,7 +277,7 @@ mod tests {
     #[tokio::test]
     async fn a_reply_reads_the_kept_list_of_any_age_while_one_fetch_brings_the_new() {
         let (source, go, asked) = stalling().await;
-        let list = listing("kept", source);
+        let (list, _dir) = listing(source);
         std::fs::write(&list.file, LIST).unwrap();
         let old = SystemTime::now() - 2 * DAY;
         let file = std::fs::File::options().write(true).open(&list.file);
@@ -302,13 +301,12 @@ mod tests {
         assert!(setup.await.unwrap().get("tide-1").is_some());
         assert!(list.index(&http).get("tide-1").is_some());
         assert_eq!(asked.load(Ordering::SeqCst), 1);
-        std::fs::remove_dir_all(list.file.parent().unwrap()).unwrap();
     }
 
     #[tokio::test]
     async fn a_reply_reads_the_shipped_list_where_none_is_kept_and_starts_one_fetch() {
         let (source, go, asked) = stalling().await;
-        let list = listing("shipped", source);
+        let (list, _dir) = listing(source);
         let http = Client::new();
 
         for _ in 0..3 {
@@ -321,6 +319,5 @@ mod tests {
         until(|| list.index(&http).get("tide-1").is_some()).await;
         assert_eq!(asked.load(Ordering::SeqCst), 1);
         assert_eq!(std::fs::read_to_string(&list.file).unwrap(), NEW);
-        std::fs::remove_dir_all(list.file.parent().unwrap()).unwrap();
     }
 }

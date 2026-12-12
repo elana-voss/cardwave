@@ -17,7 +17,7 @@ export type WindowsBlock = "app" | "all" | "policy";
 export function notifyLine(): { notice: HTMLElement; line: HTMLElement; windows: HTMLElement; left(): void } | null {
   if (!inDesktop()) return null;
   const notice = noticeBox();
-  const toggle = settingSwitch(oneAtATime(notice), wording("notify-switch"), "notifications");
+  const toggle = settingSwitch(oneAtATime(notice), wording("notify-switch"), (s) => s.notifications, (on) => ({ notifications: on }));
   lineFiller(notice)(getSettings, toggle.show)();
   const windows = windowsLine();
   return { notice, line: item(wording("notify-switch"), wording("notify-switch-about"), toggle.toggle), windows: windows.line, left: windows.left };

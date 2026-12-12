@@ -7,7 +7,6 @@
 //! download goes into the folder (`fetching::download_file`, a `.part` until
 //! checked), so it is a GGUF file like any other, run by `local`. Only a
 //! model of the list is downloaded and removed here; others are only listed.
-//!
 //! Traps: the downloads are the server's (`Downloads`), kept by the file each
 //! writes, so a folder changed meanwhile has the running one finish in the
 //! old folder unlisted. Only the API's check keeps a model too large or there
@@ -417,8 +416,8 @@ mod tests {
 
     #[test]
     fn a_split_model_is_as_large_as_its_parts() {
-        let folder = std::env::temp_dir().join(format!("cardwave-fit-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let folder = scratch.path();
         let files = [
             ("Big-00001-of-00002.gguf", 3),
             ("Big-00002-of-00002.gguf", 4),
@@ -428,24 +427,22 @@ mod tests {
             std::fs::write(folder.join(name), vec![0; bytes]).unwrap();
         }
         let sizes = [
-            size_in(&folder, "Big-00001-of-00002.gguf"),
-            size_in(&folder, "one.gguf"),
+            size_in(folder, "Big-00001-of-00002.gguf"),
+            size_in(folder, "one.gguf"),
         ];
-        std::fs::remove_dir_all(&folder).unwrap();
         assert_eq!(sizes, [7, 5]);
     }
 
     #[test]
     fn a_file_there_under_other_letters_is_the_listed_model_downloaded() {
-        let folder = std::env::temp_dir().join(format!("cardwave-fit-case-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let folder = scratch.path();
         let first = offered().remove(0);
         std::fs::write(folder.join(first.file_name.to_lowercase()), [0]).unwrap();
         let view = Downloads::new(vec![first.clone()])
             .unwrap()
-            .list(&folder)
+            .list(folder)
             .unwrap();
-        std::fs::remove_dir_all(&folder).unwrap();
         assert_eq!(view.models.len(), 1);
         assert!(matches!(view.models[0].state, FitState::Downloaded));
     }

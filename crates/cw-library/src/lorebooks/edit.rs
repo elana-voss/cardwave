@@ -13,7 +13,7 @@
 
 use anyhow::{Context, ensure};
 use cw_ccv4::edit::Edited;
-use cw_ccv4::lore::{self, EditEntry, EntryChange, RemovedEntry, Rewritten};
+use cw_ccv4::lore::{self, EditEntry, EntryChange, RemovedEntry};
 use cw_ccv4::{Document, drafts, mapping};
 use cw_core::{Code, Fail};
 use cw_core::{NotFound, now_ms};
@@ -193,8 +193,8 @@ pub fn export(
     })
 }
 
-/// Makes an edit of a lorebook's files. `edit` is given them as they are and
-/// the lorebook in them, and answers the files as they are to be (none where
+/// Makes an edit of a lorebook's files. `edit` is given them as they are, them
+/// parsed, and the lorebook in them, and answers the files as they are to be (none where
 /// they stay as they are) and what the caller is answered. A library
 /// lorebook's is written only where it is still the one `edit` was given;
 /// where another edit came first, `edit` is asked again. `name`, where there
@@ -205,7 +205,7 @@ fn rewrite<T>(
     book: &Book,
     made: &str,
     name: Option<&str>,
-    edit: impl Fn(&[(String, String)], &str) -> anyhow::Result<(Option<Rewritten>, T)>,
+    edit: impl Fn(&Edited, &str) -> anyhow::Result<(Option<Edited>, T)>,
 ) -> anyhow::Result<T> {
     ensure!(
         drafts::made_by(made),
@@ -219,31 +219,27 @@ fn rewrite<T>(
     let id = match book {
         Book::Library(id) => id,
         Book::Card { card_id, book } => {
-            return cards::change_with(db, user, *card_id, made, |files| {
-                let reference = own_book(&Document::parse(files)?, book.as_deref())?;
-                let (rewritten, answer) = edit(files, &reference)?;
-                let edited =
-                    rewritten.map(|Rewritten { files, document }| Edited { files, document });
-                Ok((edited, answer))
+            return cards::change_with(db, user, *card_id, made, |before| {
+                let reference = own_book(&before.document, book.as_deref())?;
+                edit(before, &reference)
             });
         }
     };
     loop {
         let kept = kept(db, user, *id)?;
-        let files = lore::files_of(&kept.toml)?;
-        let before = Document::parse(&files)?;
-        let reference = lore::book(&before).context(
+        let before = Edited::read(lore::files_of(&kept.toml)?)?;
+        let reference = lore::book(&before.document).context(
             Fail::said(Code::NotReadable, "the lorebook is empty").with("what", "lorebook_empty"),
         )?;
-        let (rewritten, answer) = edit(&files, &reference)?;
+        let (rewritten, answer) = edit(&before, &reference)?;
         let written = match rewritten {
-            Some(Rewritten {
+            Some(Edited {
                 mut files,
                 document,
             }) => {
                 drafts::record(
                     &mut files,
-                    Some(&before),
+                    Some(&before.document),
                     &document,
                     made,
                     now_ms(),
@@ -282,8 +278,8 @@ pub fn change_entry_as(
     change: &EntryChange,
     made: &str,
 ) -> anyhow::Result<EditEntry> {
-    rewrite(db, user, &book.into(), made, None, |files, book| {
-        lore::change(files, book, reference, change)
+    rewrite(db, user, &book.into(), made, None, |before, book| {
+        lore::change(before, book, reference, change)
     })
 }
 
@@ -300,9 +296,10 @@ pub fn add_entry(
         Book::Library(id) => left_out(db, id)?,
         Book::Card { .. } => Default::default(),
     };
-    rewrite(db, user, &book, drafts::EDITED, None, |files, book| {
-        let (rewritten, entry) =
-            lore::add(files, book, entry, |reference| left_out.contains(reference))?;
+    rewrite(db, user, &book, drafts::EDITED, None, |before, book| {
+        let (rewritten, entry) = lore::add(before, book, entry, |reference| {
+            left_out.contains(reference)
+        })?;
         Ok((Some(rewritten), entry))
     })
 }
@@ -322,8 +319,8 @@ pub fn remove_entry(
         &book.into(),
         drafts::EDITED,
         None,
-        |files, book| {
-            let (rewritten, removed) = lore::remove(files, book, reference)?;
+        |before, book| {
+            let (rewritten, removed) = lore::remove(before, book, reference)?;
             Ok((Some(rewritten), removed))
         },
     )
@@ -343,8 +340,8 @@ pub fn restore_entry(
         &book.into(),
         drafts::EDITED,
         None,
-        |files, book| {
-            let (rewritten, entry) = lore::restore(files, book, removed)?;
+        |before, book| {
+            let (rewritten, entry) = lore::restore(before, book, removed)?;
             Ok((Some(rewritten), entry))
         },
     )
@@ -373,9 +370,9 @@ pub fn describe(
         &book,
         drafts::EDITED,
         listed_name,
-        |files, book| {
+        |before, book| {
             Ok((
-                lore::describe(files, book, name.as_deref(), description, numbers)?,
+                lore::describe(before, book, name.as_deref(), description, numbers)?,
                 (),
             ))
         },

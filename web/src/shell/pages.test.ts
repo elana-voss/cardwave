@@ -8,7 +8,6 @@ it("names a page by the start of its address that matches longest, the list of c
   expect(at("#/chats/12/tasks/3")).toEqual(["Coding task", "code"]);
   expect(at("#/library/3/lorebook.coast")).toEqual(["Lorebook", "lorebook"]);
   expect(at("#/library/3")).toEqual(["Character", "person"]);
-  expect(at("#/settings/advanced/prompts/new")).toEqual(["Prompt preset", "gear"]);
   // About is told from Settings' pages in the tabs by its own icon.
   expect(at("#/settings/about")).toEqual(["About Cardwave", "info"]);
   expect(at("#/knowledge")).toEqual(["Memories", "knowledge"]);

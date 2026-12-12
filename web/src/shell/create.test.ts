@@ -29,7 +29,7 @@ function create(open: (address: string) => View | null) {
 
 test("Create has a line for a new chat and for each thing that is imported or made, and places itself", () => {
   const { node } = create(() => null);
-  expect([...node.querySelectorAll('[role="menuitem"]')].map((line) => line.textContent)).toEqual(["New chat", "Chat without a character", "New character", "New persona", "New lorebook", "Import card", "Import lorebook"]);
+  expect([...node.querySelectorAll('[role="menuitem"]')].map((line) => line.textContent)).toEqual(["New chat", "Chat without a character", "New character", "New persona", "New lorebook", "New prompt", "Import card", "Import lorebook", "Import SillyTavern presets"]);
   // What is brought in stands under a rule.
   expect(node.querySelector("hr + [role=menuitem]")?.textContent).toBe("Import card");
   expect(node.classList.contains("float")).toBe(true);
@@ -134,9 +134,9 @@ test("Chat without a character starts a chat with nobody, and a chat that could 
   await vi.waitFor(() => expect(document.querySelector("#toast")!.textContent).toContain("The server is not reached"));
 });
 
-test("the fresh start has Create's five new things and its two imports", () => {
+test("the fresh start has Create's six new things and its three imports", () => {
   const node = freshStart(() => null);
   const [made, brought] = [...node.querySelectorAll(".lst")].map((group) => [...group.querySelectorAll("button")].map((line) => line.textContent));
-  expect(made).toEqual(["New chat", "Chat without a character", "New character", "New persona", "New lorebook"]);
-  expect(brought).toEqual(["Import card", "Import lorebook"]);
+  expect(made).toEqual(["New chat", "Chat without a character", "New character", "New persona", "New lorebook", "New prompt"]);
+  expect(brought).toEqual(["Import card", "Import lorebook", "Import SillyTavern presets"]);
 });

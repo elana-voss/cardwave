@@ -4,17 +4,18 @@
 //! `provider::images` (`api_of`, `listed`).
 //!
 //! A picture in a chat (`asked_of`, `make`, `keep`): the worker model writes
-//! its words from the character and the newest messages (without their quotes), or the user's (the
-//! Flutter app's `scene.txt`, `words.txt`); it is kept with a message whose
-//! text tells the chat model what was sent (`SENT`) in the user's words where
-//! they typed some; "Make again" asks the worker model anew of the words
-//! changed, so the character keeps their looks, for a new version (`keep_again`).
-//! A card's are those of all its chats (`of_card`); a list draws each small (`small`).
-//! ComfyUI gets its default workflow with the chosen
-//! checkpoint, 1024 by 1024, or the user's saved one (`comfy`). A card's own
-//! picture (`asked_of_card`, `make_shaped`) is asked upright (`Shape`) where
-//! the model takes that size.
+//! its words from the character and the newest messages (without their
+//! quotes), or the user's (the Flutter app's `scene.txt`, `words.txt`); it is
+//! kept with a message whose text tells the chat model what was sent (`SENT`)
+//! in the user's words where they typed some; "Make again" asks the worker
+//! model anew of the words changed, so the character keeps their looks, for a
+//! new version (`keep_again`). A card's are those of all its chats
+//! (`of_card`); a list draws each small (`small`). A card's own picture
+//! (`asked_of_card`, `make_shaped`) is asked upright (`Shape`) where the model
+//! takes that size.
 
+/// ComfyUI's pictures: its default workflow with the chosen checkpoint, or the
+/// user's saved one.
 pub mod comfy;
 pub mod graph;
 mod sdapi;
@@ -259,9 +260,7 @@ pub fn asked_of_card(card: &Value, character: &str, model: &str) -> Vec<PromptMe
 /// reasoning model's `<think>` part, the space and quotes around them, and
 /// at most `WORDS_LIMIT` characters.
 pub fn words_of(answer: &str) -> anyhow::Result<String> {
-    let answer = answer
-        .rsplit_once("</think>")
-        .map_or(answer, |(_, after)| after);
+    let answer = cw_core::without_thinking(answer);
     let answer: String = answer.trim().chars().take(WORDS_LIMIT).collect();
     let words = answer
         .trim()
@@ -282,7 +281,8 @@ pub fn words_of(answer: &str) -> anyhow::Result<String> {
 /// The shape a picture is asked in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shape {
-    /// As the model makes it by itself, mostly square: a chat's.
+    /// As the model makes it by itself, mostly square (ComfyUI's default
+    /// workflow 1024 by 1024): a chat's.
     Own,
     /// Two wide and three high, or near it, where the model is known to take
     /// such a size: a card's.
@@ -408,7 +408,7 @@ async fn made(
             }
         }
     };
-    let mime = mime_of(&data).context(
+    let mime = cw_library::picture_types::sniff(&data).context(
         Fail::said(Code::ModelAnswer, "the image model's answer is no picture")
             .with("what", "no_picture"),
     )?;
@@ -424,17 +424,6 @@ async fn fetched(url: &str) -> anyhow::Result<cw_platform::http::Response> {
         ..Default::default()
     })?;
     Ok(once.get(url).send().await?)
-}
-
-/// The type of a picture a browser shows, by its first bytes.
-fn mime_of(data: &[u8]) -> Option<&'static str> {
-    match image::guess_format(data).ok()? {
-        image::ImageFormat::Png => Some("image/png"),
-        image::ImageFormat::Jpeg => Some("image/jpeg"),
-        image::ImageFormat::WebP => Some("image/webp"),
-        image::ImageFormat::Gif => Some("image/gif"),
-        _ => None,
-    }
 }
 
 /// The body of a successful answer, or why it failed.
@@ -487,7 +476,7 @@ pub fn picture(db: &dyn Storage, user: i64, message_id: i64) -> anyhow::Result<P
     let data = db.picture(user, message_id)?;
     let data = data.ok_or(NotFound("picture"))?;
     // Only a picture is kept.
-    let mime = mime_of(&data).unwrap_or("image/png");
+    let mime = cw_library::picture_types::sniff(&data).unwrap_or("image/png");
     Ok(Picture { data, mime })
 }
 
@@ -503,7 +492,7 @@ pub fn small(_turn: thumbnails::Turn, picture: Picture, size: SmallSize) -> Pict
     });
     match made {
         Some(data) => Picture {
-            mime: mime_of(&data).unwrap_or("image/png"),
+            mime: cw_library::picture_types::sniff(&data).unwrap_or("image/png"),
             data,
         },
         None => picture,
@@ -560,7 +549,11 @@ mod tests {
             mode: None,
             library: vec![],
             others: vec!["Bo".into()],
+            cast: vec![(2, "Bo".into())],
             times: vec![],
+            speakers: vec![],
+            preset: None,
+            after_chat: String::new(),
         };
         let asked = asked_of(&inputs, None);
         let text = &asked[0].content;

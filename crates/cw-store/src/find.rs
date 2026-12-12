@@ -13,6 +13,7 @@ use rusqlite::{Connection, params, params_from_iter};
 
 use crate::cards::escape_like;
 use crate::search::{stamp_on, unread_by};
+use crate::vectors::card_pieces;
 use crate::{Db, json};
 use cw_search as search;
 
@@ -251,16 +252,9 @@ impl Storage for Db {
                 .collect::<rusqlite::Result<_>>()?;
             let stamp = stamp_on(conn, user)?;
             let vectors = self.vectors.cards(conn)?;
-            Ok(cw_search::rank(
-                vectors
-                    .values()
-                    .map(|p| (p.card, p.model.as_str(), p.embedding.as_slice())),
-                &ids,
-                &stamp,
-                query,
-            )
-            .into_iter()
-            .collect())
+            Ok(cw_search::rank(card_pieces(&vectors), &ids, &stamp, query)
+                .into_iter()
+                .collect())
         })?)
     }
 

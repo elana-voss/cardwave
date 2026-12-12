@@ -39,6 +39,7 @@ const HEADER_LIMIT: u64 = 64 * 1024;
 #[serde(rename_all = "snake_case")]
 enum Header {
     /// As it is, in hex: only read, of backups made before every one had a password.
+    /// legacy(0.1.0): remove at consolidation.
     Key(String),
     /// Sealed by a password chosen for the backup.
     Sealed(Sealed),
@@ -125,6 +126,14 @@ pub fn restore(
                     "This backup was made by a newer Cardwave. Update Cardwave to restore it.",
                 )
                 .with("what", "backup_newer")
+            } else if cw_core::failed_as(&failure, crate::schema::BELOW_FLOOR).is_some() {
+                let floor = crate::schema::FLOOR;
+                Fail::said(
+                    Code::NotReadable,
+                    format!("This backup was made by a Cardwave older than {floor}, which this version cannot read. Restore it in Cardwave {floor} first, then make a new backup there."),
+                )
+                .with("what", "backup_older")
+                .with("floor", floor)
             } else {
                 Fail::said(Code::NotReadable, "This backup is damaged.")
                     .with("what", "backup_damaged")

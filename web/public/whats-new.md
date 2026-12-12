@@ -1,3 +1,17 @@
+# 0.5.0
+
+SillyTavern presets can be imported as prompts, a card in another language can be translated when a chat opens, and characters made together follow a longer set of writing rules.
+
+- Library › Prompts lists prompts. "Import SillyTavern presets" in Create reads preset files, several at once. A prompt's entries can be switched on or off, moved, edited, added and deleted. "Default" can't be changed; duplicate it to make your own.
+- A card can have a prompt of its own, and a chat can choose one in its side panel. Every card without one goes by Default.
+- When a character's card is in another language than Cardwave's, the chat shows "This character is in [language]. Translate the card?" with "Translate" and "Not now".
+- "Make a character together" writes by a longer set of writing rules and checks each greeting for what it says you do, see, feel or say. A short game card is no longer sent to repair for its length.
+- Settings › Voices reads with Kyutai's newer Pocket TTS models for English, French, German, Italian, Portuguese and Spanish. Making a voice from a recording reminds you to use only a voice that may be copied.
+- Settings › Tools has "Names per reply" and "Send the name's tags to the AI" for the names tool.
+- When an update can't open your data, Cardwave says which version to install first. "Update anyway" leaves your data on the computer, untouched.
+- Account › Sharing says when other devices reach Cardwave without encryption.
+- Many smaller faults are fixed.
+
 # 0.4.2
 
 Lorebook entries can be kept secret from some characters, and an editing model can tighten a character's reply before it shows.

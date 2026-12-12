@@ -148,7 +148,7 @@ fn chat_completions(provider: &Provider, prompt: &[Message], request: &Request) 
         body[name] = value;
     }
     if let Some(limit) = provider.reply_limit {
-        body[limit_field(&provider.base_url)] = limit.into();
+        body[limit_field(&provider.base_url)] = provider.within_output(limit.into()).into();
     }
     if request.usage {
         body["stream_options"] = json!({ "include_usage": true });
@@ -367,5 +367,21 @@ mod tests {
         let azure = "https://mine.openai.azure.com/openai/v1";
         assert_eq!(limit_field(azure), "max_completion_tokens");
         assert_eq!(limit_field("https://openrouter.ai/api/v1"), "max_tokens");
+    }
+
+    #[test]
+    fn the_reply_limit_is_sent_within_the_models_output_limit() {
+        let mut small = provider("https://openrouter.ai/api/v1", "small");
+        (small.reply_limit, small.output_limit) = (Some(16_384), Some(8_192));
+        let request = Request::default();
+        assert_eq!(
+            chat_completions(&small, &typed(), &request)["max_tokens"],
+            8_192
+        );
+        small.output_limit = None;
+        assert_eq!(
+            chat_completions(&small, &typed(), &request)["max_tokens"],
+            16_384
+        );
     }
 }

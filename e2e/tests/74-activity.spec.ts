@@ -1,5 +1,5 @@
 import type { APIRequestContext } from "@playwright/test";
-import { expect, test } from "../test";
+import { expect, messages, send, test } from "../test";
 import { chatWith } from "../stored";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
 
@@ -28,9 +28,8 @@ test("a reply written in a chat not shown: its line has the dots, then the dot, 
   const other = await chat(request);
   await page.goto(`/#/chats/${asked}`);
   const held = api.hold(["The tide", " turns tonight."]);
-  await page.getByLabel("Message", { exact: true }).fill("Why tonight?");
-  await page.getByRole("button", { name: "Send" }).click();
-  await expect(page.locator("article.message").last()).toContainText("The tide");
+  await send(page, "Why tonight?", "button");
+  await expect(messages(page).last()).toContainText("The tide");
 
   await page.locator(`.rail-chats a[href="#/chats/${other}"]`).click();
   const line = page.locator(`.rail-chats a[href="#/chats/${asked}"]`);
@@ -43,7 +42,7 @@ test("a reply written in a chat not shown: its line has the dots, then the dot, 
   await expect(line).toHaveAttribute("aria-label", /, unread reply$/);
 
   await line.click();
-  await expect(page.locator("article.message").last()).toContainText("turns tonight.");
+  await expect(messages(page).last()).toContainText("turns tonight.");
   await expect(line.locator(".activity")).toBeHidden();
   await expect.poll(async () => (await (await request.get("/api/chats")).json()).find((one: { id: number }) => one.id === asked)?.unread).toBe(false);
 });

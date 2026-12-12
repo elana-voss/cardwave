@@ -1,5 +1,5 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
-import { button, chatPanelPart, composer, expect, test } from "../test";
+import { button, chatPanel, chatPanelPart, composer, expect, messages, say, test, toastText } from "../test";
 import { chatWith } from "../stored";
 import { ccv4File } from "../card";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
@@ -99,11 +99,6 @@ test.beforeAll(async ({ request }) => {
 });
 test.afterAll(() => provider.close());
 
-const messages = (page: Page) => page.locator(".message");
-const toast = (page: Page) => page.locator("#toast");
-/** What the notice at the window's foot says, without its button. */
-const said = (page: Page) => toast(page).locator("span");
-const panel = (page: Page) => page.getByRole("complementary", { name: "Chat details" });
 /** A part of the panel, by its name. */
 /** The lines of the panel's part "Characters", and the names in them: a line has its "…" and that menu's lines too. */
 const cast = (page: Page) => chatPanelPart(page, "Characters").locator(".item");
@@ -123,8 +118,6 @@ const NAMED = "Whoever is named replies";
 /** The menu's lines for the turn orders, which stand over those for the characters. */
 const ORDERS = [NAMED, "Each replies in turn", "A random one replies"];
 const speakers = (page: Page) => messages(page).locator(".speaker");
-/** The prompt the provider was last given, as one text. */
-const lastPrompt = () => provider.asked.at(-1)!.body.messages.map((message: { content: string }) => message.content).join("\n");
 
 /** Starts a chat with these characters, each as a card's version and its ID there, past the page. Returns its id. */
 async function start(request: APIRequestContext, ...characters: [version: number, character: Character][]): Promise<number> {
@@ -157,16 +150,6 @@ async function join(page: Page, title: string): Promise<void> {
   await expect(page.locator("dialog")).toHaveCount(0);
 }
 
-/** Sends a message and waits for the reply to it to end. */
-async function say(page: Page, text: string): Promise<void> {
-  // The reply is the second message more: before it is there, "Write again" is the one of the message before.
-  const before = await messages(page).count();
-  await composer(page).fill(text);
-  await composer(page).press("Enter");
-  await expect(messages(page)).toHaveCount(before + 2);
-  await expect(button(page, "Write again")).toBeEnabled();
-}
-
 /** Notes what the page asks a reply with, from now on. */
 function asked(page: Page): unknown[] {
   const bodies: unknown[] = [];
@@ -185,7 +168,7 @@ test("a character picked joins the chat and replies when it is its turn", async 
   await join(page, TITLES.isolde);
   // The notice says who joined, and the chat shows her: in the message field's words, among those who can be
   // picked to reply, in the panel's list, and with the lorebook her card brings.
-  await expect(said(page)).toHaveText("Isolde joined the chat.");
+  await expect(toastText(page)).toHaveText("Isolde joined the chat.");
   await expect(button(page, "Undo")).toBeVisible();
   await expect(composer(page)).toHaveAttribute("placeholder", "Message Halden, Isolde");
   await expect(replier(page)).toBeVisible();
@@ -194,7 +177,7 @@ test("a character picked joins the chat and replies when it is its turn", async 
   // The bar says who the chat is with now, under its first character's name.
   await expect(page.getByRole("heading", { level: 1 }).locator(".chat-who > *")).toHaveText(["Halden", "with Isolde"]);
   await expect(listed(page)).toHaveText(["Halden", "Isolde"]);
-  await expect(panel(page).getByRole("switch", { name: "Saltings", exact: true })).toBeChecked();
+  await expect(chatPanel(page).getByRole("switch", { name: "Saltings", exact: true })).toBeChecked();
   // She wrote no greeting.
   await expect(speakers(page)).toHaveText(["Halden"]);
   expect(await names(request, chat)).toEqual(["Halden", "Isolde"]);
@@ -206,10 +189,10 @@ test("a character picked joins the chat and replies when it is its turn", async 
   await say(page, "Who is out on the saltings?");
   expect(sent).toEqual([{}]);
   await expect(speakers(page)).toHaveText(["Halden", "You", "Isolde"]);
-  expect(lastPrompt()).toContain(ISOLDE.about);
-  expect(lastPrompt()).not.toContain(HALDEN.about);
-  expect(lastPrompt()).toContain("Halden: Halden looks up.");
-  expect(lastPrompt()).toContain("The saltings flood at the spring tide.");
+  expect(provider.lastPrompt()).toContain(ISOLDE.about);
+  expect(provider.lastPrompt()).not.toContain(HALDEN.about);
+  expect(provider.lastPrompt()).toContain("Halden: Halden looks up.");
+  expect(provider.lastPrompt()).toContain("The saltings flood at the spring tide.");
 
   // The pill is the same one still: it is not made anew while the characters and the choice stay.
   expect(await pill.evaluate((node) => node.isConnected)).toBe(true);
@@ -220,8 +203,8 @@ test("a character picked joins the chat and replies when it is its turn", async 
   await expect(button(page, "Write again")).toBeEnabled();
   await expect(speakers(page)).toHaveText(["Halden", "You", "Isolde", "Halden"]);
   expect(sent).toEqual([{}, {}]);
-  expect(lastPrompt()).toContain(HALDEN.about);
-  expect(lastPrompt()).toContain("Isolde: Echo: Who is out on the saltings?");
+  expect(provider.lastPrompt()).toContain(HALDEN.about);
+  expect(provider.lastPrompt()).toContain("Isolde: Echo: Who is out on the saltings?");
 });
 
 test("a card whose other character, of before, is in the chat still gives its own", async ({ page, request }) => {
@@ -331,12 +314,12 @@ test("a chat of several: Characters shows each one's round in speaking order and
   const band = page.locator(".chat-dock .banner");
   await expect(band).toContainText("This chat is in the Trash. Restore it to go on writing.");
   await expect(composer(page)).toBeHidden();
-  await expect(panel(page).getByText("In the Trash: restore the chat to change it.")).toBeVisible();
+  await expect(chatPanel(page).getByText("In the Trash: restore the chat to change it.")).toBeVisible();
   await expect(chatPanelPart(page, "Characters").getByRole("button", { name: "Add a character" })).toHaveCount(0);
   await band.getByRole("button", { name: "Restore" }).click();
   await expect(composer(page)).toBeVisible();
   await expect(band).toBeHidden();
-  await expect(panel(page).getByText("In the Trash: restore the chat to change it.")).toBeHidden();
+  await expect(chatPanel(page).getByText("In the Trash: restore the chat to change it.")).toBeHidden();
 });
 
 test("New chat says who the user is in it, “as” a persona, which Change picks for the chat it starts", async ({ page, request }) => {

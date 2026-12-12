@@ -108,7 +108,7 @@ a:hover,.textbtn:hover{color:var(--accent-hover)}
 .btn-bar{min-height:28px;border-radius:var(--r-md)}
 .acts .btn-icon{width:32px;min-height:32px}
 .btn.btn-fit{min-width:0}
-.item>.btn:not(.btn-icon),.item>.seg,.item>.selectbtn{width:140px;flex:none;box-sizing:border-box}
+.item>.btn:not(.btn-icon),.item>.seg,.item>.selectbtn,.item>input[type=number]{width:140px;flex:none;box-sizing:border-box}
 .btn.btn-short:not(.btn-icon){width:96px;min-width:0;flex:none}
 @media (max-width:600px){.item>.btn:not(.btn-icon){width:112px;min-width:0}}
 .textbtn{background:none;border:0;padding:0 var(--s2);min-height:32px;font:inherit;font-size:var(--fs-body);font-weight:600;color:var(--accent);cursor:pointer}

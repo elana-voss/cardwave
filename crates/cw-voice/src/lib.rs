@@ -1,13 +1,13 @@
-//! Voice: a message read aloud by Pocket TTS (Kyutai, CC BY 4.0), as the ONNX
-//! export `KevinAHM/pocket-tts-onnx` run by ONNX Runtime (`pocket.rs`).
+//! Voice: a message read aloud by Kyutai's Pocket TTS (CC BY 4.0), run by Kyutai's own code (`cw-pocket`,
+//! adapted in `pocket.rs`).
 //!
-//! Downloaded when asked (`Setup::pocket`, `download`), each file checked by size
-//! and SHA-256, into the data folder's `models/voice`: ONNX Runtime's library
-//! (`RUNTIME`), the English model (`ENGLISH`) and the recordings of `VOICES`
-//! (Kyutai's `tts-voices`, CC0 or CC BY only); a cancelled download goes on
-//! where it stopped. The native speakers' voices (`NATIVE`) are inside the
-//! program (`voices/`, `tools/voices.py`). Other languages are packs
-//! (`languages.rs`); a voice from the user's recording is `own.rs`; a reading is
+//! Downloaded when asked (`Setup::pocket`, `download`), each file checked by size and SHA-256, into the data
+//! folder's `models/voice`: English's pack (`languages::ENGLISH`) with the recordings of `VOICES` (Kyutai's
+//! `tts-voices`, CC0 or CC BY only); a cancelled download goes on where it stopped. The native speakers'
+//! voices (`NATIVE`) are inside the program (`voices/`, `tools/voices.py`). Each other language is a pack
+//! (`languages.rs`), a `Pack` holding its `Language`. `Setup::tidy` (legacy) says at the start which
+//! languages' older models (of before 228 or an earlier release) were there, for their new ones to download;
+//! an older model stays until its new one is. A voice from the user's recording is `own.rs`; a reading is
 //! sped by `Stretch`; the voices to choose are `voices.rs`; a provider's voice is `at.rs`, its model's name
 //! `cw_provider::kinds`'.
 //!
@@ -17,14 +17,13 @@
 pub mod at;
 mod languages;
 pub mod own;
-mod pieces;
 mod pocket;
-mod runtime;
 mod stretch;
 mod voices;
 
-pub use languages::LANGUAGES;
-use runtime::{RUNTIME, RUNTIME_FILE, RUNTIME_IN_PACKAGE};
+use languages::{COPY, COPY_AT};
+pub use languages::{ENGLISH, LANGUAGES, Language};
+pub use pocket::remove_left_recording;
 pub use stretch::Stretch;
 pub use voices::{Credit, Gender, NATIVE, Voice, all, find};
 pub(crate) use voices::{Recording, VOICES};
@@ -45,76 +44,36 @@ pub(crate) const LANGUAGE: &str = "English";
 
 /// The revision of `kyutai/tts-voices` the recordings are taken from.
 const VOICES_AT: &str = "323332d33f997de8394f24a193e1a76df720e01a";
-/// The revision of `KevinAHM/pocket-tts-onnx` the model is taken from.
-const MODEL_AT: &str = "58a6d00cf13d239b6748cb0769f35c580a8f606c";
 
-/// The folder of the English model, and its files the app uses: the main
-/// model, the flow and the decoder as int8, the encoder of a voice's recording
-/// and the text's as they come.
-pub(crate) const ENGLISH_DIR: &str = "english";
-const ENGLISH: &[(&str, u64, &str)] = &[
-    (
-        "bundle.json",
-        24_381,
-        "bab643150f437f37df080a710520ff39ed9ebd9a339f8ebdc739f7eddfc28b3f",
-    ),
-    (
-        "tokenizer.model",
-        59_339,
-        "d461765ae179566678c93091c5fa6f2984c31bbe990bf1aa62d92c64d91bc3f6",
-    ),
-    (
-        "bos_before_voice.npy",
-        4_224,
-        "f46edf4f7007b7ba4ea58831f49d003e59e167b4641c44bb3addfe9231a780b1",
-    ),
-    (
-        "text_conditioner.onnx",
-        16_388_344,
-        "4ecee995fb69f85c7a7493d11f7b5ee15d9950facc7ab3f5c9c49ef1e03847bb",
-    ),
-    (
-        "mimi_encoder.onnx",
-        39_768_446,
-        "853e2ca623b8782d94c3745ec6133bfdff7ce33d9b11128bd29ea03f28d76e3d",
-    ),
-    (
-        "flow_lm_main_int8.onnx",
-        76_341_079,
-        "f9bd8106b79a0192c1c43399ab938fb24900a95c1c599870d75a884e99000116",
-    ),
-    (
-        "flow_lm_flow_int8.onnx",
-        9_962_530,
-        "3dd781ee5abee9e195320bf0106bebd6372a852b3b36352524ee78b40554635d",
-    ),
-    (
-        "mimi_decoder_int8.onnx",
-        22_684_077,
-        "3630450a3297a101792a6ac66619ebc70ab916b265e6220c2afaef8b1673f925",
-    ),
-];
-
-/// What the voice downloads, and what speaks: `parts` with English, and
-/// each other language's pack.
+/// What the voice downloads, and what speaks: English's pack with the `recordings` of the shipped voices it
+/// downloads (one download), and each other language's pack.
 #[derive(Clone, Debug)]
 pub struct Setup {
-    pub parts: Vec<Part>,
+    english: Pack,
+    recordings: Vec<Part>,
     pub languages: Vec<Pack>,
     pub speaker: Speaker,
 }
 
-/// A language's model: its id (its folder in the voice's), its name, the code
-/// "Language the AI writes in" tells it by, and its files.
+/// A language's model: the language (its id, name, the code "Language the AI writes in" tells it by and its
+/// config), its folder in the voice's, and its files.
 #[derive(Clone, Debug)]
 pub struct Pack {
-    pub id: String,
-    pub name: String,
-    pub code: String,
+    pub language: &'static Language,
+    pub dir: String,
     pub parts: Vec<Part>,
 }
 
 impl Pack {
+    /// The model of `language`, from the copy, in its folder.
+    fn of(language: &'static Language) -> Self {
+        Self {
+            language,
+            dir: language.dir(),
+            parts: model_parts(language),
+        }
+    }
+
     /// What it downloads, in bytes.
     pub fn size(&self) -> u64 {
         size_of(&self.parts)
@@ -135,122 +94,219 @@ pub enum Speaker {
     Tone,
 }
 
+/// The files of `language`'s model, from the copy, in its folder.
+fn model_parts(language: &Language) -> Vec<Part> {
+    let dir = language.dir();
+    language
+        .files
+        .iter()
+        .map(|(at, size, sha256)| Part {
+            file: ModelFile {
+                url: format!("https://huggingface.co/{COPY}/resolve/{COPY_AT}/{at}"),
+                size: *size,
+                sha256: (*sha256).into(),
+            },
+            path: format!("{dir}/{}", file_name(at)),
+        })
+        .collect()
+}
+
+/// The last part of the path `at`.
+fn file_name(at: &str) -> &str {
+    at.rsplit('/').next().unwrap_or(at)
+}
+
+/// The files of a model the voice kept before 228 (the ONNX export), in a folder named by the language's
+/// id. legacy(0.4.2): remove at consolidation.
+const BEFORE_228_FILES: &[&str] = &[
+    "bundle.json",
+    "tokenizer.model",
+    "bos_before_voice.npy",
+    "text_conditioner.onnx",
+    "mimi_encoder.onnx",
+    "flow_lm_main_int8.onnx",
+    "flow_lm_flow_int8.onnx",
+    "mimi_decoder_int8.onnx",
+];
+
+/// ONNX Runtime's files of before 228, its download's zip and part too.
+/// legacy(0.4.2): remove at consolidation.
+const RUNTIME_FILES: &[&str] = &[
+    "onnxruntime.dll",
+    "onnxruntime.zip",
+    "onnxruntime.part",
+    "libonnxruntime.so",
+    "libonnxruntime.zip",
+    "libonnxruntime.part",
+];
+
 impl Setup {
     /// Pocket TTS in English, with the voices of `VOICES`.
     pub fn pocket() -> Self {
-        let file = |url: String, size, sha256: &str| ModelFile {
-            url,
-            size,
-            sha256: sha256.into(),
-        };
-        let mut parts = vec![Part {
-            file: file(RUNTIME.0.into(), RUNTIME.1, RUNTIME.2),
-            path: RUNTIME_FILE.into(),
-            unpack: Some(RUNTIME_IN_PACKAGE.into()),
-        }];
-        parts.extend(ENGLISH.iter().map(|(name, size, sha256)| Part {
-            file: file(
-                format!("https://huggingface.co/KevinAHM/pocket-tts-onnx/resolve/{MODEL_AT}/onnx/english_2026-04/{name}"),
-                *size,
-                sha256,
-            ),
-            path: format!("{ENGLISH_DIR}/{name}"),
-            unpack: None,
-        }));
-        parts.extend(VOICES.iter().filter_map(|voice| match voice.recording {
-            Recording::Fetched {
-                file: at,
-                size,
-                sha256,
-            } => Some(Part {
-                file: file(
-                    format!("https://huggingface.co/kyutai/tts-voices/resolve/{VOICES_AT}/{at}"),
+        let recordings = VOICES
+            .iter()
+            .filter_map(|voice| match voice.recording {
+                Recording::Fetched {
+                    file: at,
                     size,
                     sha256,
-                ),
-                path: recording(voice),
-                unpack: None,
-            }),
-            Recording::Shipped { .. } => None,
-        }));
-        let languages = LANGUAGES
-            .iter()
-            .map(|language| Pack {
-                id: language.id.into(),
-                name: language.name.into(),
-                code: language.code.into(),
-                parts: language
-                    .files
-                    .iter()
-                    .map(|(name, size, sha256)| Part {
-                        file: file(
-                            format!("https://huggingface.co/KevinAHM/pocket-tts-onnx/resolve/{MODEL_AT}/onnx/{}/{name}", language.source),
-                            *size,
-                            sha256,
+                } => Some(Part {
+                    file: ModelFile {
+                        url: format!(
+                            "https://huggingface.co/kyutai/tts-voices/resolve/{VOICES_AT}/{at}"
                         ),
-                        path: format!("{}/{name}", language.id),
-                        unpack: None,
-                    })
-                    .collect(),
+                        size,
+                        sha256: sha256.into(),
+                    },
+                    path: recording(voice),
+                }),
+                Recording::Shipped { .. } => None,
             })
             .collect();
         Self {
-            parts,
-            languages,
+            english: Pack::of(&ENGLISH),
+            recordings,
+            languages: LANGUAGES.iter().map(Pack::of).collect(),
             speaker: Speaker::Pocket,
         }
     }
 
     /// The tests' stand-in: `file` alone is downloaded, for English and for
-    /// each language, and a tone speaks.
+    /// each language (in its folder `<id>-test`), and a tone speaks.
     pub fn stand_in(file: ModelFile) -> Self {
-        let part = |path: String| Part {
-            file: file.clone(),
-            path,
-            unpack: None,
+        let pack = |language: &'static Language| {
+            let dir = format!("{}-test", language.id);
+            Pack {
+                language,
+                parts: vec![Part {
+                    file: file.clone(),
+                    path: format!("{dir}/stand-in"),
+                }],
+                dir,
+            }
         };
         Self {
-            parts: vec![part("stand-in".into())],
-            languages: LANGUAGES
-                .iter()
-                .map(|language| Pack {
-                    id: language.id.into(),
-                    name: language.name.into(),
-                    code: language.code.into(),
-                    parts: vec![part(format!("{}/stand-in", language.id))],
-                })
-                .collect(),
+            english: pack(&ENGLISH),
+            recordings: Vec::new(),
+            languages: LANGUAGES.iter().map(pack).collect(),
             speaker: Speaker::Tone,
         }
     }
 
-    /// The language of `id`, if the voice has it.
+    /// The language of `id` other than English, if the voice has it.
     pub fn language(&self, id: &str) -> Option<&Pack> {
-        self.languages.iter().find(|pack| pack.id == id)
+        self.languages.iter().find(|pack| pack.language.id == id)
     }
 
-    /// The folder of the model a text is read with, of the language `code`
-    /// where it is downloaded, else English's; with the language's name and code.
-    pub fn reads_in(&self, folder: &Path, code: &str) -> (&str, &str, &str) {
-        match self
-            .languages
+    /// English's pack, then each other language's.
+    fn packs(&self) -> impl Iterator<Item = &Pack> {
+        std::iter::once(&self.english).chain(&self.languages)
+    }
+
+    /// The pack of the language `id`, English's too.
+    fn pack(&self, id: &str) -> Option<&Pack> {
+        self.packs().find(|pack| pack.language.id == id)
+    }
+
+    /// What the download of the language `id` holds, if the voice has it: its model,
+    /// and for English the recordings too.
+    pub fn parts_of(&self, id: &str) -> Option<Vec<Part>> {
+        let mut parts = self.pack(id)?.parts.clone();
+        if id == self.english.language.id {
+            parts.extend(self.recordings.iter().cloned());
+        }
+        Some(parts)
+    }
+
+    /// The language a text is read in: that of `code` where it is downloaded, else English.
+    pub fn reads_in(&self, folder: &Path, code: &str) -> &'static Language {
+        self.languages
             .iter()
-            .find(|pack| pack.code == code && pack.ready(folder))
-        {
-            Some(pack) => (&pack.id, &pack.name, &pack.code),
-            None => (ENGLISH_DIR, LANGUAGE, "en"),
+            .find(|pack| pack.language.code == code && pack.ready(folder))
+            .map_or(&ENGLISH, |pack| pack.language)
+    }
+
+    /// What English's download holds, in bytes.
+    pub fn size(&self) -> u64 {
+        size_of(&self.english.parts) + size_of(&self.recordings)
+    }
+
+    /// Whether every file of English's download is there.
+    pub fn ready(&self, folder: &Path) -> bool {
+        ready_in(&self.english.parts, folder) && ready_in(&self.recordings, folder)
+    }
+
+    /// At the start: takes away ONNX Runtime's files of before 228, and an older model (of before 228 or an
+    /// earlier release, `old_dirs`) whose language's own is there or which was never whole; answers the id
+    /// of each language whose older model was whole and own is not there, for its files to download by
+    /// themselves. That older model stays until they have (`forget_old`).
+    /// legacy(0.4.2): remove at consolidation.
+    pub fn tidy(&self, folder: &Path) -> std::io::Result<Vec<String>> {
+        for name in RUNTIME_FILES {
+            match std::fs::remove_file(folder.join(name)) {
+                Err(failure) if failure.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(failure);
+                }
+                _ => {}
+            }
+        }
+        let mut had = Vec::new();
+        for pack in self.packs() {
+            let id = pack.language.id;
+            let old = old_dirs(folder, id, &pack.dir)?;
+            let names: Vec<&str> = (pack.parts.iter())
+                .map(|part| file_name(&part.path))
+                .collect();
+            let whole = |path: &PathBuf| {
+                // A folder named by the id alone is of before 228. legacy(0.4.2): remove at consolidation.
+                let names = if path.ends_with(id) {
+                    BEFORE_228_FILES
+                } else {
+                    &names[..]
+                };
+                names.iter().all(|name| path.join(name).is_file())
+            };
+            if !pack.ready(folder) && old.iter().any(whole) {
+                had.push(id.to_string());
+            } else {
+                remove_all(&old)?;
+            }
+        }
+        Ok(had)
+    }
+
+    /// Takes away the folders of an older model of the language `id` than its own: once its own is there,
+    /// or the user cancelled or removed it. legacy(0.4.2): remove at consolidation.
+    pub fn forget_old(&self, folder: &Path, id: &str) -> std::io::Result<()> {
+        match self.pack(id) {
+            Some(pack) => remove_all(&old_dirs(folder, id, &pack.dir)?),
+            None => Ok(()),
         }
     }
+}
 
-    /// What all of it downloads, in bytes.
-    pub fn size(&self) -> u64 {
-        size_of(&self.parts)
+/// The folders in `folder` of an older model of the language `id` than the one in `dir`: of before 228
+/// named `id`, of an earlier release `<id>-<start of its SHA-256>`. legacy(0.4.2): remove at consolidation.
+fn old_dirs(folder: &Path, id: &str, dir: &str) -> std::io::Result<Vec<PathBuf>> {
+    let entries = match std::fs::read_dir(folder) {
+        Err(failure) if failure.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        entries => entries?,
+    };
+    let mut old = Vec::new();
+    for entry in entries {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let of_id = name == id || name.starts_with(&format!("{id}-"));
+        if of_id && name != dir && entry.file_type()?.is_dir() {
+            old.push(entry.path());
+        }
     }
+    Ok(old)
+}
 
-    /// Whether every file is there.
-    pub fn ready(&self, folder: &Path) -> bool {
-        ready_in(&self.parts, folder)
-    }
+/// Removes each folder of `dirs` with what it holds.
+fn remove_all(dirs: &[PathBuf]) -> std::io::Result<()> {
+    dirs.iter().try_for_each(std::fs::remove_dir_all)
 }
 
 /// Where the voice's files are kept in the data folder.
@@ -276,11 +332,20 @@ pub trait Speak: Send {
     ) -> anyhow::Result<()>;
 }
 
-/// What `setup` speaks with in the language of the folder `language`, its
-/// files in `folder`.
-pub fn load(setup: &Setup, folder: &Path, language: &str) -> anyhow::Result<Box<dyn Speak>> {
+/// What `setup` speaks with in the language `id` (as `Setup::reads_in` answers it), its files in `folder`.
+pub fn load(setup: &Setup, folder: &Path, id: &str) -> anyhow::Result<Box<dyn Speak>> {
     Ok(match setup.speaker {
-        Speaker::Pocket => Box::new(pocket::Pocket::load(folder, language)?),
+        Speaker::Pocket => {
+            let pack = (setup.pack(id))
+                .ok_or_else(|| anyhow::anyhow!("the voice has no language {id}"))?;
+            let file = |at: usize| folder.join(&pack.parts[at].path);
+            Box::new(pocket::Pocket::load(
+                folder,
+                pack.language.config,
+                &file(0),
+                &file(1),
+            )?)
+        }
         Speaker::Tone => Box::new(Tone),
     })
 }
@@ -486,18 +551,85 @@ pub fn resample(samples: &[f32], from: u32, to: u32) -> Vec<f32> {
 
 #[cfg(test)]
 mod tests {
-    /// ONNX Runtime comes as this system's library, from this system's package.
+    use super::*;
+
+    /// Each model's files lie in a folder of their own, named by the model, never in a folder of before 228.
     #[test]
-    fn the_runtime_is_this_systems_library() {
-        let setup = super::Setup::pocket();
-        let runtime = &setup.parts[0];
-        let (name, package) = if cfg!(windows) {
-            ("onnxruntime.dll", "win_amd64.whl")
-        } else {
-            ("libonnxruntime.so", "manylinux_2_28_x86_64.whl")
-        };
-        assert_eq!(runtime.path, name);
-        assert!(runtime.unpack.as_deref().unwrap().contains(name));
-        assert!(runtime.file.url.ends_with(package), "{}", runtime.file.url);
+    fn each_model_has_a_folder_of_its_own() {
+        let setup = Setup::pocket();
+        let mut dirs = vec![setup.english.dir.clone()];
+        dirs.extend(setup.languages.iter().map(|pack| pack.dir.clone()));
+        for (dir, pack) in dirs.iter().zip(setup.packs()) {
+            assert!(
+                pack.parts
+                    .iter()
+                    .all(|part| part.path.starts_with(&format!("{dir}/")))
+            );
+        }
+        for dir in &dirs {
+            assert!(setup.packs().all(|pack| pack.language.id != *dir), "{dir}");
+            assert_eq!(
+                dirs.iter().filter(|other| *other == dir).count(),
+                1,
+                "{dir}"
+            );
+        }
+    }
+
+    /// Writes each of `names` into `folder`'s `dir`.
+    fn files(folder: &Path, dir: &str, names: &[&str]) {
+        std::fs::create_dir_all(folder.join(dir)).unwrap();
+        for name in names {
+            std::fs::write(folder.join(dir).join(name), b"old").unwrap();
+        }
+    }
+
+    /// An older model stays until its new one is there (an offline start loses nothing): a whole one of
+    /// before 228 or of a later release is named for its new files to download; a cancelled one goes, as do
+    /// ONNX Runtime's files; what else is there stays.
+    #[test]
+    fn tidy_keeps_an_old_model_until_its_new_one_is_there() {
+        let scratch = tempfile::tempdir().unwrap();
+        let folder = scratch.path().to_path_buf();
+        let setup = Setup::pocket();
+        files(&folder, "german", BEFORE_228_FILES);
+        files(&folder, "italian", &BEFORE_228_FILES[..3]);
+        files(
+            &folder,
+            "english-0000aaaa",
+            &["model.safetensors", "tokenizer.model"],
+        );
+        files(&folder, "french-0000aaaa", &["model.safetensors"]);
+        files(&folder, "voices", &["alba.wav"]);
+        for name in ["onnxruntime.dll", "onnxruntime.zip", "onnxruntime.part"] {
+            std::fs::write(folder.join(name), b"old").unwrap();
+        }
+
+        for _start in 0..2 {
+            assert_eq!(setup.tidy(&folder).unwrap(), ["english", "german"]);
+            assert!(folder.join("german").exists() && folder.join("english-0000aaaa").exists());
+        }
+        for gone in [
+            "italian",
+            "french-0000aaaa",
+            "onnxruntime.dll",
+            "onnxruntime.zip",
+            "onnxruntime.part",
+        ] {
+            assert!(!folder.join(gone).exists(), "{gone}");
+        }
+
+        // German's new model came: its old one goes; English's goes once its download asks it to.
+        for part in &setup.language("german").unwrap().parts {
+            files(
+                &folder,
+                part.path.split('/').next().unwrap(),
+                &[file_name(&part.path)],
+            );
+        }
+        assert_eq!(setup.tidy(&folder).unwrap(), ["english"]);
+        assert!(!folder.join("german").exists());
+        setup.forget_old(&folder, "english").unwrap();
+        assert!(!folder.join("english-0000aaaa").exists() && folder.join("voices").exists());
     }
 }

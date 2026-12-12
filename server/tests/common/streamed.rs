@@ -1,6 +1,6 @@
 //! The stand-in model server of the reply tests (`generate.rs`, `generate_lore.rs`):
 //! `Provider` hands each request for a reply to the test, which writes the
-//! answer piece by piece (`says`, then `DONE`), and answers the memory's helper
+//! answer piece by piece (`says`, then `DONE`) or whole (`answers`), and answers the memory's helper
 //! itself with nothing found; `follow` reads a reply's events to its end.
 
 use std::convert::Infallible;
@@ -96,10 +96,7 @@ impl Provider {
             if !has(&asked.body["messages"], TITLE) {
                 return asked;
             }
-            asked
-                .answer
-                .send([says("A chat").as_slice(), DONE].concat())
-                .unwrap();
+            answers(asked, "A chat");
         }
     }
 
@@ -109,6 +106,14 @@ impl Provider {
             .expect("the provider was not asked")
             .unwrap()
     }
+}
+
+/// Answers the request with `text`, streamed whole.
+pub fn answers(asked: Asked, text: &str) {
+    asked
+        .answer
+        .send([says(text).as_slice(), DONE].concat())
+        .unwrap();
 }
 
 /// One piece of a streamed reply, as OpenAI's API sends it.
@@ -156,7 +161,7 @@ pub async fn generate(server: &Server, chat: &str, how: Value) -> (u16, Value) {
 /// Follows a reply to its end, as a page does: every piece has to start where
 /// the text so far ends. Returns the text and the event that ended the reply.
 /// What the test changed itself over HTTP before (a lorebook, the provider, a card) is
-/// told on the socket too, and passed by.
+/// told on the socket too, and passed by, as is a NODES turn kept (`nodes_kept`).
 pub async fn follow(socket: &mut Socket, so_far: &str) -> (String, Value) {
     let mut text = so_far.to_string();
     loop {
@@ -168,7 +173,7 @@ pub async fn follow(socket: &mut Socket, so_far: &str) -> (String, Value) {
             }
             "reply_ended" => return (text, event),
             "lorebook" | "presets" | "provider" | "card" | "trash" | "settings" | "personas"
-            | "chat" | "messages" | "search" => {}
+            | "chat" | "messages" | "search" | "nodes_kept" => {}
             other => panic!("unexpected event {other}"),
         }
     }
@@ -194,13 +199,11 @@ pub async fn written(
     let (status, message) = generate(server, chat, how).await;
     assert_eq!(status, 202, "{message}");
     let asked = provider.next().await;
-    asked
-        .answer
-        .send([says("The causeway floods.").as_slice(), DONE].concat())
-        .unwrap();
+    let prompt = asked.body["messages"].clone();
+    answers(asked, "The causeway floods.");
     let (_, ended) = follow(socket, "").await;
     assert_eq!(ended["message"]["lore"], message["lore"]);
-    (message["lore"].clone(), asked.body["messages"].clone())
+    (message["lore"].clone(), prompt)
 }
 
 /// The text of the last message of a prompt.

@@ -53,6 +53,15 @@ names: boolean,
  */
 excluded_names: string, 
 /**
+ * The most names the names tool gives in one reply.
+ */
+names_per_reply: number, 
+/**
+ * Whether the names tool's answer carries the name's tags, off until
+ * switched on (the extension's `sendTags`, 0.5.1).
+ */
+send_tags: boolean, 
+/**
  * The folder of files and commands, as the user gave it.
  */
 folder: string | null, };

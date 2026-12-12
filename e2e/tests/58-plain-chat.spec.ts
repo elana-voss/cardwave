@@ -1,10 +1,10 @@
-import { expect, test } from "../test";
+import { composer, expect, messages, send, test } from "../test";
 import { picture, stopClock } from "../pictures";
 
 // Chat without a character (board "Chat without a character"): Create's line starts a chat with the AI itself,
 // "New chat" until the pretend model (crates/cw-provider/src/pretend.rs) names it after its first reply, which
 // stands under the model's name with the robot round; the header has the model's name under the title, the field
-// says "Message", the user writes as the account (by its name), the side panel has no persona, prompt preset or
+// says "Message", the user writes as the account (by its name), the side panel has no persona or
 // lorebooks, and "+" no "Add a character"; Settings holds the one text such a chat's AI is told. The picture
 // (1440 px, light) is of the chat once named.
 
@@ -23,10 +23,8 @@ test("Chat without a character is the AI itself, and the chat names itself after
   await expect(page).toHaveURL(/#\/chats\/\d+$/);
   await expect(page.locator(".chat-bar h1 .chat-who > span").first()).toHaveText("New chat");
   await expect(page.locator(".chat-bar h1 .meta")).toHaveText("pretend-chat");
-  const composer = page.getByLabel("Message", { exact: true });
-  await expect(composer).toHaveAttribute("placeholder", "Message");
+  await expect(composer(page)).toHaveAttribute("placeholder", "Message");
   await expect(page.getByLabel("Persona", { exact: true })).toBeHidden();
-  await expect(page.getByLabel("Prompt preset", { exact: true })).toBeHidden();
   await expect(page.getByRole("heading", { name: "Lorebooks" })).toBeHidden();
   await page.getByRole("button", { name: "Attach, or let the AI write" }).click();
   // Write for me, Improve and Make a picture need a character: not there, rather than grey with no reason.
@@ -37,10 +35,9 @@ test("Chat without a character is the AI itself, and the chat names itself after
   await expect(page.getByRole("menuitem", { name: "Add a character" })).toBeHidden();
   await page.keyboard.press("Escape");
 
-  await composer.fill("Plan a weekend in Lisbon.");
-  await composer.press("Enter");
-  await expect(page.locator(".message").first().locator(".speaker")).toHaveText("local");
-  const reply = page.locator(".message").last();
+  await send(page, "Plan a weekend in Lisbon.");
+  await expect(messages(page).first().locator(".speaker")).toHaveText("local");
+  const reply = messages(page).last();
   await expect(reply.locator(".text")).toHaveText(REPLY);
   await expect(reply.locator(".speaker")).toHaveText("AI");
   await expect(reply.locator(".avatar.ai svg")).toBeVisible();

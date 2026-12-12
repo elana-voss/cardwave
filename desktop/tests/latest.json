@@ -1,0 +1,11 @@
+{
+  "version": "0.6.0",
+  "notes": "What is new.",
+  "floor": "0.5.0",
+  "pub_date": "2026-12-08T00:00:00Z",
+  "platforms": {
+    "windows-x86_64": { "signature": "minisign", "signature_mldsa87": "", "url": "https://example.org/Cardwave_0.6.0_x64-setup.exe" },
+    "linux-x86_64-appimage": { "signature": "minisign of the AppImage", "signature_mldsa87": "", "url": "https://example.org/Cardwave_0.6.0_amd64.AppImage" },
+    "linux-x86_64-deb": { "signature": "minisign of the deb", "signature_mldsa87": "", "url": "https://example.org/Cardwave_0.6.0_amd64.deb" }
+  }
+}

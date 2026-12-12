@@ -1,21 +1,14 @@
 // The message field and what stands with it: the "+" ("Add or write": Write for me, Improve, Make a picture, Attach
-// picture or document, Add a character, Start a coding task; most with a grey line saying what it does), the microphone
-// while dictation is set up (dictate.ts), Send, grey while there is nothing to send and Stop while something is written, and
-// over the field the pill "Who replies" of a chat of several characters, with the turn orders, "Always" a character,
-// and "Keep replying by themselves", and the tiles of what waits attached for the next message, each with its ×; inside
-// the box above the field the quote waiting for the next message (quote.ts), with which Send stays off until words are
-// typed or something is attached; it is kept with the unsaved text and goes once its message is sent.
-// What is attached goes to the server at once and waits there (`s.attached`), and comes back on opening the chat; a message of attachments alone is sent.
+// picture or document, Add a character, Start a coding task; most with a grey line saying what it does), the
+// microphone while dictation is set up (dictate.ts), Send, grey while there is nothing to send and Stop while
+// something is written, and over the field the pill "Who replies" of a chat of several characters, with the turn
+// orders, "Always" a character, and "Keep replying by themselves", and the tiles of what waits attached for the next
+// message, each with its ×; inside the box above the field the quote waiting for the next message (quote.ts), with
+// which Send stays off until words are typed or something is attached; it is kept with the unsaved text and goes once
+// its message is sent. What is attached goes to the server at once and waits there (`s.attached`), and comes back on
+// opening the chat; a message of attachments alone is sent.
 //
 // "Write for me" and a message's Continue are steered by the field's words, which are sent as no message (C7).
-//
-// Traps: the lines of "+" that write can be picked only while nothing is written, set at each drawing and as the
-// field's words change (`offer`); the coding team works on this computer's files, so its line is that account's
-// alone, and only in a chat without a character or in the Assistant mode (`codingOffered`). Pill and menu of who replies are made anew only when what they
-// say changes, as an open menu would close. What is typed and not sent is kept as the field's unsaved text
-// (`typed`, ../unsaved.ts) and comes back when the chat is opened again. The field takes words while a reply
-// arrives; only Send waits, being Stop meanwhile, and Enter sends nothing: the line under the box (`waitLine`) says why
-// until the reply ends or is stopped.
 import type { Attachment } from "../api/generated/Attachment";
 import { setOff } from "../off";
 import type { MessageView } from "../api/generated/MessageView";
@@ -30,7 +23,7 @@ import { menuOn, showLine, type MenuItem } from "../dialogs";
 import { icon } from "../icons";
 import { dictateButton } from "./dictate";
 import { attachmentNode } from "./pictures";
-import { act, busy, failed, idle, load, newest, reply, show, startDrafting, stop, toBottom, took, type Drafting, type Screen } from "./screen";
+import { act, busy, failed, idle, load, newest, reply, setCast, show, startDrafting, stop, toBottom, took, type Drafting, type Screen } from "./screen";
 import { canTalk, halt, talkOn } from "./talk";
 import { forget, keep, kept } from "../unsaved";
 import { drawStrip, keepQuote, keptQuote, quoteStrip } from "./quote";
@@ -71,6 +64,15 @@ export interface Composer {
   strip: HTMLElement;
 }
 
+/**
+ * Traps: the lines of "+" that write can be picked only while nothing is written, set at each drawing and as the
+ * field's words change (`offer`); the coding team works on this computer's files, so its line is that account's alone,
+ * and only in a chat without a character or in the Assistant mode (`codingOffered`). Pill and menu of who replies are
+ * made anew only when what they say changes, as an open menu would close. What is typed and not sent is kept as the
+ * field's unsaved text (`typed`, ../unsaved.ts) and comes back when the chat is opened again. The field takes words
+ * while a reply arrives; only Send waits, being Stop meanwhile, and Enter sends nothing: the line under the box
+ * (`waitLine`) says why until the reply ends or is stopped.
+ */
 export function composer(s: Screen): Composer {
   const primary = el("button", { type: "submit", className: "send" });
   const replier = el("div", { className: "replier", hidden: true });
@@ -203,7 +205,7 @@ function offer(s: Screen, c: Composer): void {
   c.pictureLine.off = c.writeLine.off;
   // Send is grey while there is nothing to send, a quote alone being nothing; Stop never is.
   const nothing = !busy(s) && s.drafting === null && !sendable(s);
-  setOff(c.primary, nothing ? (s.quote ? wording("composer-write-a-message-to-go") : wording("off-message-first")) : null);
+  setOff(c.primary, s.translating ? wording("off-wait") : nothing ? (s.quote ? wording("composer-write-a-message-to-go") : wording("off-message-first")) : null);
 }
 
 /** Draws the field, Send or Stop with its tooltip, and the pill of who replies. */
@@ -309,10 +311,11 @@ function drawReplier(s: Screen, c: Composer): void {
  */
 const join = (s: Screen, cardId: number, character: string) =>
   act(s, async () => {
-    s.view = await addCharacter(s.chatId, { card_id: cardId, character });
-    const joined = s.view.characters.at(-1)!;
+    const view = await addCharacter(s.chatId, { card_id: cardId, character });
+    await setCast(s, view);
+    const joined = view.characters.at(-1)!;
     announce(wording("composer-joined-the-chat", { name: joined.name }), async () => {
-      s.view = await removeCharacter(joined.id);
+      await setCast(s, await removeCharacter(joined.id));
       s.render();
     });
   });

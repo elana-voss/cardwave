@@ -72,6 +72,9 @@ function told(args: Args): Record<string, FluentVariable> {
 /** The language in use, by its code. */
 export const language = () => now.locales[0];
 
+/** `text` with its first letter in upper case, in the language in use: a line that begins a sentence (format.ts re-exports it). */
+export const capital = (text: string) => text.charAt(0).toLocaleUpperCase(language()) + text.slice(1);
+
 /** A label as it stands inside a sentence: lowercased, but as written in German, whose nouns are capitalised. */
 export const midSentence = (label: string) => (language() === "de" ? label : label.toLocaleLowerCase(language()));
 
@@ -132,7 +135,7 @@ export function languageName(code: string, fallback: string, inSentence = false)
   try {
     const name = new Intl.DisplayNames(language(), { type: "language", fallback: "none" }).of(code);
     if (name && inSentence) return name;
-    if (name) return name.charAt(0).toLocaleUpperCase(language()) + name.slice(1);
+    if (name) return capital(name);
   } catch {
     // A code Intl cannot read is named by the fallback.
   }

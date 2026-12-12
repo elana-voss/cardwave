@@ -12,14 +12,16 @@
 //! `clear`), and new questions append, so the log is not always in asked order.
 //! A question a model words is asked in the step's language (`in_language`); English
 //! keeps the prompt as it was.
-//! Trap: a probe is told by `Entry::probe`, never by its slot's ending: the Cloud's
-//! model names slots.
+//! Trap: a probe is told by `Entry::probe`, never by its slot's ending: the Cloud's model names slots.
 
+mod acts;
 pub mod cloud;
-mod craft;
+pub(crate) mod craft;
 pub mod gender;
 pub mod hybrid;
+mod passive;
 pub mod private;
+mod prose;
 pub mod readback;
 pub mod shown;
 pub mod texts;
@@ -29,9 +31,15 @@ pub mod writer;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_acts;
+#[cfg(test)]
 mod tests_craft;
 #[cfg(test)]
+mod tests_dropping;
+#[cfg(test)]
 mod tests_gender;
+#[cfg(test)]
+mod tests_prose;
 #[cfg(test)]
 mod tests_readback;
 #[cfg(test)]

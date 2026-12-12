@@ -326,6 +326,10 @@ card-pictures-show-all = सभी तस्वीरें दिखाएँ
 ## importing (library/importing.ts)
 
 importing-why = क्यों?
+importing-prompts-done = { $failed ->
+    [0] { $count } प्रॉम्प्ट आयात हुए
+   *[other] { $count } प्रॉम्प्ट: { $imported } आयात हुए, { $failed } विफल
+}
 
 ## lorebook-entry (lorebook/lorebook-entry.ts)
 
@@ -368,6 +372,7 @@ list-screen-last-seen = { $about }: { $at }
 list-screen-chats = चैट
 list-screen-lorebooks = लोरबुक
 list-screen-personas = पर्सोना
+list-screen-prompts = प्रॉम्प्ट
 
 sort-filter-sort-and-filter = क्रम और फ़िल्टर
 sort-filter-sort = क्रम
@@ -444,6 +449,11 @@ importing-some = { $kind ->
         [0] कोई लोरबुक नहीं
         [one] { $count } लोरबुक
        *[other] { $count } लोरबुक
+    }
+    [prompt] { $count ->
+        [0] कोई प्रॉम्प्ट नहीं
+        [one] { $count } प्रॉम्प्ट
+       *[other] { $count } प्रॉम्प्ट
     }
    *[file] { $count ->
         [0] कोई फ़ाइल नहीं
@@ -666,6 +676,102 @@ lorebooks-used-by-in-chats = { $names } इसका उपयोग करत�
    *[other] { $count } चैट में
 }
 lorebooks-not-used = अभी उपयोग नहीं हुआ
+prompts-default = डिफ़ॉल्ट
+prompts-default-line = कार्ड के अपने टेक्स्ट अपने सामान्य क्रम में · बिना प्रॉम्प्ट वाला हर कार्ड इसी से चलता है
+prompt-card-about = इस किरदार की चैट में AI को क्या दिया जाता है, और किस क्रम में
+prompt-open = “{ $name }” खोलें
+prompts-entries-on = { $count } में से { $on } प्रविष्टियाँ चालू
+prompts-used-by = { $count ->
+    [0] किसी कार्ड में इस्तेमाल नहीं
+    [one] { $count } कार्ड में इस्तेमाल
+   *[other] { $count } कार्ड में इस्तेमाल
+}
+prompts-delete-ask = “{ $name }” हटाएँ?
+prompts-delete-ask-cards = “{ $name }” हटाएँ? { $count ->
+    [one] इसका { $count } कार्ड तब से डिफ़ॉल्ट से चलेगा।
+   *[other] इसके { $count } कार्ड तब से डिफ़ॉल्ट से चलेंगे।
+}
+prompts-deleted = “{ $name }” हटाया गया।
+prompts-only-default = SillyTavern प्रीसेट इम्पोर्ट करें, हर एक की JSON फ़ाइल, कई एक साथ, या अपना खुद का बनाएँ।
+prompts-couldnt-load = आपके प्रॉम्प्ट लोड नहीं हो सके।
+prompts-search = प्रॉम्प्ट खोजें
+prompts-name-or-entry = नाम या प्रविष्टि
+prompts-prefer-prompt = AI के लिए कार्ड के निर्देश प्राथमिक रखें
+prompts-prefer-instructions = नवीनतम संदेशों के बाद कार्ड के निर्देश प्राथमिक रखें
+prompts-prefer-hint = जहाँ कार्ड में ये हों, वे प्रॉम्प्ट वालों की जगह लेते हैं
+prompts-came = { $count ->
+    [one] { $count } प्रविष्टि
+   *[other] { $count } प्रविष्टियाँ
+} · { $on } चालू
+prompts-renamed = “{ $name }” के रूप में इम्पोर्ट हुआ: “{ $taken }” पहले से था
+prompts-refused-text-completion = यह text completion प्रीसेट है; सिर्फ़ chat completion प्रीसेट में प्रविष्टियाँ होती हैं।
+prompts-refused-not-a-preset = SillyTavern प्रीसेट नहीं है
+prompts-refused-broken = फ़ाइल पढ़ी नहीं जा सकी
+prompt-entry = प्रविष्टि
+prompt-entries-label = प्रविष्टियाँ
+prompt-entries = प्रविष्टियाँ · { $all } में से { $on } चालू
+prompt-entries-all = प्रविष्टियाँ · { $all }
+prompt-new-entry = नई प्रविष्टि
+prompt-find-entry = प्रविष्टि खोजें
+prompt-no-entry-found = कोई प्रविष्टि मेल नहीं खाती
+prompt-head-entry = प्रविष्टि, उसी क्रम में जिसमें AI उन्हें पढ़ता है
+prompt-head-on = चालू
+prompt-on = चालू
+prompt-off = बंद
+prompt-drag = हटाने के लिए खींचें
+prompt-default-meta = बिना प्रॉम्प्ट वाला हर कार्ड
+prompt-default-line = Default बदला नहीं जा सकता। अपना बनाने के लिए इसकी कॉपी बनाएँ।
+prompt-name = प्रॉम्प्ट का नाम
+prompt-rename = नाम बदलें
+prompt-gone = यह प्रॉम्प्ट अब मौजूद नहीं है।
+prompt-entry-name = प्रविष्टि का नाम
+prompt-entry-menu = प्रविष्टि मेनू
+prompt-delete-entry = प्रविष्टि हटाएँ
+prompt-main = AI के लिए निर्देश
+prompt-post-history = नवीनतम संदेशों के बाद के निर्देश
+prompt-special-about = हर प्रॉम्प्ट में यह होती है; इसे खाली और बंद किया जा सकता है, हटाया नहीं जा सकता।
+prompt-role-system = सिस्टम
+prompt-role-user = आप
+prompt-role-assistant = AI
+prompt-said-as = किसके रूप में
+prompt-where = कहाँ
+prompt-in-place = अपनी जगह पर
+prompt-in-chat = चैट में
+prompt-where-hint = अपनी जगह पर: सूची में जहाँ यह है। चैट में: चैट के संदेशों के बीच, उतने पहले जितने नीचे तय हैं।
+prompt-messages-back = कितने संदेश पहले
+prompt-messages-back-hint = 0: सबसे नए संदेश के बाद। 4: चार संदेश पहले।
+prompt-text = टेक्स्ट
+prompt-empty = खाली · यहाँ AI को कुछ नहीं बताया जाता
+prompt-empty-special = खाली · यहाँ AI को कुछ नहीं बताया जाता, जब तक कार्ड के अपने निर्देश न हों
+prompt-card-may-replace = कार्ड इसे बदल सकता है
+prompt-may-replace-main = जब तक “AI के लिए कार्ड के निर्देश प्राथमिक रखें” चालू है, कार्ड के अपने AI निर्देश इस टेक्स्ट की जगह लेते हैं
+prompt-may-replace-post = जब तक “नवीनतम संदेशों के बाद कार्ड के निर्देश प्राथमिक रखें” चालू है, कार्ड के अपने निर्देश इस टेक्स्ट की जगह लेते हैं
+prompt-off-main = हर प्रॉम्प्ट के लिए बंद: “AI के लिए कार्ड के निर्देश प्राथमिक रखें” बंद है
+prompt-off-post = हर प्रॉम्प्ट के लिए बंद: “नवीनतम संदेशों के बाद कार्ड के निर्देश प्राथमिक रखें” बंद है
+prompt-from-card = कार्ड से
+prompt-from-persona = आपकी पर्सोना से
+prompt-from-lorebooks = लोरबुक्स से
+prompt-from-chat = चैट के संदेश
+prompt-slot-description = विवरण
+prompt-slot-personality = व्यक्तित्व
+prompt-slot-scenario = परिदृश्य
+prompt-slot-persona = पर्सोना
+prompt-slot-lorebook = लोरबुक
+prompt-slot-examples = संवाद के उदाहरण
+prompt-slot-chat = चैट
+prompt-slot-description-about = कार्ड का विवरण, जैसा उसके पेज पर लिखा है।
+prompt-slot-personality-about = कार्ड का व्यक्तित्व, जैसा उसके पेज पर लिखा है।
+prompt-slot-scenario-about = कार्ड का परिदृश्य, जैसा उसके पेज पर लिखा है।
+prompt-slot-examples-about = कार्ड के संवाद उदाहरण, जैसे उसके पेज पर लिखे हैं।
+prompt-slot-persona-about = वह पर्सोना जिसके रूप में आप चैट करते हैं, जैसा उसके पेज पर लिखा है।
+prompt-slot-lorebook-about = लोरबुक की वे प्रविष्टियाँ जिन्हें नवीनतम संदेश सामने लाते हैं।
+prompt-slot-chat-about = चैट के संदेश, सबसे नया सबसे आख़िर में।
+prompt-line-special = { $role } · कार्ड बदल सकता है
+prompt-line-in-place = { $role } · अपनी जगह पर
+prompt-line-back = { $role } · { $count ->
+    [one] { $count } संदेश पहले
+   *[other] { $count } संदेश पहले
+}
 
 ## lorebook (views/lorebook.ts)
 

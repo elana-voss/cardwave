@@ -226,6 +226,7 @@ error-not-readable = { $what ->
     [backup] यह फ़ाइल Cardwave का बैकअप नहीं है।
     [backup_damaged] यह बैकअप खराब है।
     [backup_newer] यह बैकअप Cardwave के नए वर्ज़न से बना है। इसे वापस लाने के लिए Cardwave अपडेट करें।
+    [backup_older] यह बैकअप Cardwave { $floor } से पुराने वर्ज़न से बना है, जिसे यह वर्ज़न नहीं पढ़ सकता। पहले इसे Cardwave { $floor } में वापस लाएँ, फिर वहाँ नया बैकअप बनाएँ।
     [backup_key] यह बैकअप खराब है: इसकी कुंजी पढ़ी नहीं जा सकती।
     [base64] यह base64 नहीं है।
     [base64_file] { $name } base64 नहीं है।

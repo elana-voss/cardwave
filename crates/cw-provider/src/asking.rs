@@ -3,7 +3,11 @@
 //! headers; [`answer`] waits for a whole reply, [`object`] reads the JSON in
 //! one. Traps: the model's output limit is filled where the provider holds
 //! none (`output_limited`); a server refusing to tell the tokens used is asked
-//! once more without, and from then on always without (`Refusal::Usage`).
+//! once more without, and from then on always without (`Refusal::Usage`). In
+//! OpenAI's form a model is sent the strict role order (`order::strict`) where
+//! it was learned to need it ([`Provider::strict_roles`], `Refusal::RoleOrder`)
+//! or This computer's template refuses a test chat (`local::strict`); a refusal
+//! of the order as built is asked once more in it, and learned.
 
 use std::time::Duration;
 
@@ -14,9 +18,11 @@ use cw_prompt::PromptMessage;
 use serde_json::Value;
 use tokio::time::timeout;
 
+use crate::caching::Marks;
 use crate::sending::answered_with;
 use crate::{
-    Form, Http, Message, Provider, Refusal, Reply, Request, Tool, refusal_of, request, window,
+    Form, Http, Message, Provider, Refusal, Reply, Request, Tool, local, order, refusal_of,
+    request, window,
 };
 
 /// How long one of the two answers may take, whole.
@@ -54,7 +60,8 @@ pub async fn ask_with(
 /// request reads them ([`Request::usage`]); where its
 /// server refuses that, it is asked once more without, and from the answer on
 /// always without ([`Refusal::Usage`]); once it answered a request asking,
-/// a refusal is of something else and not asked again.
+/// a refusal is of something else and not asked again. The role order: the
+/// module's head.
 pub async fn ask_request(
     http: &Http,
     provider: &Provider,
@@ -62,12 +69,40 @@ pub async fn ask_request(
     request: Request<'_>,
 ) -> anyhow::Result<Reply> {
     let provider = &output_limited(http, provider).await;
-    let usage = request.usage
-        && Form::of(&provider.base_url) == Form::OpenAi
-        && !http.refusals.holds(provider, Refusal::Usage);
     let refusals = &http.refusals;
+    let openai = Form::of(&provider.base_url) == Form::OpenAi;
+    let strict = openai
+        && (provider.strict_roles
+            || refusals.holds(provider, Refusal::RoleOrder)
+            || local::strict(http, provider).await?);
+    match usage_asked(http, provider, prompt, request, (openai, strict)).await {
+        Err(failure) if openai && !strict && Refusal::RoleOrder.is(provider, &failure) => {
+            let reply = usage_asked(http, provider, prompt, request, (openai, true)).await?;
+            tracing::info!(
+                error = format!("{failure:#}"),
+                model = %provider.model,
+                "the server refused the order of roles; asked in the strict order"
+            );
+            refusals.learn(provider, Refusal::RoleOrder);
+            Ok(reply)
+        }
+        reply => reply,
+    }
+}
+
+/// [`ask_request`] in the order of roles `strict` says, asking for the
+/// tokens used as its head says; `openai`: the provider takes OpenAI's form.
+async fn usage_asked(
+    http: &Http,
+    provider: &Provider,
+    prompt: &[Message],
+    request: Request<'_>,
+    (openai, strict): (bool, bool),
+) -> anyhow::Result<Reply> {
+    let refusals = &http.refusals;
+    let usage = request.usage && openai && !refusals.holds(provider, Refusal::Usage);
     let request = Request { usage, ..request };
-    match asked(http, provider, prompt, &request).await {
+    match asked(http, provider, prompt, &request, strict).await {
         Ok(reply) if usage => {
             refusals.learn_taken(provider, Refusal::Usage);
             Ok(reply)
@@ -75,13 +110,14 @@ pub async fn ask_request(
         Err(failure)
             if usage
                 && !refusals.taken(provider, Refusal::Usage)
-                && Refusal::Usage.is(provider, &failure) =>
+                && Refusal::Usage.is(provider, &failure)
+                && !Refusal::RoleOrder.is(provider, &failure) =>
         {
             let unasked = Request {
                 usage: false,
                 ..request
             };
-            let reply = asked(http, provider, prompt, &unasked).await?;
+            let reply = asked(http, provider, prompt, &unasked, strict).await?;
             let status = refusal_of(&failure).map(|(status, _)| status);
             tracing::info!(
                 status,
@@ -96,15 +132,23 @@ pub async fn ask_request(
     }
 }
 
-/// Sends one request for a reply, asking for the tokens used where it says.
+/// Sends one request for a reply, asking for the tokens used where it says,
+/// the prompt in the strict order of roles where `strict`.
 async fn asked(
     http: &Http,
     provider: &Provider,
     prompt: &[Message],
     request: &Request<'_>,
+    strict: bool,
 ) -> anyhow::Result<Reply> {
     let form = Form::of(&provider.base_url);
-    let body = request::body(provider, prompt, request)?;
+    let body = if strict {
+        let (prompt, marks) = order::strict(prompt, request.marks.0);
+        let marks = Marks(&marks);
+        request::body(provider, &prompt, &Request { marks, ..*request })?
+    } else {
+        request::body(provider, prompt, request)?
+    };
     let mut request = http
         .post(format!("{}{}", provider.base_url, form.path()))
         .json(&body);

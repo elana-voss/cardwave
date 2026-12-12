@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { APIRequestContext, Page } from "@playwright/test";
-import { expect, test } from "../test";
+import { expect, test, toast } from "../test";
 import { pictureFile } from "../card";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
 import { setSettings } from "../stored";
@@ -66,9 +66,9 @@ test("a figure from a file goes on a card, drawn for its still, comes off with U
   await expect.poll(() => still.evaluate((image: HTMLImageElement) => (image.complete ? image.naturalWidth : 0))).toBe(192);
 
   await part(page).getByRole("button", { name: "Remove mannequin from this character" }).click();
-  await expect(page.locator("#toast")).toContainText("3D figure removed from this character.");
+  await expect(toast(page)).toContainText("3D figure removed from this character.");
   await expect(part(page)).toContainText("None yet · Cardwave’s own figure stands in for the character");
-  await page.locator("#toast").getByRole("button", { name: "Undo" }).click();
+  await toast(page).getByRole("button", { name: "Undo" }).click();
   await expect(part(page).locator(".row")).toHaveText("mannequin · by Cardwave's tests");
 
   await page.goto(`/#/library/${tom}`);

@@ -7,10 +7,12 @@
 //! of the provider at its address. `add` adds a provider and answers its
 //! number; `kinds` is the list's kinds as (kind, provider, model, thinking).
 
+// Uses a part of common; the program `server` the rest.
+#[allow(dead_code)]
 mod common;
 
 use axum::http::Method;
-use common::api::{Api, JSON, ok_stream, openrouter_mandatory, says};
+use common::api::{Api, JSON, openrouter_mandatory, says};
 use common::server::{Server, event, start};
 use serde_json::{Value, json};
 
@@ -56,6 +58,18 @@ fn kind(kind: &str, provider: i64, model: &str, thinking: &str) -> (String, i64,
 /// This computer's models, which the server names for the page.
 fn own() -> Value {
     json!([{ "kind": "search", "model": "bge-m3" }, { "kind": "voice", "model": "Pocket TTS" }])
+}
+
+/// A reply of the one piece "OK", as OpenAI's API streams it.
+fn ok_stream() -> String {
+    let piece = serde_json::json!({ "choices": [{ "delta": { "content": "OK" } }] });
+    format!(
+        "data: {piece}
+
+data: [DONE]
+
+"
+    )
 }
 
 #[tokio::test]

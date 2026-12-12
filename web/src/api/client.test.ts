@@ -1,6 +1,6 @@
 // What api/client.ts decides without a server: how an address is written, what a backup's frame says, and how a refusal is worded.
 import { expect, test, vi } from "vitest";
-import { ApiError, avatarUrl, cardThumbnailUrl, changeCompanion, getChat, saveBackup } from "./client";
+import { ApiError, avatarUrl, cardThumbnailUrl, changeCompanion, changeExperimental, getChat, saveBackup } from "./client";
 
 test("a chat character's round picture is its card's picture asked for small, and an avatar of its own as it is", () => {
   const of = (avatar_url: string) => avatarUrl({ avatar_url, version_id: 7 });
@@ -51,5 +51,16 @@ test("two changes of the companion, sent at once, each keep what the other chang
   await Promise.all([changeCompanion({ figure: "robot" }), changeCompanion({ starts: false })]);
   vi.unstubAllGlobals();
   expect(stored).toEqual({ card_id: 3, starts: false, hidden_until: null, figure: "robot" });
+});
+
+test("a change of an experimental feature sends that feature alone, so a stale page undoes no other", async () => {
+  const asked: string[] = [];
+  vi.stubGlobal("fetch", async (_path: string, init: RequestInit) => {
+    asked.push(`${init.method} ${init.body ?? ""}`);
+    return new Response(JSON.stringify({ experimental: { appeared: true, nodes: false, show_nodes: true } }), { headers: { "Content-Type": "application/json" } });
+  });
+  await changeExperimental({ show_nodes: true });
+  vi.unstubAllGlobals();
+  expect(asked).toEqual([`PATCH ${JSON.stringify({ experimental: { show_nodes: true } })}`]);
 });
 

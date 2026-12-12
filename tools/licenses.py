@@ -22,6 +22,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TEXTS = ROOT / "tools" / "licenses"
 OUT = ROOT / "web" / "public" / "licenses.json"
+POCKET = ROOT / "crates" / "cw-pocket" / "kyutai"  # Kyutai's repo, a submodule at its release tag
 
 # Where each text of tools/licenses/ came from.
 SOURCES = {
@@ -30,17 +31,16 @@ SOURCES = {
     "cc0-1.0.txt": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.txt",
     "mixamo.txt": "written for Cardwave, naming the pages of Adobe's terms (the owner, 2026-10-21: the animations come from Mixamo)",
     "llama.cpp.txt": "https://raw.githubusercontent.com/ggml-org/llama.cpp/b11528/LICENSE",
-    "onnxruntime.txt": "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.28.0/LICENSE",
-    "onnxruntime-notices.txt": "onnxruntime/ThirdPartyNotices.txt of the wheel crates/cw-voice/src/lib.rs downloads (`RUNTIME`)",
+    "pocket-tts.txt": "the credit, the section \"Prohibited use\" of https://huggingface.co/kyutai/pocket-tts (word for word), then cc-by-4.0.txt",
     "meshoptimizer.txt": "LICENSE.md of the npm package meshoptimizer 0.22.0 (the decoder three.js ships is of 0.22)",
     "yunet.txt": "https://raw.githubusercontent.com/opencv/opencv_zoo/main/models/face_detection_yunet/LICENSE",
-    "npc-names.txt": "LICENSE and THIRD_PARTY_LICENSES.md of SillyTavern-Extension-NPCNames 0.5.0 (ccb8f62), then spdx-LGPL-2.1-or-later",
+    "npc-names.txt": "LICENSE and THIRD_PARTY_LICENSES.md of SillyTavern-Extension-NPCNames 0.5.1 (055646f; unchanged since 0.5.0, ccb8f62), then spdx-LGPL-2.1-or-later",
     "spdx-*.txt": "https://raw.githubusercontent.com/spdx/license-list-data/main/text/<id>.txt",
 }
 
 MODELS = [
     ("bge-m3", "Search model", "MIT", "BAAI", "bge-m3.txt"),
-    ("Pocket TTS", "Voice model", "CC BY 4.0", "Kyutai, converted by KevinAHM", "cc-by-4.0.txt"),
+    ("Pocket TTS", "Voice model", "CC BY 4.0", "Kyutai", ["pocket-tts.txt", "cc-by-4.0.txt"]),
     ("Whisper large-v3-turbo", "Dictation model", "MIT", "OpenAI, converted by ggerganov", "spdx-MIT.txt"),
     ("YuNet", "Finds the face in a character's picture, to frame it", "MIT", "Shiqi Yu", "yunet.txt"),
 ]
@@ -56,13 +56,15 @@ LISTS = [
      "LGPL-2.1-or-later", "npc-names.txt"),
 ]
 # Programs that are no package of Rust's or npm's: llama.cpp's llama-server comes with the app (tools/llama.py,
-# on Windows with LLVM's OpenMP library; Linux's uses the system's), ONNX Runtime is downloaded for the voice (crates/cw-voice/src/lib.rs), with the notices
-# of what it is built of. The Rust standard library, in every Rust program, is `rust`.
+# on Windows with LLVM's OpenMP library; Linux's uses the system's), Kyutai's Pocket TTS code is built in from its repo (crates/cw-pocket,
+# whose version is the submodule's tag). The Rust standard library, in every Rust program, is `rust`.
 PROGRAMS = [
     ("llama.cpp", "b11528", "MIT", [TEXTS / "llama.cpp.txt"]),
     *([("LLVM OpenMP", "", "Apache-2.0 WITH LLVM-exception", [ROOT / "desktop" / "llama" / "LICENSE-LLVM-OpenMP"])]
       if sys.platform == "win32" else []),
-    ("ONNX Runtime", "1.28.0", "MIT", [TEXTS / "onnxruntime.txt", TEXTS / "onnxruntime-notices.txt"]),
+    # Its version from Kyutai's pyproject.toml, which the release tag names: a shallow checkout has no tags.
+    ("Pocket TTS (Kyutai's code)", re.search(r'(?m)^version = "([^"]+)"', (POCKET / "pyproject.toml").read_text(
+        encoding="utf-8"))[1], "MIT", [POCKET / "LICENSE"]),
     # The decoders of compressed figures (web/src/figures/decoders.ts), which three.js ships in examples/jsm/libs.
     ("meshoptimizer decoder", "0.22", "MIT", [TEXTS / "meshoptimizer.txt"]),
     ("Basis Universal transcoder", "", "Apache-2.0", [TEXTS / "spdx-Apache-2.0.txt"]),
@@ -91,6 +93,11 @@ class Texts:
 
     def files(self, paths: list[pathlib.Path]) -> list[int]:
         return [self.add(path.read_text(encoding="utf-8", errors="replace")) for path in paths]
+
+    def joined(self, names: str | list[str]) -> int:
+        """One text of the named files of tools/licenses/, one after the other."""
+        names = [names] if isinstance(names, str) else names
+        return self.add("".join((TEXTS / name).read_text(encoding="utf-8", errors="replace") for name in names))
 
 
 def license_files(folder: pathlib.Path, deep: bool) -> list[pathlib.Path]:
@@ -181,7 +188,7 @@ def npm(texts: Texts) -> list[dict]:
 
 def main() -> None:
     texts = Texts()
-    models, figures = ([{"name": name, "what": what, "license": license, "by": by, "text": texts.files([TEXTS / file])[0]}
+    models, figures = ([{"name": name, "what": what, "license": license, "by": by, "text": texts.joined(file)}
                         for name, what, license, by, file in rows] for rows in (MODELS, FIGURES))
     # models.dev's notice is the head of the file tools/providers.py writes from its list.
     toml = (ROOT / "crates" / "cw-provider" / "providers" / "models.dev.toml").read_text(encoding="utf-8").split("\n")

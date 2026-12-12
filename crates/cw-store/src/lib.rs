@@ -47,6 +47,7 @@ mod lorebooks;
 mod mcp;
 mod memory;
 mod needs;
+mod nodes;
 mod personas;
 mod posters;
 mod prompt_presets;

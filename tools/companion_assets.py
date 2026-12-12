@@ -12,7 +12,6 @@ One figure alone, from a source on this machine (FBX, GLB or glTF), packed as th
 as read and as written (nothing else written): blender -b -P tools/companion_assets.py -- <source> <out.glb>
 """
 
-import hashlib
 import json
 import pathlib
 import struct
@@ -20,6 +19,9 @@ import sys
 import urllib.request
 
 import bpy
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from measure_common import sha256_of  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DATA = ROOT.parent / "mixamo_dataset"
@@ -152,7 +154,7 @@ def fetched(file: str, sha256: str) -> pathlib.Path:
         part = path.with_suffix(".part")
         urllib.request.urlretrieve(f"{CHARACTERS}/{file}", part)
         part.replace(path)
-    found = hashlib.sha256(path.read_bytes()).hexdigest()
+    found = sha256_of(path)
     assert found == sha256, f"{file}: another file ({found})"
     return path
 

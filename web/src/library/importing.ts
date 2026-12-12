@@ -1,18 +1,17 @@
-// What an import of files says. Several files have a panel at the window's
-// foot: how far the import is, and a line per file that says what came of it.
-// One file alone has the notice. The panel is the window's own, not a
-// screen's: the import goes on, and says so, whatever screen is shown.
-// What a file's import noted comes as codes and fields (cw-ccv4 note.rs), worded by `noteWords`.
+// What an import of files says. Several files have a panel at the window's foot: how far the import is, and a line per
+// file that says what came of it. One file alone has the notice. The panel is the window's own, not a screen's: the
+// import goes on, and says so, whatever screen is shown. What a file's import noted comes as codes and fields (cw-ccv4
+// note.rs), worded by `noteWords`. A kind may word its done head and show its reasons whole (`ImportWords`, the
+// prompts').
 //
-// `fileImport` is the hidden field that asks for a section's files, with the drop on its page (`fileField` of
-// dom.ts): what is picked
-// or dropped is imported one file after the other, and what comes of it is said for several in the panel
-// `#importing`, which stands before `#toast` in the page and stays over a change of screen, for one file
-// alone in the notice; files join the import that runs, and the panel that still shows what it keeps
-// (`kept`); for what has come the list is read anew on the screen made last for its kind (`lists`), at most
-// every `LIST_EVERY` and once at the import's end; a file dragged or dropped anywhere else in the window is
-// refused, as the window would show it in the app's place. A folder of cards' import, which the server runs, is
-// followed in the same panel (`followFolderImport`); an import of files that runs keeps the panel until it is done.
+// `fileImport` is the hidden field that asks for a section's files, with the drop on its page (`fileField` of dom.ts):
+// what is picked or dropped is imported one file after the other, and what comes of it is said for several in the panel
+// `#importing`, which stands before `#toast` in the page and stays over a change of screen, for one file alone in the
+// notice; files join the import that runs, and the panel that still shows what it keeps (`kept`); for what has come the
+// list is read anew on the screen made last for its kind (`lists`), at most every `LIST_EVERY` and once at the import's
+// end; a file dragged or dropped anywhere else in the window is refused, as the window would show it in the app's place.
+// A folder of cards' import, which the server runs, is followed in the same panel (`followFolderImport`); an import of
+// files that runs keeps the panel until it is done.
 import { getCardFolderImport } from "../api/client";
 import { setOff } from "../off";
 import type { FolderImport } from "../api/generated/FolderImport";
@@ -36,6 +35,8 @@ export interface Came {
   offers?: Offer[];
   /** Where what came is opened: the notice of one file alone offers it. */
   open?: string;
+  /** What its line says under its name where the import notes nothing ("24 entries · 18 on"). */
+  said?: string;
 }
 
 /** What the import says of a flaw of the file it took, in the page's language. */
@@ -65,7 +66,7 @@ export function noteWords(note: ImportNote): string {
 }
 
 /** What is imported. */
-export type Kind = "card" | "lorebook";
+export type Kind = "card" | "lorebook" | "prompt";
 
 /** What one of a kind is called, and several; files of two kinds are files. */
 
@@ -105,6 +106,17 @@ let closing = 0;
  */
 const lists: Partial<Record<Kind, (first: boolean) => void>> = {};
 
+/** How a kind's import says what it came to, where its board words it otherwise than the cards' (board PresetsImport). */
+export interface ImportWords {
+  /** The head once done: "5 prompts: 2 imported, 3 failed". */
+  done(count: number, imported: number, failed: number): string;
+  /** A failed file's reason wraps in full, with no "Why?". */
+  reasonsWhole?: boolean;
+}
+const worded: Partial<Record<Kind, ImportWords>> = {};
+/** The words of the import's one kind, none where its files are of several or its kind has none of its own. */
+const ownWords = (): ImportWords | undefined => (entries.every((entry) => entry.kind === entries[0]?.kind) ? worded[entries[0]?.kind] : undefined);
+
 const title = el("h2", { className: "semi" });
 const close = closeButton(16);
 const done = el("div");
@@ -141,7 +153,9 @@ const kept = (entry: Entry) => !plain(entry) || Boolean(entry.came?.offers?.leng
 function tell(): void {
   const [imported, failed] = [having("done"), having("failed")];
   const lost = failed ? wording("importing-failed", { failed }) : "";
-  title.textContent = running ? wording("importing-importing", { some: some(entries.length) }) : wording("importing-imported-2", { some: some(imported), lost });
+  const own = ownWords();
+  if (running) title.textContent = wording("importing-importing", { some: some(entries.length) });
+  else title.textContent = own ? own.done(entries.length, imported, failed) : wording("importing-imported-2", { some: some(imported), lost });
   progress.hidden = !running;
   done.style.width = `${((imported + failed) / entries.length) * 100}%`;
   bar.ariaValueMin = "0";
@@ -204,7 +218,7 @@ function entryOf(kind: Kind, file: File, add: Entry["add"]): Entry {
     mark.replaceChildren(icon(shape, 16));
     mark.className = `import-mark flex ${entry.state}`;
     said.textContent = says || why;
-    if (entry.state === "failed") whole(wording("importing-why"));
+    if (entry.state === "failed" && !worded[kind]?.reasonsWhole) whole(wording("importing-why"));
     if (!entry.came) return;
     const { title: name, warnings, offers = [] } = entry.came;
     called.textContent = name;
@@ -215,6 +229,8 @@ function entryOf(kind: Kind, file: File, add: Entry["add"]): Entry {
       whole(wording("character-details"));
     } else if (offers.length) {
       offering(offers[0], said, slot);
+    } else if (entry.came.said) {
+      said.textContent = entry.came.said;
     }
     for (const offer of others) {
       const more = line("");
@@ -401,10 +417,11 @@ export async function followFolderImport(): Promise<void> {
  * has come, while the page is the one shown: it is told whether it is the
  * `first` time for the import that runs.
  */
-export function fileImport(kind: Kind, accept: string, page: HTMLElement, add: Entry["add"], added: (first: boolean) => void): HTMLInputElement {
+export function fileImport(kind: Kind, accept: string, page: HTMLElement, add: Entry["add"], added: (first: boolean) => void, words?: ImportWords): HTMLInputElement {
   const field = fileField(page, accept, true, (files) => importFiles(kind, files, add));
   page.append(field);
   lists[kind] = (first) => page.isConnected && added(first);
+  if (words) worded[kind] = words;
   return field;
 }
 

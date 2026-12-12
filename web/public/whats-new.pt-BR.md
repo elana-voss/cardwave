@@ -1,3 +1,17 @@
+# 0.5.0
+
+Os presets do SillyTavern podem ser importados como prompts, o cartão de um personagem em outro idioma pode ser traduzido ao abrir um chat, e os personagens criados juntos seguem mais regras de escrita.
+
+- Biblioteca › Prompts lista os prompts. "Importar presets do SillyTavern" em Criar lê arquivos de presets, vários de uma vez. As entradas de um prompt podem ser ativadas ou desativadas, movidas, editadas, adicionadas e apagadas. "Default" não pode ser alterado; duplique-o para fazer o seu.
+- Um cartão pode ter um prompt próprio, e um chat pode escolher um no painel lateral. Todo cartão sem prompt próprio usa Default.
+- Quando o cartão de um personagem está em outro idioma que não o do Cardwave, o chat mostra "Este personagem está em [idioma]. Traduzir o cartão?" com "Traduzir" e "Agora não".
+- "Criar um personagem juntos" escreve com mais regras de escrita e confere cada saudação quanto ao que ela faz você fazer, ver, sentir ou dizer. Um cartão de jogo curto não é mais enviado para revisão por causa do tamanho.
+- Configurações › Vozes lê com os modelos mais novos do Pocket TTS da Kyutai para inglês, francês, alemão, italiano, português e espanhol. Ao criar uma voz a partir de uma gravação, um aviso lembra de usar apenas uma voz que possa ser copiada.
+- Configurações › Ferramentas tem "Nomes por resposta" e "Enviar à IA as tags do nome" para a ferramenta de nomes.
+- Quando uma atualização não consegue abrir seus dados, o Cardwave diz qual versão instalar antes. "Atualizar mesmo assim" deixa seus dados no computador, intactos.
+- Conta › Compartilhamento avisa quando outros dispositivos acessam o Cardwave sem criptografia.
+- Muitas falhas menores foram corrigidas.
+
 # 0.4.2
 
 As entradas do lorebook podem ser mantidas em segredo de alguns personagens, e um modelo de edição pode enxugar a resposta de um personagem antes de ela aparecer.

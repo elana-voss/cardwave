@@ -4,14 +4,21 @@
 //! computer's at first (`languages::of_computer`) and only a code the app knows;
 //! "Language of the app" (`app_language`) is none at first, the page then
 //! following the computer's, and the AI's follows it until changed itself
-//! (`language_chosen`, which the page cannot set).
+//! (`language_chosen`, which the page cannot set). The names tool's names per
+//! reply (`NamesPerReply`) are read from any stored or sent JSON, never failing,
+//! text as JavaScript's `Number` reads it (`js_number`, not Rust's `parse`):
+//! what holds no number is 3 when stored and leaves the stored one when sent.
+//! The experimental features (`Experimental`, NODES) are sent each alone
+//! (`ChangeExperimental`); the section gone (`appeared` false, sent or stored
+//! and not sent true) stores NODES off.
 
 use std::path::{Path, PathBuf};
 
 use anyhow::ensure;
 use cw_core::NotFound;
 use cw_core::{Code, Fail};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::Value;
 use ts_rs::TS;
 
 use crate::cards::ExportFormat;
@@ -110,6 +117,25 @@ pub struct Settings {
     /// Whether each new reply of a character in a roleplay is edited for its
     /// prose after it is written (FairCopy, `cw_chat::after`); off at first.
     pub fair_copy: bool,
+    /// Whether the card's system prompt replaces the text of its prompt
+    /// preset's main entry, where the entry lets it (`cw_chat::prompt_presets`); on at first.
+    pub prefer_card_prompt: bool,
+    /// The same for the card's post-history instructions; on at first.
+    pub prefer_card_instructions: bool,
+    /// The experimental features (NODES, `docs/nodes-spec.md` 11 and 13).
+    pub experimental: Experimental,
+}
+
+/// The experimental features: whether Settings' Experimental section has
+/// appeared, whether the story director (NODES) is on, and whether "Show what
+/// it does" is; all off at first and in settings kept before them.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(default)]
+#[ts(export)]
+pub struct Experimental {
+    pub appeared: bool,
+    pub nodes: bool,
+    pub show_nodes: bool,
 }
 
 impl Default for Settings {
@@ -135,6 +161,9 @@ impl Default for Settings {
             setup_downloads: Vec::new(),
             own_css: String::new(),
             fair_copy: false,
+            prefer_card_prompt: true,
+            prefer_card_instructions: true,
+            experimental: Experimental::default(),
         }
     }
 }
@@ -252,8 +281,79 @@ pub struct Tools {
     pub names: bool,
     /// The names the names tool never gives, as the user wrote them (`tools::names::excluded`).
     pub excluded_names: String,
+    /// The most names the names tool gives in one reply.
+    #[ts(type = "number")]
+    pub names_per_reply: NamesPerReply,
+    /// Whether the names tool's answer carries the name's tags, off until
+    /// switched on (the extension's `sendTags`, 0.5.1).
+    pub send_tags: bool,
     /// The folder of files and commands, as the user gave it.
     pub folder: Option<String>,
+}
+
+/// The names the names tool gives in one reply: a whole number from 1 to 10,
+/// 3 unless set (the extension's `readNamesPerReply`, 0.5.1). Read from any
+/// JSON, what holds no number as 3, so a stored value never fails the settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct NamesPerReply(u8);
+
+impl NamesPerReply {
+    /// `value` as the extension reads the setting: a number, or text holding
+    /// one, rounded and kept within 1 to 10; anything else is none.
+    pub fn read(value: &Value) -> Option<Self> {
+        let number = match value {
+            Value::Number(number) => number.as_f64(),
+            Value::String(text) => js_number(text),
+            _ => None,
+        }
+        .filter(|number| number.is_finite())?;
+        // Within 1 to 10 after the clamp, so the cast keeps it whole.
+        Some(Self(number.round().clamp(1.0, 10.0) as u8))
+    }
+
+    /// The number.
+    pub fn get(self) -> usize {
+        usize::from(self.0)
+    }
+}
+
+impl Default for NamesPerReply {
+    fn default() -> Self {
+        Self(3)
+    }
+}
+
+impl<'de> Deserialize<'de> for NamesPerReply {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(Self::read(&Value::deserialize(deserializer)?).unwrap_or_default())
+    }
+}
+
+/// `text` as JavaScript's `Number(text)` reads it, none for its `NaN` and for
+/// text holding nothing: trimmed as JavaScript trims (with U+FEFF), a whole
+/// number after `0x`, `0b` or `0o` in either case and with no sign, else a
+/// decimal of digits, `.`, an exponent and a sign; Rust's own `inf`, `nan`
+/// and `1_0` are refused.
+fn js_number(text: &str) -> Option<f64> {
+    let text = text.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+    let prefix = text.get(..2).map(str::to_ascii_lowercase);
+    let radix = match prefix.as_deref() {
+        Some("0x") => 16,
+        Some("0b") => 2,
+        Some("0o") => 8,
+        _ => {
+            let decimal = |c: char| c.is_ascii_digit() || matches!(c, '.' | 'e' | 'E' | '+' | '-');
+            return text.chars().all(decimal).then(|| text.parse().ok())?;
+        }
+    };
+    let digits = &text[2..];
+    // Folded as a float, as JavaScript does: a long one grows, never overflows.
+    digits.chars().try_fold(None, |number: Option<f64>, c| {
+        let digit = c.to_digit(radix)?;
+        Some(Some(
+            number.unwrap_or(0.0) * f64::from(radix) + f64::from(digit),
+        ))
+    })?
 }
 
 impl Default for Tools {
@@ -270,6 +370,8 @@ impl Default for Tools {
             dice: false,
             names: false,
             excluded_names: String::new(),
+            names_per_reply: NamesPerReply::default(),
+            send_tags: false,
             folder: None,
         }
     }
@@ -421,6 +523,13 @@ pub struct ChangeTools {
     pub names: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub excluded_names: Option<String>,
+    /// A number, or text holding one (`NamesPerReply::read`); anything else
+    /// leaves the stored one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(type = "number | string", optional)]
+    pub names_per_reply: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub send_tags: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub folder: Option<String>,
 }
@@ -490,6 +599,25 @@ pub struct ChangeSettings {
     /// Whether each new reply of a character in a roleplay is edited (FairCopy).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fair_copy: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prefer_card_prompt: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prefer_card_instructions: Option<bool>,
+    /// The experimental features, each alone; the ones not sent stay.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub experimental: Option<ChangeExperimental>,
+}
+
+/// Changes to [`Experimental`], each field alone; what is left out stays.
+#[derive(Clone, Default, Serialize, Deserialize, TS)]
+#[ts(export, optional_fields)]
+pub struct ChangeExperimental {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub appeared: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nodes: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub show_nodes: Option<bool>,
 }
 
 /// What the settings need of the database, which `cw_store::settings` gives.
@@ -586,6 +714,12 @@ pub fn change(db: &dyn Storage, user: i64, change: &ChangeSettings) -> anyhow::R
             .with("what", "unknown_language")
         );
     }
+    // The stored settings, read once where the app's language or the
+    // experimental section asks for them.
+    let stored = match change.app_language.is_some() || change.experimental.is_some() {
+        true => Some(get(db, user)?),
+        false => None,
+    };
     let mut follows = None;
     if let Some(app) = &change.app_language {
         let code = cw_core::languages::known(app);
@@ -597,14 +731,105 @@ pub fn change(db: &dyn Storage, user: i64, change: &ChangeSettings) -> anyhow::R
             )
             .with("what", "unknown_language")
         );
-        if change.language.is_none() && !get(db, user)?.language_chosen {
+        if change.language.is_none() && !stored.as_ref().is_some_and(|s| s.language_chosen) {
             follows = code.map(str::to_string);
         }
     }
-    let changes = serde_json::to_string(&ChangeSettings {
-        language: change.language.clone().or(follows),
-        language_chosen: change.language.as_ref().map(|_| true),
-        ..change.clone()
-    })?;
+    // A sent names per reply goes in as the number it reads as; one holding
+    // no number is left out, so the stored one stays.
+    let mut changed = change.clone();
+    if let Some(tools) = &mut changed.tools {
+        tools.names_per_reply = (tools.names_per_reply.as_ref())
+            .and_then(NamesPerReply::read)
+            .map(|kept| Value::from(kept.get()));
+    }
+    // The section gone takes the story director off, and keeps it off: no
+    // switch is left on with no place to turn it off.
+    if let Some(experimental) = &mut changed.experimental {
+        let gone = match experimental.appeared {
+            Some(appeared) => !appeared,
+            None => {
+                experimental.nodes == Some(true)
+                    && !stored.as_ref().is_some_and(|s| s.experimental.appeared)
+            }
+        };
+        if gone {
+            experimental.nodes = Some(false);
+        }
+    }
+    changed.language_chosen = change.language.as_ref().map(|_| true);
+    changed.language = changed.language.or(follows);
+    let changes = serde_json::to_string(&changed)?;
     Ok(read(db.patch_settings(user, &changes)?).ok_or(NotFound("user"))?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// The extension's "16: a stored value missing (old settings) or not a
+    /// number or text means 3" and "a stored tags setting missing means off".
+    #[test]
+    fn names_per_reply_missing_or_no_number_reads_3_and_tags_off() {
+        let old: Tools = serde_json::from_value(json!({ "names": true })).unwrap();
+        assert_eq!((old.names_per_reply.get(), old.send_tags), (3, false));
+        for stored in [
+            json!(null),
+            json!(false),
+            json!(true),
+            json!([]),
+            json!([5]),
+            json!({}),
+            json!("many"),
+        ] {
+            let tools: Tools =
+                serde_json::from_value(json!({ "names_per_reply": stored })).unwrap();
+            assert_eq!(tools.names_per_reply.get(), 3, "{stored}");
+        }
+    }
+
+    /// The extension's "16: the number box given 0, 11, 2.5 or text keeps a
+    /// value in 1 to 10".
+    #[test]
+    fn names_per_reply_is_rounded_and_kept_within_1_to_10() {
+        let read = |value: Value| NamesPerReply::read(&value).map(NamesPerReply::get);
+        let numbers = [json!(0), json!(11), json!(2.5), json!("7"), json!(" 4 ")];
+        assert_eq!(
+            numbers.map(read),
+            [Some(1), Some(10), Some(3), Some(7), Some(4)]
+        );
+        assert_eq!(
+            [json!("many"), json!(""), json!(null)].map(read),
+            [None, None, None]
+        );
+    }
+
+    /// Text is read as JavaScript's `Number` reads it (the extension's
+    /// `readNamesPerReply`): its prefixed whole numbers in either case, no
+    /// sign before them, and none of Rust's own spellings.
+    #[test]
+    fn names_per_reply_text_reads_as_javascript_number() {
+        let read = |text: &str| NamesPerReply::read(&json!(text)).map(NamesPerReply::get);
+        let read_as = ["0x5", "0B11", "0o7", "0XA", "+.5e1", "\u{feff}6\n"].map(read);
+        assert_eq!(read_as, [5, 3, 7, 10, 5, 6].map(Some));
+        let refused = ["-0x5", "0x", "0b2", "inf", "infinity", "nan", "1_0", "."];
+        assert_eq!(refused.map(read), [None; 8]);
+    }
+
+    /// Settings kept before NODES, without `experimental`, read as all off.
+    #[test]
+    fn older_settings_without_experimental_read_as_all_off() {
+        let old: Settings = serde_json::from_value(json!({ "fair_copy": true })).unwrap();
+        assert_eq!(
+            old.experimental,
+            Experimental {
+                appeared: false,
+                nodes: false,
+                show_nodes: false
+            }
+        );
+        let partial: Experimental = serde_json::from_value(json!({ "nodes": true })).unwrap();
+        assert!(partial.nodes && !partial.appeared && !partial.show_nodes);
+    }
 }

@@ -14,12 +14,8 @@ import type { Chat } from "../generated/Chat";
 import type { Code } from "../generated/Code";
 import type { NewPreset } from "../generated/NewPreset";
 import type { PresetView } from "../generated/PresetView";
-import type { ChatPromptPreset } from "../generated/ChatPromptPreset";
 import type { ChatReply } from "../generated/ChatReply";
 import type { ChatTalk } from "../generated/ChatTalk";
-import type { CopiedDefault } from "../generated/CopiedDefault";
-import type { EditPromptPreset } from "../generated/EditPromptPreset";
-import type { PromptPreset } from "../generated/PromptPreset";
 import type { FindProvider } from "../generated/FindProvider";
 import type { FoundProvider } from "../generated/FoundProvider";
 import type { KnownProvider } from "../generated/KnownProvider";
@@ -31,7 +27,6 @@ import type { UsedPreset } from "../generated/UsedPreset";
 import type { SetProvider } from "../generated/SetProvider";
 import type { Settings } from "../generated/Settings";
 import type { TestModel } from "../generated/TestModel";
-import { wording } from "../../language/language";
 import { request, download, store, storing, copied } from "./core";
 
 /**
@@ -91,23 +86,6 @@ export const deletePreset = (id: number) => request<void>("DELETE", `/api/preset
  * stored until then by a number (`before`), which put in use the same way takes this back.
  */
 export const usePreset = (id: number) => store(request<UsedPreset>("POST", `/api/presets/${id}/use`));
-/** The user's prompt presets, in the order of their names; none `in_use` is "Default", the card's own prompt. */
-export const listPromptPresets = () => request<PromptPreset[]>("GET", "/api/prompt-presets");
-/** Keeps a system prompt and an author's note under a name no other preset has. */
-export const createPromptPreset = (preset: EditPromptPreset) => request<PromptPreset>("POST", "/api/prompt-presets", preset);
-/** Gives a prompt preset another name and what it holds. */
-export const changePromptPreset = (id: number, preset: EditPromptPreset) => request<PromptPreset>("PUT", `/api/prompt-presets/${id}`, preset);
-/** Makes a copy of a prompt preset under a name of its own. */
-export const duplicatePromptPreset = (id: number) => request<PromptPreset>("POST", `/api/prompt-presets/${id}/duplicate`, copied());
-/** Makes a copy of Default, the card's own prompt: an empty preset, called after Default in the page's words. */
-export const duplicateDefaultPrompt = () =>
-  request<PromptPreset>("POST", "/api/prompt-presets/default/duplicate", { name: wording("prompt-default"), ...copied() } satisfies CopiedDefault);
-/** Deletes a prompt preset for good. */
-export const deletePromptPreset = (id: number) => request<void>("DELETE", `/api/prompt-presets/${id}`);
-/** Puts a prompt preset in use for every chat that does not choose its own; `null` is "Default". */
-export const usePromptPreset = (id: number | null) => request<void>("PUT", "/api/prompt-presets/in-use", { id });
-/** Has a chat go by a prompt preset of its own, the card's own prompt, or the one in use. */
-export const setChatPromptPreset = (chatId: number, choice: ChatPromptPreset) => request<Chat>("PUT", `/api/chats/${chatId}/prompt-preset`, choice);
 /** Sets the chat's reply length and Code mode, from the next reply on. */
 export const setChatReply = (chatId: number, reply: ChatReply) => request<Chat>("PUT", `/api/chats/${chatId}/reply`, reply);
 /** Sets the pause in seconds between the characters' own replies and how many they write in a row. */

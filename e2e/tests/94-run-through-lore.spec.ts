@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { cardFile } from "../card";
-import { button, chatPanelPart, expect, say, test } from "../test";
+import { button, chatPanel, chatPanelPart, expect, menuItem, messages, say, test, toastText } from "../test";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
 import { setProvider } from "../stored";
 
@@ -16,7 +16,6 @@ test.describe.configure({ mode: "serial" });
 let api: FakeProvider;
 let mira = 0;
 
-const panel = (page: Page) => page.getByRole("complementary", { name: "Chat details" });
 const entryField = (page: Page, name: string) => page.locator(".entry-form").getByLabel(name, { exact: true });
 const content = (page: Page) => page.getByRole("region", { name: "Content" }).locator(".tb-body");
 
@@ -25,7 +24,7 @@ async function writeEntry(page: Page, name: string, keyword: string, words: stri
   const named = page.locator(".entry-form .edit-head h2").getByRole("textbox", { name: "Entry name" });
   await named.fill(name);
   await named.press("Enter");
-  await expect(page.locator("#toast span")).toHaveText("Entry added.");
+  await expect(toastText(page)).toHaveText("Entry added.");
   await entryField(page, "Keywords").fill(keyword);
   await entryField(page, "Keywords").press("Enter");
   await setContent(page, words);
@@ -82,8 +81,8 @@ test("a chat given the library's lorebook finds every entry's words in its reply
   await expect(page).toHaveURL(/#\/chats\/\d+$/);
   const part = chatPanelPart(page, "Lorebooks");
   await part.getByRole("button", { name: "Add a lorebook to this chat" }).click();
-  await page.getByRole("menuitem", { name: "Harbour Lore", exact: true }).click();
-  await expect(panel(page).getByRole("switch", { name: "Harbour Lore", exact: true })).toBeChecked();
+  await menuItem(page, "Harbour Lore").click();
+  await expect(chatPanel(page).getByRole("switch", { name: "Harbour Lore", exact: true })).toBeChecked();
   await say(page, "Do the gulls come when the tide is high and the lamp is lit?");
   expect(api.lastPrompt()).toContain("Gulls steal chips at high tide.");
   expect(api.lastPrompt()).toContain("The tide turns at nine.");
@@ -103,11 +102,11 @@ test("a persona is made under Create and used in the chat", async ({ page }) => 
   await page.locator("#rail").getByRole("link", { name: "Chats", exact: true }).click();
   await page.locator("main").getByRole("link", { name: /Mira/ }).first().click();
   await expect(page).toHaveURL(/#\/chats\/\d+$/);
-  const persona = panel(page).getByLabel("Persona", { exact: true });
+  const persona = chatPanel(page).getByLabel("Persona", { exact: true });
   await persona.click();
   await page.getByRole("menuitemradio", { name: /^Ada Quill/ }).click();
   await expect(persona).toHaveText("Ada Quill");
   await say(page, "Who am I?");
   expect(api.lastPrompt()).toContain("Ada is a cartographer of the coast.");
-  await expect(page.locator(".message.user .avatar.own").last()).toHaveText("A");
+  await expect(messages(page, "user").locator(".avatar.own").last()).toHaveText("A");
 });

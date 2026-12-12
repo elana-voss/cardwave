@@ -245,13 +245,6 @@ mod tests {
         text
     }
 
-    fn scratch(name: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("cw-platform-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir); // none there is as good
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
     #[test]
     fn a_process_ends_with_the_one_that_started_it() {
         if std::env::var_os(ROLE).is_some() {
@@ -310,12 +303,11 @@ mod tests {
             assert!(!file.exists());
             return;
         }
-        let dir = scratch("trash");
-        let data = dir.join("data");
+        let scratch = tempfile::tempdir().unwrap();
+        let data = scratch.path().join("data");
         again("a_file_goes_to_the_trash", &[("XDG_DATA_HOME", &data)]);
         let kept = data.join("Trash/files/card.png");
         assert_eq!(std::fs::read(&kept).unwrap(), b"png");
         assert!(data.join("Trash/info/card.png.trashinfo").exists());
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

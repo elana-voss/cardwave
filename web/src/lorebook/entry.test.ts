@@ -6,7 +6,8 @@
 // place and answers whether the key was left to the form (a key that was taken is `defaultPrevented`).
 import { afterEach, describe, expect, test } from "vitest";
 import type { EditEntry } from "../api/generated/EditEntry";
-import { entryOf, keys, matches, NEW, said } from "./entry";
+import { keys, matches, NEW, said } from "./entry";
+import { entryOf } from "../entry-address";
 
 afterEach(() => document.body.replaceChildren());
 

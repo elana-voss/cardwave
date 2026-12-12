@@ -1,24 +1,23 @@
-//! Shared by the card and chat tests: a small CCV4 card file, a scratch database
-//! and, in `server`, a running server.
-//!
-//! `Scratch` is a database with one user and no server, for the rules of the
-//! storage, in which each table counts from 1, so that the first chat and the
-//! first lorebook have one number: a test of a rule that could take one for the
-//! other makes them differ (seen). `card_file()` is the sample card: its
-//! character is `mira`, its first greeting `"You picked a night for it,
-//! {{user}}."`, its lorebook `lorebook.coast` (`lore.wreck`, `lore.lamp`, which
-//! always applies, and `lore.off`); its second character `bare` has no place
-//! for lorebooks in its prompt. An import keeps a card's first character alone;
-//! `import_whole` (over HTTP `Server::upload_whole`) keeps them all, as a card
-//! imported before that has them, for chats with several characters of one card.
-//! `lore` has the lorebook tests' world-info files and chats; `user`, `reply`
-//! and `writing` are messages to store; `generator_picks` the character generator's.
-//! `pictures` has what the tests of attached pictures share.
-#![allow(dead_code)]
+//! Shared by the server's tests (the program `server/tests/server/` and those
+//! of their own beside it, its main.rs says why): a small CCV4 card file, a
+//! scratch database and, in `server`, a running server. `Scratch` is a database with one user and no server, each table counting
+//! from 1, so the first chat and the first lorebook share a number: a test of a
+//! rule that could take one for the other makes them differ (seen).
+//! `card_file()` is the sample card: character `mira`, first greeting `"You
+//! picked a night for it, {{user}}."`, lorebook `lorebook.coast` (`lore.wreck`,
+//! `lore.lamp` always applying, `lore.off`); its second character `bare` has no
+//! place for lorebooks. An import keeps a card's first character alone;
+//! `import_whole` (HTTP: `Server::upload_whole`) keeps them all, for chats with
+//! several characters of one card. `lore`: the lorebook tests' files and chats;
+//! `user`, `reply`, `writing`: messages to store; `generator_picks`; `pictures`:
+//! attached pictures; `cast`: chats of several characters; `director`: the
+//! fakes' answer to the story director; `run_in` runs a
+//! chat's command with the data folder `<folder>-data`.
 
-pub mod anthropic;
 pub mod api;
+pub mod cast;
 pub mod describing;
+pub mod director;
 pub mod edit;
 pub mod embedder;
 pub mod lore;
@@ -78,7 +77,8 @@ pub struct Scratch {
     pub db: Db,
     /// The user the tests act for.
     pub user: i64,
-    dir: Dir,
+    /// Held to be removed on drop.
+    _dir: tempfile::TempDir,
 }
 
 /// A folder of the test's own, removed on drop.
@@ -86,15 +86,22 @@ pub struct Folder(pub PathBuf);
 
 impl Folder {
     pub fn new(name: &str) -> Self {
-        let path =
-            std::env::temp_dir().join(format!("cardwave-folder-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&path);
-        std::fs::create_dir_all(&path).unwrap();
+        // Kept from tempfile's own removal: `Drop` removes it, as it does `data_of`'s.
+        let path = tempfile::Builder::new()
+            .prefix(&format!("cardwave-folder-{name}-"))
+            .tempdir()
+            .unwrap()
+            .keep();
         Self(path)
     }
 
     pub fn path(&self) -> String {
         self.0.display().to_string()
+    }
+
+    /// `run_in`'s data folder of `folder`, `<folder>-data`, removed on drop.
+    pub fn data_of(folder: &std::path::Path) -> Self {
+        Self(PathBuf::from(format!("{}-data", folder.display())))
     }
 }
 
@@ -102,6 +109,22 @@ impl Drop for Folder {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
+}
+
+/// Runs `command` as a chat's command (`cw_sandbox::run`) in `folder`, for at
+/// most `seconds`, with the data folder `<folder>-data` (the marks), made for
+/// it and removed after; a process killed meanwhile leaves it to its parent's
+/// `Folder::data_of(folder)`.
+pub fn run_in(
+    folder: &std::path::Path,
+    command: &str,
+    seconds: u64,
+) -> anyhow::Result<cw_sandbox::Ran> {
+    let data = Folder::data_of(folder);
+    std::fs::create_dir_all(&data.0).unwrap();
+    let time = std::time::Duration::from_secs(seconds);
+    let stopped = std::sync::atomic::AtomicBool::new(false);
+    cw_sandbox::run(folder, &data.0, command, time, &stopped)
 }
 
 /// The texts of `messages`.
@@ -150,27 +173,16 @@ pub fn plant_whole(db: &Db, version: i64, file: &[u8]) {
     .unwrap();
 }
 
-/// A folder that goes when it is dropped.
-struct Dir(PathBuf);
-
 impl Scratch {
     pub fn new() -> Self {
-        let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let dir =
-            Dir(std::env::temp_dir()
-                .join(format!("cardwave-store-test-{}-{n}", std::process::id())));
-        // A run that was killed leaves its folders, and process numbers come round again.
-        let _ = std::fs::remove_dir_all(&dir.0);
-        std::fs::create_dir_all(&dir.0).unwrap();
-        let db = Db::open(&dir.0.join(FILE_NAME), &DbKey::generate().unwrap()).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(&dir.path().join(FILE_NAME), &DbKey::generate().unwrap()).unwrap();
         let user = cw_accounts::users::create(&db, "erin").unwrap();
-        Self { db, user, dir }
-    }
-}
-
-impl Drop for Dir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        Self {
+            db,
+            user,
+            _dir: dir,
+        }
     }
 }
 
@@ -458,7 +470,7 @@ pub fn fitted() -> chats::Fitted {
 /// What "Sent to the AI" adds up to: its parts of a reply's `sent`, which
 /// equal the reply's `context.used`.
 pub fn sent_sum(sent: &Json) -> u64 {
-    let parts = ["card", "persona", "memory", "lorebook", "history"];
+    let parts = ["card", "persona", "memory", "lorebook", "history", "story"];
     parts.iter().map(|name| sent[name].as_u64().unwrap()).sum()
 }
 

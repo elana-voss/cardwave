@@ -1,5 +1,6 @@
 //! The chat's history, as much as fits, dropped in blocks of an
-//! [`HISTORY_BLOCKS`]th of the context counted from the chat's first message.
+//! [`HISTORY_BLOCKS`]th of the context counted from the chat's first message
+//! (the owner).
 //! Where it was cut, the oldest message held is named (`history_start`).
 //! A picture not sent whole (`pictures` holds the rule) goes as the app's note
 //! of its description after its message's words (`pictures_sent`), counted

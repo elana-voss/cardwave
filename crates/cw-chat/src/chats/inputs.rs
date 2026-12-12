@@ -1,10 +1,10 @@
 //! What a reply's prompt is built from (`prompt_inputs`): the character with
-//! its prompt preset (`prompt_presets::apply`) and its mode
+//! its prompt preset (`prompt_presets::for_reply`) and its mode
 //! (`assistant::mode_of`), its lore, and the messages of the branch in view.
 //! The character is the card's in the language the AI writes in (Settings)
 //! where the card has it; where its texts are in another, the AI is told to
-//! reply in that one (`language_of_reply`, `written_in`, at the end of
-//! post-history).
+//! reply in that one (`language_of_reply`, `written_in`, after the
+//! post-history text, `after_chat`).
 //! A build's variables and the lorebook's timed state are kept on the message
 //! it ended at (`Snapshot`, `save_prompt_state`), so going back in a chat
 //! starts from what was true there.
@@ -22,6 +22,7 @@ use cw_prompt::{Character, ChatMessage, ChatState, Variables};
 use serde::{Deserialize, Serialize};
 
 use crate::prompt_presets;
+use cw_prompt::preset::ChosenPreset;
 
 use crate::chats::{
     Chat, LoreSource, Participant, get, lore_off, participants, path_to, persona_of,
@@ -39,10 +40,19 @@ pub struct PromptInputs {
     /// The lorebooks of the library whose entries are among the character's:
     /// those the chat has, through its cards or taken along.
     pub library: Vec<i64>,
-    /// The names of the chat's other characters, as the prompt has them.
+    /// The names of the chat's other characters, as the prompt has them ...
     pub others: Vec<String>,
+    /// ... and the same with each one's chat number (`Participant::id`).
+    pub cast: Vec<(i64, String)>,
     /// When each of `state.messages` was written, in milliseconds since 1970.
     pub times: Vec<i64>,
+    /// Which character wrote each of `state.messages` (`Participant::id`); none for the user's.
+    pub speakers: Vec<Option<i64>>,
+    /// The preset the reply goes by, with where the card's texts replace its
+    /// special entries'; none: Default's.
+    pub preset: Option<ChosenPreset>,
+    /// Cardwave's own lines after the post-history text (`after_chat`).
+    pub after_chat: String,
 }
 
 /// What a prompt build leaves behind, kept on the message the build ended at.
@@ -116,7 +126,8 @@ pub fn prompt_inputs_after(
     let mut mode = None;
     let mut other_language = false;
     // A card in the language the AI writes in, where it has it (`Document::in_language`).
-    let language = cw_library::settings::get(db, user)?.language;
+    let settings = cw_library::settings::get(db, user)?;
+    let language = settings.language.clone();
     let mut names = HashMap::new();
     for other in &participants {
         let document = cards::document_of(db, other.version_id)?;
@@ -135,29 +146,22 @@ pub fn prompt_inputs_after(
             names.insert(other.id, document.character_name(&other.character));
         }
     }
-    let mut character = character.with_context(|| {
+    let character = character.with_context(|| {
         Fail::said(
             Code::NotPossible,
             format!("the card has no character {:?}", participant.character),
         )
         .with("what", "card_character")
     })?;
-    prompt_presets::apply(db, user, chat, &mut character)?;
-    if other_language {
-        let line = format!("Write your replies in {}.", languages::name_of(&language));
-        after_chat(&mut character, &line);
-    }
-    if participants.len() > 1 {
-        after_chat(&mut character, ONLY_AS);
-    }
-
+    let preset = prompt_presets::for_reply(db, user, chat, card_id, &settings)?;
     let (persona_name, persona_description) = persona_texts(db, user, chat)?;
-    let (messages, times) = chat_messages(db, chat_id, after, &names)?;
+    let (messages, times, speakers) = chat_messages(db, chat_id, after, &names)?;
     let snapshot = snapshot_at(db, chat_id, after)?;
-    let others = participants
+    let cast: Vec<(i64, String)> = participants
         .iter()
-        .filter_map(|p| names.get(&p.id).cloned())
+        .filter_map(|p| names.get(&p.id).map(|name| (p.id, name.clone())))
         .collect();
+    let others = cast.iter().map(|(_, name)| name.clone()).collect();
     Ok(PromptInputs {
         character,
         state: ChatState {
@@ -175,8 +179,29 @@ pub fn prompt_inputs_after(
         mode,
         library: taken.iter().map(|book| book.id).collect(),
         others,
+        cast,
         times,
+        speakers,
+        preset,
+        after_chat: after_chat(
+            other_language.then_some(language.as_str()),
+            participants.len(),
+        ),
     })
+}
+
+/// The lines after the chat: the language to write in when the card's is another
+/// (`other_language`), and to speak only as the character when the chat has more.
+fn after_chat(other_language: Option<&str>, participants: usize) -> String {
+    let mut lines = Vec::new();
+    if let Some(language) = other_language {
+        let reply_in = format!("Write your replies in {}.", languages::name_of(language));
+        lines.push(reply_in);
+    }
+    if participants > 1 {
+        lines.push(ONLY_AS.to_string());
+    }
+    lines.join("\n\n")
 }
 
 /// The participant who speaks next: `speaker`, else the one who joined first.
@@ -242,18 +267,23 @@ fn snapshot_at(db: &dyn Storage, chat_id: i64, after: Option<i64>) -> anyhow::Re
     })
 }
 
+/// A chat's messages with when each was written and by which character.
+type Messages = (Vec<ChatMessage>, Vec<i64>, Vec<Option<i64>>);
+
 /// The messages up to `after` as the prompt has them, another character's
 /// with its name (`names`) before it, each with the pictures attached to it
-/// and their descriptions (no file read: `attachments::read_pictures`), and when each was written.
+/// and their descriptions (no file read: `attachments::read_pictures`), when each was
+/// written and by which character.
 fn chat_messages(
     db: &dyn crate::chats::Storage,
     chat_id: i64,
     after: Option<i64>,
     names: &HashMap<i64, String>,
-) -> anyhow::Result<(Vec<ChatMessage>, Vec<i64>)> {
+) -> anyhow::Result<Messages> {
     let path = path_to(db, chat_id, after)?;
     let ids: Vec<i64> = path.iter().map(|m| m.id).collect();
     let times = path.iter().map(|m| m.created_at).collect();
+    let speakers = path.iter().map(|m| m.speaker_id).collect();
     let mut pictures = crate::attachments::pictures(db, &ids)?;
     let messages = path
         .into_iter()
@@ -276,7 +306,7 @@ fn chat_messages(
             }
         })
         .collect();
-    Ok((messages, times))
+    Ok((messages, times, speakers))
 }
 
 /// [`prompt_inputs_after`] of a chat without a character: the chat alone, with
@@ -288,7 +318,7 @@ fn plain_inputs(
     chat_id: i64,
     after: Option<i64>,
 ) -> anyhow::Result<PromptInputs> {
-    let (messages, times) = chat_messages(db, chat_id, after, &HashMap::new())?;
+    let (messages, times, speakers) = chat_messages(db, chat_id, after, &HashMap::new())?;
     Ok(PromptInputs {
         character: Character {
             system_prompt: cw_library::settings::get(db, user)?.plain_prompt,
@@ -303,7 +333,11 @@ fn plain_inputs(
         mode: None,
         library: Vec::new(),
         others: Vec::new(),
+        cast: Vec::new(),
         times,
+        speakers,
+        preset: None,
+        after_chat: String::new(),
     })
 }
 
@@ -330,22 +364,9 @@ pub trait Storage {
 }
 
 /// What a reply in a chat of several is told after the chat, as SillyTavern's
-/// group nudge has it: else a model may answer as someone the user named.
+/// group nudge has it: else a model may answer as someone the user named. It
+/// and the reply's language go after the post-history text (`after_chat`).
 const ONLY_AS: &str = "[Write the next reply only as {{char}}.]";
-
-/// Tells the AI `line` after the chat: to write in the language of Settings'
-/// "Language the AI writes in" where the card is in another, or [`ONLY_AS`].
-fn after_chat(character: &mut Character, line: &str) {
-    let after = &mut character.post_history_instructions;
-    if !after.trim().is_empty() {
-        after.push_str(
-            "
-
-",
-        );
-    }
-    after.push_str(line);
-}
 
 /// What a message's own macros set, if it is a greeting that set any.
 fn opening_of(

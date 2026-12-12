@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from "@playwright/test";
-import { expect, test } from "../test";
+import { expect, test, toast, toastText } from "../test";
 
 // The model presets on the account's page "Advanced": "New preset" keeps the chat model in use (Settings ›
 // Models) and the sampling under a name, and "Use" makes a preset's model the chat model and its values the
@@ -21,8 +21,7 @@ const OTHER_KEY = "sk-or-v1-preset-0000-0r0r";
 
 const group = (page: Page) => page.locator(".presets");
 const temperature = (page: Page) => page.getByLabel("Temperature");
-const notice = (page: Page) => page.locator("#toast span");
-const undo = (page: Page) => page.locator("#toast").getByRole("button", { name: "Undo" });
+const undo = (page: Page) => toast(page).getByRole("button", { name: "Undo" });
 const asked = (page: Page) => page.getByRole("dialog");
 const rest = (page: Page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 
@@ -107,7 +106,7 @@ test.describe("with a provider stored", () => {
     await name.fill("  At home ");
     await name.press("Enter");
     await expect(page.locator("dialog")).toHaveCount(0);
-    await expect(notice(page)).toHaveText("Preset “At home” saved.");
+    await expect(toastText(page)).toHaveText("Preset “At home” saved.");
     await expect(names(page)).toHaveText(["At home · in use"]);
     await expect(abouts(page)).toHaveText(["A program on this computer · tide-1 · temperature 1"]);
     await expect(line(page, "At home").getByRole("button", { name: "More" })).toBeFocused();
@@ -144,7 +143,7 @@ test.describe("with a provider stored", () => {
     await expect(temperature(page)).toHaveValue("1");
 
     await use(page, "Reef");
-    await expect(notice(page)).toHaveText("Using “Reef”.");
+    await expect(toastText(page)).toHaveText("Using “Reef”.");
     await expect(label(page, "Reef")).toHaveText("Reef · in use");
     await expect(line(page, "Reef").getByRole("button", { name: "Use", exact: true })).toHaveCount(0);
     await expect(line(page, "Reef").getByRole("button", { name: "More" })).toBeFocused();
@@ -156,7 +155,7 @@ test.describe("with a provider stored", () => {
     await expect(label(page, "Reef")).toHaveText("Reef");
     await expect(temperature(page)).toHaveValue("1");
     await expect(page.getByLabel("Seed")).toHaveValue("");
-    await expect(page.locator("#toast")).toBeEmpty();
+    await expect(toast(page)).toBeEmpty();
     expect(await stored(request)).toMatchObject({ base_url: HOME, model: "tide-1", key_end: "h0me", sampling: { temperature: 1, seed: null } });
   });
 

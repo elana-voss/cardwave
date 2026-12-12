@@ -5,19 +5,18 @@
 // and `oneAtATime`, which runs a screen's actions and shows why one failed in `noticeBox`; the readings of a list
 // (`latest`, `newest`); `announce`, the notice at the bottom with "Undo", and `copyText`, which says so; `titled`,
 // which names a screen's tab; `crumbs`, a page's path; the small parts (`headButton`, a page head's button whose words a narrow window cuts, `iconButton`, `lineButton`, `segmented`, `savedChoice`, `searchField`, `suggest`,
-// `selectField`, the app's own select, `typingDots`, `pill`, `closeButton`, `sendOrStop`, a message field's Send drawn as Stop, `item`, `tabs`, `changesBar`, `fileField`, `atMost`,
+// `selectField`, the app's own select, `typingDots`, `pill`, `closeButton`, `sendOrStop`, a message field's Send drawn as Stop, `item`, `switchLine`, `wholeField`, `tabs`, `changesBar`, `fileField`, `atMost`,
 // `moreOpener`, which shows and hides "More settings" or "Details", and opens for a wrong field), a settings page's `group`; `suggest` with readable names
 // shows each value (a model's ID) only on hover; the window's width (`SMALL`, 600 px or less, `NARROW`, 960 px or less, `WIDE`, 1200 px
-// or more).
-//
-// Escape closes one thing at a time: what takes it calls `preventDefault`, and a listener on the document asks
-// `escapeFree` first.
+// or more). Escape closes one thing at a time: what takes it calls `preventDefault`, and a listener on the document
+// asks `escapeFree` first.
 //
 // Traps: `suggest` asks what it offers with what the user typed, so a value put into the field otherwise narrows nothing.
 import type { ServerEvent } from "./api/generated/ServerEvent";
 import { icon, type IconName } from "./icons";
 import { after, type MenuItem, menuOn } from "./dialogs";
 import { wording } from "./language/language";
+import { capital } from "./format";
 
 /** One screen in the main area. */
 export interface View {
@@ -87,8 +86,7 @@ export const told = (error: unknown) => (error instanceof Error ? error.message 
 
 /** What went wrong, as a sentence for the user. */
 export function reason(error: unknown): string {
-  const text = told(error);
-  return text.charAt(0).toUpperCase() + text.slice(1);
+  return capital(told(error));
 }
 
 /**
@@ -148,13 +146,16 @@ export function newest(): { ask(): number; take(mine?: number): boolean; last(mi
  * Makes the reader of a screen's list. `read` asks the server and `show` is
  * given its answer, but only the answer to the last request: one that comes
  * late never replaces a newer one. Why a list could not be read stands in
- * `notice` until one is read, as `said` words it.
+ * `notice` until one is read, as `said` words it: in its place, or, where
+ * others share the notice (`beside`), beside what they say there, its own
+ * earlier reason alone going.
  */
 export function latest<T>(
   notice: HTMLElement,
   read: () => Promise<T>,
   show: (answer: T) => void,
   said: (error: unknown) => HTMLElement = (error) => failure(reason(error)),
+  beside = false,
 ): () => Promise<void> {
   let request = 0;
   let unread: HTMLElement | null = null;
@@ -167,8 +168,10 @@ export function latest<T>(
       show(answer);
     } catch (error) {
       if (mine !== request) return;
+      unread?.remove();
       unread = said(error);
-      notice.replaceChildren(unread);
+      if (beside) notice.append(unread);
+      else notice.replaceChildren(unread);
     }
   };
 }
@@ -298,6 +301,8 @@ export interface Choice {
   value: string;
   label: string;
   group?: string;
+  /** The choice begins a group without a name: a rule stands over it. */
+  apart?: boolean;
   off?: string;
   sub?: string;
   /** The language the label is in where it is not the app's. */
@@ -342,10 +347,11 @@ export function selectField(
     words.classList.toggle("c-grey", !made);
     if (made?.lang) words.lang = made.lang;
     else words.removeAttribute("lang");
-    const items = offered.map(({ value, label, group, off, sub, lang }): MenuItem => ({
+    const items = offered.map(({ value, label, group, apart, off, sub, lang }): MenuItem => ({
       label,
       lang,
       group,
+      apart,
       off,
       sub,
       chosen: value === chosen,
@@ -532,11 +538,21 @@ export const changesBar = (said: string, keepAll: () => void, undoAll: () => voi
 
 /** A switch (the design system's `.switch`), with `props` such as its label, whether it is on and whether it can be used. */
 export const switchBox = (props: Partial<HTMLInputElement> = {}) => el("input", { type: "checkbox", role: "switch", className: "switch", ...props });
+/** A field for a whole number, from `least` and up to `most` where they are given, showing `value` (empty for none). */
+export function wholeField(value: number | null, least?: number, most?: number): HTMLInputElement {
+  const node = el("input", { className: "field", type: "number", step: "1", value: value === null ? "" : String(value) });
+  if (least !== undefined) node.min = String(least);
+  if (most !== undefined) node.max = String(most);
+  return node;
+}
 /** An item's label and grey line, each a text or the element that shows it. */
 const itemText = (tag: "div" | "span", label: HTMLElement | string, about: HTMLElement | string) =>
   el(tag, { className: "item-text" }, typeof label === "string" ? el("span", { className: "item-label" }, label) : label, typeof about === "string" ? el("span", { className: "meta" }, about) : about);
 /** A line of a group: its label and grey line (`itemText`), then its control. */
 export const item = (label: HTMLElement | string, about: HTMLElement | string, control: HTMLElement) => el("div", { className: "item" }, itemText("div", label, about), control);
+/** A switch's line: its name, what it does under it (`about`), the switch at its end; `look` adds classes. */
+export const switchLine = (label: string, about: (string | Node)[], toggle: HTMLElement, look = "") =>
+  el("label", { className: `item item-line g-12${look ? ` ${look}` : ""}` }, el("div", { className: "item-text" }, el("span", { className: "medium" }, label), el("span", { className: "meta" }, ...about)), toggle);
 /** A setting's grey line: `until` (how it is set while the user has not chosen), or that the user chose it. */
 export const aboutChoice = (chosen: boolean, until: string): string => (chosen ? wording("dom-chosen-by-you") : until);
 /** A line of a group that leads to `href`: its label and grey line (`itemText`), then an arrow. */

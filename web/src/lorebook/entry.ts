@@ -1,5 +1,5 @@
-// What a lorebook's editor (views/lorebook.ts) decides about an entry, without its screen: `entryOf`, the entry an address names (its reference, as one part of the address, or
-// `NEW` for one that is being written); `said`, what a line of the list says under an entry's name;
+// What a lorebook's editor (views/lorebook.ts) decides about an entry, without its screen: `NEW`, what the address
+// names (../entry-address.ts) for an entry that is being written; `said`, what a line of the list says under an entry's name;
 // `matches`, which entries a search leaves; and `keys`, a field of keywords as pills: Enter adds what is typed,
 // as does leaving the field, a word that is there already is not added again, and the × of a pill and
 // Backspace in the empty field take one away; each change is told (`changed`), which saves it. `pickKeys` is
@@ -12,17 +12,6 @@ import { comma } from "../format";
 
 /** What stands in the address for an entry that is being written: no entry's reference, which has a dot. */
 export const NEW = "new";
-
-/** The entry the address `hash` names: its reference, `NEW`, or none. */
-export function entryOf(hash: string): string | null {
-  const part = hash.split("/")[4];
-  if (!part) return null;
-  try {
-    return decodeURIComponent(part);
-  } catch {
-    return part;
-  }
-}
 
 /** What a line of the list says under an entry's name: what the entry is used by, its keywords named as such. */
 export function said(entry: EditEntry): string {

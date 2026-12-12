@@ -2,8 +2,8 @@
 
 /**
  * The tokens of a reply's prompt, part by part ("Sent to the AI"): the
- * persona, what memory recalled, the lorebook entries and the chat's
- * messages; all else, the card's texts with what stands around them, is the
- * card's.
+ * persona, what memory recalled, the lorebook entries, the chat's messages
+ * and the story director's block (NODES; 0 in a reply kept before it); all
+ * else, the card's texts with what stands around them, is the card's.
  */
-export type Sent = { card: number, persona: number, memory: number, lorebook: number, history: number, };
+export type Sent = { card: number, persona: number, memory: number, lorebook: number, history: number, story: number, };

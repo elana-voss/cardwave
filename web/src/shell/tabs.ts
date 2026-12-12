@@ -1,20 +1,17 @@
-// The tabs (docs/design.md "Tabs and search"; boards "Tabs · the tab bar", "Tabs · all tabs"): each holds a page
-// of the app at its address with its own screen (`View`), kept while the app runs, so its scroll and unsent words
-// stay; the tab in view's screen is in `#view` (main.ts's `drawn`) and its address in the address bar, the others'
-// out of the page. `go` shows an address in the tab in view, `open` in a new tab, `newTab` the start view; both
-// show instead the tab that already holds the page (`samePage`: a lorebook's entries are one page); a move to
-// another tab is a step of the browser's history, so Back shows the tab before. Ctrl+click
-// and a middle-click on a link of the app open it in a new tab, and in the desktop app Ctrl+T, Ctrl+W, Ctrl+Tab and
-// Ctrl+Shift+Tab are the tabs' (`listen`). The tabs, their titles and each one's scroll are kept in the browser
-// per account (`restore`), each restored tab's screen made when it is first shown. A screen names its tab by
-// `titled` (dom.ts), else the tab is named after its page (`pageOf`). `fit` says how wide the tabs are and how
-// many show. Traps: a page out of the document loses its scroll, so a tab that leaves view holds it (`held`); a
-// page made anew at a start is drawn as its answers come, so its scroll is put back by each part's key for a
-// while, until the user moves it (`putBack`); a screen reads the address as it is made, so it is made after the
-// address is set (`draw`). When the language changes, every tab's screen is made anew, with its scroll and what
-// the user typed kept (`relanguage`, typed.ts). The tabs can be switched off in Settings › Appearance (`setTabsOn`,
-// the owner, 2026-11-15, on at first): then one tab, what would open a new one shows it in that tab, and the
-// title bar has no tabs, "+" or "All tabs" (`data-tabs-off` on the body, shell.css).
+// The tabs (docs/design.md "Tabs and search"; boards "Tabs · the tab bar", "Tabs · all tabs"): each holds a page of
+// the app at its address with its own screen (`View`), kept while the app runs, so its scroll and unsent words stay;
+// the tab in view's screen is in `#view` (main.ts's `drawn`) and its address in the address bar, the others' out of
+// the page. `go` shows an address in the tab in view, `open` in a new tab, `newTab` the start view; both show instead
+// the tab that already holds the page (`samePage`: a lorebook's entries are one page); a move to another tab is a step
+// of the browser's history, so Back shows the tab before. Ctrl+click and a middle-click on a link of the app open it
+// in a new tab, and in the desktop app Ctrl+T, Ctrl+W, Ctrl+Tab and Ctrl+Shift+Tab are the tabs' (`listen`). The tabs,
+// their titles and each one's scroll are kept in the browser per account (`restore`), each restored tab's screen made
+// when it is first shown. A screen names its tab by `titled` (dom.ts), else the tab is named after its page
+// (`pageOf`). `fit` says how wide the tabs are and how many show. Traps: a page out of the document loses its scroll,
+// so a tab that leaves view holds it (`held`); a page made anew at a start is drawn as its answers come, so its scroll
+// is put back by each part's key for a while, until the user moves it (`putBack`); a screen reads the address as it is
+// made, so it is made after the address is set (`draw`). When the language changes, every tab's screen is made anew,
+// with its scroll and what the user typed kept (`relanguage`, typed.ts).
 import { type View } from "../dom";
 import { remember, remembered } from "../storage";
 import { inDesktop } from "../desktop";
@@ -22,7 +19,13 @@ import type { IconName } from "../icons";
 import { pageAt } from "./pages";
 import { keyOf, partOf, PUT_BACK_MS, putTyped, type Typed, typedIn, watchTyping } from "./typed";
 
-/** The app's start view, which "+" opens: the list of chats, as a start without an address shows. */
+/**
+ * The app's start view, which "+" opens: the list of chats, as a start without an address shows.
+ *
+ * The tabs can be switched off in Settings › Appearance (`setTabsOn`, the owner, 2026-11-15, on at first): then one
+ * tab, what would open a new one shows it in that tab, and the title bar has no tabs, "+" or "All tabs"
+ * (`data-tabs-off` on the body, shell.css).
+ */
 export const START = "#/chats";
 /** A tab's width in the bar while there is room, the least it shrinks to, and the room between two (two gaps and the divider). */
 export const TAB_WIDE = 200;
@@ -184,8 +187,12 @@ export class Tabs {
     this.switchTo(tab, true);
   }
 
-  /** Shows `address` in the tab in view, made anew also where it is the one shown; the tab that holds it, where another does. */
-  go(address: string): void {
+  /**
+   * Shows `address` in the tab in view, made anew also where it is the one shown; the tab that holds it, where another
+   * does. `heard`: the address came by a hashchange, which can be told late, after a later change went back to the
+   * address the tab has (a prompt's entry moved down and at once up again): a screen that follows it then stays.
+   */
+  go(address: string, heard = false): void {
     const holder = this.holding(address);
     if (holder && holder !== this.shown) {
       this.switchTo(holder, false);
@@ -194,7 +201,7 @@ export class Tabs {
     }
     const now = this.shown;
     // A screen that shows the new address itself stays: a lorebook's editor from one entry to the next.
-    if (now.view && now.address !== address && now.view.moved?.()) {
+    if (now.view && (now.address !== address || heard) && now.view.moved?.()) {
       now.address = address;
       return this.told();
     }

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { chatPanelPart, expect, test } from "../test";
+import { chatPanelPart, expect, menuItem, messages, messageTexts, send, test, toast, toastText } from "../test";
 import { cardFile } from "../card";
 import { NOTHING, startFakeProvider, type FakeProvider } from "../fake-provider";
 
@@ -23,23 +23,22 @@ const row = (page: Page) => page.locator(".memory-row");
 const menuOf = async (page: Page, line: string) => {
   await row(page).hover();
   await row(page).getByRole("button", { name: "More" }).click();
-  await page.getByRole("menuitem", { name: line, exact: true }).click();
+  await menuItem(page, line).click();
 };
 
 test("what a block of messages leaves to remember shows in the side panel's part of the reply, and Knowledge › Memories changes and deletes it", async ({ page, request }) => {
   await page.goto("/#/library");
   await page.getByRole("link", { name: "Mira", exact: true }).click();
   await page.getByRole("button", { name: "Start a chat with this message", exact: true }).click();
-  await expect(page.locator(".message .text")).toHaveText(["The lamp is lit."]);
+  await expect(messageTexts(page)).toHaveText(["The lamp is lit."]);
   const chat = page.url().split("#/chats/")[1];
   for (let n = 2; n <= 18; n++) {
     expect((await request.post(`/api/chats/${chat}/messages`, { data: { content: `Message ${n}.` } })).status()).toBe(201);
   }
   await page.reload();
-  await expect(page.locator(".message .text")).toHaveCount(18);
+  await expect(messageTexts(page)).toHaveCount(18);
   provider.remembers("PRESENT: Mira, User\nFACTS:\nuser | sister | The user's sister is called Ana. | personal | Mira | current\nEVENTS:");
-  await page.getByLabel("Message", { exact: true }).fill("My sister Ana comes tonight.");
-  await page.getByLabel("Message", { exact: true }).press("Enter");
+  await send(page, "My sister Ana comes tonight.");
   const part = (heading: string) => chatPanelPart(page, heading);
   await expect(part("Memorized from last reply").locator(".item")).toHaveText(["The user's sister is called Ana."]);
   // That reply was given no memory, and nothing else: "Used in last reply" does not show.
@@ -47,14 +46,13 @@ test("what a block of messages leaves to remember shows in the side panel's part
   provider.remembers(NOTHING);
 
   // The next reply is given the memory, which shows as sent; it saved nothing.
-  await page.getByLabel("Message", { exact: true }).fill("Will she like the lamp?");
-  await page.getByLabel("Message", { exact: true }).press("Enter");
+  await send(page, "Will she like the lamp?");
   // Under the group's heading "Memories", its line the words alone.
   await expect(part("Used in last reply").locator(".used-head")).toHaveText(["Memories"]);
   await expect(part("Used in last reply").locator(".used-line")).toHaveText(["The user's sister is called Ana."]);
   await expect(page.getByText("Memorized from last reply", { exact: true })).toBeHidden();
   // The reply before, chosen, shows what it saved again.
-  await page.locator(".message").nth(-3).locator(".text").click();
+  await messages(page).nth(-3).locator(".text").click();
   await expect(part("Memorized from this reply").locator(".item")).toHaveText(["The user's sister is called Ana."]);
   await page.keyboard.press("Escape");
 
@@ -84,7 +82,7 @@ test("what a block of messages leaves to remember shows in the side panel's part
   // Delete, and Undo.
   await menuOf(page, "Delete");
   await expect(row(page)).toHaveCount(0);
-  await expect(page.locator("#toast span")).toHaveText("Memory deleted.");
-  await page.locator("#toast").getByRole("button", { name: "Undo" }).click();
+  await expect(toastText(page)).toHaveText("Memory deleted.");
+  await toast(page).getByRole("button", { name: "Undo" }).click();
   await expect(row(page).locator(".medium")).toHaveText("Ana, the user's sister, arrives tonight.");
 });

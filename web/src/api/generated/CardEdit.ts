@@ -12,7 +12,9 @@ export type CardEdit = {
  */
 version: number, 
 /**
- * What the library calls the card.
+ * What the library calls the card; where another language is shown and the
+ * card has no `meta-info` title, that language's first character's label
+ * ([`Document::language_title`]), which an edit writes there.
  */
 title: string, tags: Array<string>, 
 /**
@@ -43,4 +45,9 @@ languages?: Array<Language>,
 /**
  * The language of the characters shown, where it is not the card's first.
  */
-language?: string, };
+language?: string, 
+/**
+ * Whether a translation carries the title (`Document::title_translates`).
+ * Not read from an edit.
+ */
+title_translates: boolean, };

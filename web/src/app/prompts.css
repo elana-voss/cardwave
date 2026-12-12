@@ -1,0 +1,33 @@
+/* Prompts (ticket 229, rules design/prompt-presets.css): the two Prefer settings over the list, an entry's grip and an
+   entry switched off in the editor's panel, the short number field "Messages back", Default's read-only line, and
+   "Card may replace this" greyed while the account's setting is off. */
+.presets .preset-switches { margin-bottom: var(--s16); }
+.grip { display: flex; color: var(--grey); cursor: grab; flex: none; margin-left: calc(-1 * var(--s4)); touch-action: none; }
+.entry-line.dragged { opacity: .6; }
+.prompt-entries .entry-link { padding: 0; }
+.entry-line.entry-off .entry-label { color: var(--grey); }
+.fld-short .field { max-width: 120px; }
+/* A grey band: Default's line in the editor, and Delete asked on a line of its own under a prompt in the list
+   (askUnder, dialogs.ts; board PresetsList), its question plain. */
+.default-line,
+.presets .rows-plain > .confirm {
+  display: flex; align-items: center; background: var(--fill); border-radius: var(--r-lg); padding: var(--s10) var(--s12);
+}
+.default-line { justify-content: space-between; gap: var(--s12); margin-top: var(--s12); }
+.presets .rows-plain > .confirm { margin: 0 0 var(--s8) calc(var(--s48) + var(--s12)); }
+.presets .rows-plain > .confirm .question { flex: 1; color: var(--ink); font-weight: normal; }
+.may-replace.greyed .medium { color: var(--grey); }
+/* At 600 px and less the editor's "…" stays on the path's line, its "Used by" moved into the menu (board
+   PresetEditorNarrow); the design system's phone head would give the path a line of its own. The empty line under
+   the head (Default's read-only line elsewhere) takes no room. */
+@media (max-width: 600px) {
+  .prompt-editor .pbar > .crumbs { flex: 1 1 0; }
+  .prompt-editor > .main > .flex:empty { display: none; }
+}
+/* From 960 px down an entry open is a screen of its own (`.at-entry`, app/entry-editor.css): "‹ [name]" stands for the
+   path, back to the list (board PresetEditorNarrow). */
+.entry-back { display: none; }
+@media (max-width: 960px) {
+  .prompt-editor.at-entry .entry-back { display: block; flex: 1 1 0; color: var(--ink); text-decoration: none; }
+  .prompt-editor.at-entry .pbar > .crumbs { display: none; }
+}

@@ -17,7 +17,7 @@ import { textBlock, type CardPage } from "../card/card-block";
 import { inPlace } from "../in-place";
 import { announce, el, failure, moreOpener, NARROW, reason, segmented, switchBox } from "../dom";
 import { menu } from "../dialogs";
-import { count, field } from "../edit-form";
+import { count, field, labelled } from "../edit-form";
 import { keys, NEW, said } from "./entry";
 import { knownBy } from "./known-by";
 import { proposalBox, type Proposal } from "./lore-tools";
@@ -77,8 +77,7 @@ const logics = (): [SelectiveLogic, string][] => ([
 ]);
 
 /** A choice of several under its name, with what is to be said of it under it. */
-const choice = (name: string, control: HTMLElement, hint?: string): HTMLElement =>
-  el("div", { className: "fld" }, el("span", { className: "label" }, name), control, hint && el("p", { className: "meta" }, hint));
+const choice = (name: string, control: HTMLElement, hint?: string): HTMLElement => labelled(name, control, hint && el("p", { className: "meta" }, hint));
 
 /** A switch with what it does at its left, as wide as the column. */
 function flag(name: string, on: boolean, set: (on: boolean) => void): HTMLElement {
@@ -101,9 +100,6 @@ export function current(b: Book): EditEntry | null {
 
 /** The words under an entry's name in the list, with whether an AI change of it waits. */
 export const under = (b: Book, entry: EditEntry) => (b.proposed.has(entry.reference) ? wording("lorebook-entry-ai-change", { said: said(entry) }) : said(entry));
-
-/** The link of an entry's line. */
-export const linkOf = (b: Book, reference: string) => [...b.lines.querySelectorAll<HTMLAnchorElement>(".entry-link")].find((link) => link.dataset.reference === reference);
 
 /** Shows the entry `reference` without a new step in the history: the address before names what is gone. */
 export function place(b: Book, reference: string | null): void {

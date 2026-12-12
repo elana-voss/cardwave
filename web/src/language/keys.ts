@@ -1,7 +1,8 @@
 // The build's check of the UI's words (vite.config.ts runs it as the build starts): every key the UI uses,
 // `wording("key")` (language.ts), is in the English file, and every use writes its key out, so the check sees
-// it. `missing` answers with what fails, one line each, empty where all is well; it reads the texts it is given,
-// so the tests give it theirs. Traps: the module that defines `wording` is not looked into; the comments are
+// it: a key built at run time and `wording` under another name (any use but a call and its plain import) fail.
+// `missing` answers with what fails, one line each, empty where all is well; it reads the texts it is given, so
+// the tests give it theirs. Traps: the module that defines `wording` is not looked into; the comments are
 // read as code, so a comment that shows a use shows a key the file has. `codesMissing` checks the server's error
 // codes (api/generated/Code.ts) likewise: each has its words, `error-<code>` (errors.ts); `idsMissing` the
 // interview's text ids (api/generated/InterviewTextId.ts), `interview-<id>` (interview.ts).
@@ -15,11 +16,17 @@ export function keysOf(ftl: string): Set<string> {
 export function missing(sources: [string, string][], english: string): string[] {
   const keys = keysOf(english);
   const wrong: string[] = [];
-  for (const [file, text] of sources) {
-    for (const use of text.matchAll(/\bwording\(\s*(?:"([\w-]+)"|'([\w-]+)')?/g)) {
-      const key = use[1] ?? use[2];
+  // Its plain import, `import { wording } from …`, is blanked first (same length, so the lines stay); every other
+  // `wording` not called is an alias: `as`, `= wording`, `{ wording: t }`, `f(wording)`, `{ say: wording }`.
+  const imports = /\bimport\s+(?:type\s+)?\{[^}]*\}/g;
+  const uses = /(\bwording\b(?!\s*\())|\bwording\(\s*(?:"([\w-]+)"(?=\s*[,)])|'([\w-]+)'(?=\s*[,)]))?/g;
+  for (const [file, original] of sources) {
+    const text = original.replace(imports, (found) => found.replace(/\bwording\b(?=\s*[,}])/g, "       "));
+    for (const use of text.matchAll(uses)) {
+      const key = use[2] ?? use[3];
       const line = text.slice(0, use.index).split("\n").length;
-      if (key === undefined) wrong.push(`${file}:${line}: a key not written out as "key"`);
+      if (use[1] !== undefined) wrong.push(`${file}:${line}: wording under another name, which the check cannot follow`);
+      else if (key === undefined) wrong.push(`${file}:${line}: a key not written out as "key"`);
       else if (!keys.has(key)) wrong.push(`${file}:${line}: "${key}" is not in en.ftl`);
     }
   }

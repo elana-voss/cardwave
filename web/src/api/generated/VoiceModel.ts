@@ -9,7 +9,7 @@ import type { VoiceLanguage } from "./VoiceLanguage";
  */
 export type VoiceModel = { 
 /**
- * What English, the runtime and the recordings download, in bytes.
+ * What English's model and the voices' recordings download, in bytes.
  */
 size: number, state: DownloadState, 
 /**

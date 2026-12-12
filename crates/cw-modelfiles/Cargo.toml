@@ -9,7 +9,6 @@ publish.workspace = true
 doctest = false
 
 [dependencies]
-zip.workspace = true
 sha2.workspace = true
 tracing.workspace = true
 anyhow.workspace = true
@@ -18,3 +17,6 @@ ts-rs.workspace = true
 tokio.workspace = true
 cw-core.workspace = true
 cw-platform.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

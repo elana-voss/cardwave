@@ -1,11 +1,13 @@
 //! Cardwave's name on the calls to a provider, on a stand-in for its API, by every
 //! way a call is sent: chat, the models list, voice, pictures. The stand-in for a
 //! provider of `app_name.toml` is set for the whole process
-//! (`cw_provider::app_name::stand_in`), which is why this file is a process of its own.
+//! (`cw_provider::app_name::stand_in`), which is why this file is a program of its own.
 
+// Uses a part of common; the program `server` the rest.
+#[allow(dead_code)]
 mod common;
 
-use common::api::{Api, Asked, JSON, says};
+use crate::common::api::{Api, Asked, JSON, says};
 use cw_chat::images::make_with;
 use cw_provider::images::{ImageApi, Whom, listed};
 use cw_provider::models::{Limits, described};

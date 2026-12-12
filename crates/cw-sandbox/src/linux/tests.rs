@@ -1,7 +1,7 @@
 //! The Linux sandbox's own tests, of what the server's HTTP-level tests
-//! (`server/tests/sandbox_linux.rs`) cannot reach: a folder changed between
-//! its open and the command's start. Each makes its folders in the system's
-//! temporary folder and removes them.
+//! (`server/tests/server/sandbox_linux.rs`) cannot reach: a folder changed between
+//! its open and the command's start. Each makes its folders, the commands'
+//! own folders too, in the system's temporary folder and removes them.
 
 use super::*;
 
@@ -10,7 +10,8 @@ use super::*;
 /// that was opened.
 #[test]
 fn a_commands_folder_swapped_for_a_link_after_its_open_is_still_where_it_runs() {
-    let root = std::env::temp_dir().join(format!("cw-opened-{}", std::process::id()));
+    let scratch = tempfile::tempdir().unwrap();
+    let root = scratch.path();
     for folder in ["work/b", "other", "data"] {
         std::fs::create_dir_all(root.join(folder)).unwrap();
     }
@@ -30,11 +31,10 @@ fn a_commands_folder_swapped_for_a_link_after_its_open_is_still_where_it_runs() 
         time,
         &AtomicBool::new(false),
         reach,
+        &root.join("own"),
     );
     let kept = root.join("work/kept");
     let made = (kept.join("made").exists(), root.join("other/made").exists());
-    std::fs::remove_dir_all(&root).unwrap();
-    std::fs::remove_dir_all(own_folders().unwrap().join(own_name(&kept))).unwrap();
     assert_eq!(ran.unwrap().output.trim(), kept.display().to_string());
     assert_eq!(
         made,
@@ -47,7 +47,8 @@ fn a_commands_folder_swapped_for_a_link_after_its_open_is_still_where_it_runs() 
 /// mark or own folder made for the kernel's "(deleted)" name.
 #[test]
 fn a_commands_folder_removed_after_its_open_is_not_there() {
-    let root = std::env::temp_dir().join(format!("cw-removed-{}", std::process::id()));
+    let scratch = tempfile::tempdir().unwrap();
+    let root = scratch.path();
     for folder in ["work", "data"] {
         std::fs::create_dir_all(root.join(folder)).unwrap();
     }
@@ -59,9 +60,9 @@ fn a_commands_folder_removed_after_its_open_is_not_there() {
         data: root.join("data"),
     };
     let time = Duration::from_secs(20);
-    let ran = run_opened(&opened, "true", time, &AtomicBool::new(false), reach);
+    let stopped = AtomicBool::new(false);
+    let ran = run_opened(&opened, "true", time, &stopped, reach, &root.join("own"));
     let marks = std::fs::read_dir(root.join("data/commands")).map_or(0, |marks| marks.count());
-    std::fs::remove_dir_all(&root).unwrap();
     let error = ran.err().map(|error| error.to_string());
     assert_eq!(error.as_deref(), Some("the command's folder is not there"));
     assert_eq!(marks, 0, "no mark made");

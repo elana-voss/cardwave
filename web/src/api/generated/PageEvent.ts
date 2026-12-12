@@ -18,4 +18,4 @@ unread: boolean, } | { "type": "written_tools" } | { "type": "descriptions", car
  * a JavaScript string's `length` counts. A page whose text is shorter
  * has missed a piece and reads the chat again.
  */
-start: number, text: string, } | { "type": "restored" } | { "type": "coding_task", id: number, chat_id: number, } | { "type": "chat_title", chat_id: number, title: string, } | { "type": "chat_mode", chat_id: number, mode: string, } | { "type": "coding_offer", chat_id: number, goal: string, };
+start: number, text: string, } | { "type": "restored" } | { "type": "coding_task", id: number, chat_id: number, } | { "type": "chat_title", chat_id: number, title: string, } | { "type": "chat_mode", chat_id: number, mode: string, } | { "type": "coding_offer", chat_id: number, goal: string, } | { "type": "nodes_kept", chat_id: number, message_id: number, };

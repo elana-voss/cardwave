@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { button, expect, test } from "../test";
+import { button, composer, expect, messageTexts, test } from "../test";
 import { ccv4File } from "../card";
 
 // "New card": the card's page empty, saved as it is written. The card is made at the first letter of its
@@ -86,9 +86,9 @@ test("a new card is the empty card page, made at the first letter of its title w
   await expect(button(page, "More texts")).toHaveCount(0);
 
   await button(page, "New chat").click();
-  await expect(page.locator(".message .text")).toHaveText(["\"You are late,\" says Wren."]);
+  await expect(messageTexts(page)).toHaveText(["\"You are late,\" says Wren."]);
   // A new chat opens with the message field in focus.
-  await expect(page.getByLabel("Message", { exact: true })).toBeFocused();
+  await expect(composer(page)).toBeFocused();
   expect(await titled(page, "Tern Rock: made")).toHaveLength(1);
 });
 

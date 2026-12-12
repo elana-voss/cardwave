@@ -682,3 +682,11 @@ fn the_clock_at_an_offset_and_a_changed_variable_are_drawn_anew() {
     assert!(!drawn("{{setvar::mood::wild}}{{.mood = wild}}", &mut local));
     assert!(!drawn("Mood: {{getvar::mood}}, {{.n}}", &mut local));
 }
+
+#[test]
+fn original_is_the_replaced_text_once() {
+    use cw_prompt::macros::with_original;
+    let text = "{{original}} More. {{ ORIGINAL }}";
+    assert_eq!(with_original(text, "Be kind."), "Be kind. More. ");
+    assert_eq!(with_original("No macro.", "Be kind."), "No macro.");
+}

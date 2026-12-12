@@ -55,8 +55,19 @@ def test_a_tools_description_for_the_model_is_left():
     assert sentences("crates/cw-library/src/a.rs", line) != []
 
 
+def test_the_names_tools_answer_to_the_model_is_left():
+    text = 'let note = format!(\n    "No more names in this reply: {}.",\n    n\n);\n'
+    assert sentences("crates/cw-coding/src/tools/names/answer.rs", text) == []
+    assert sentences("crates/cw-coding/src/tools/names.rs", text) != []
+
+
+def test_the_directors_prompt_is_left():
+    text = 'let told = format!("The card:\\n{}", card);\n'
+    assert sentences("crates/cw-nodes/src/director.rs", text) == []
+    assert sentences("crates/cw-nodes/src/other.rs", text) != []
+
+
 if __name__ == "__main__":
-    for name, fn in list(globals().items()):
-        if name.startswith("test_"):
-            fn()
-    print("ok")
+    import testmain
+
+    testmain.run(globals(), "sentences")

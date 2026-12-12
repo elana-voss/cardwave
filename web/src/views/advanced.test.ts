@@ -96,4 +96,17 @@ describe("the page Advanced", () => {
     await vi.waitFor(() => expect(changeSettings).toHaveBeenCalledWith({ fair_copy: true }));
     await vi.waitFor(() => expect(part.node.textContent).toContain("Same as the chat model"));
   });
+
+  it("says why both the switch and the model lines of Tighter prose could not be read, the one beside the other", async () => {
+    let settingsFail!: (error: Error) => void;
+    let listFail!: (error: Error) => void;
+    vi.mocked(getSettings).mockReturnValueOnce(new Promise((_, fail) => (settingsFail = fail)) as never);
+    vi.mocked(getProviderList).mockReturnValueOnce(new Promise((_, fail) => (listFail = fail)) as never);
+    const part = fairCopyGroup();
+    settingsFail(new Error("settings gone"));
+    await vi.waitFor(() => expect(part.node.textContent).toContain("Settings gone"));
+    listFail(new Error("list gone"));
+    await vi.waitFor(() => expect(part.node.textContent).toContain("List gone"));
+    expect(part.node.textContent).toContain("Settings gone");
+  });
 });

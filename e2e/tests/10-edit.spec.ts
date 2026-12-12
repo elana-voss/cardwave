@@ -1,5 +1,5 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
-import { button, chooseView, expect, test } from "../test";
+import { button, chooseView, expect, test, toast } from "../test";
 import { ccv4File } from "../card";
 
 // A card's page is where it is written: a text, the title, the tags and the lines under About are edited
@@ -108,7 +108,6 @@ const saved = <T>(request: APIRequestContext, card: number, read: (form: Form) =
   expect.poll(async () => read(await form(request, card))).toEqual(value);
 
 const field = (page: Page, name: string) => page.getByRole("textbox", { name, exact: true });
-const toast = (page: Page) => page.locator("#toast");
 /** A text of the card on its page, by its name. */
 const part = (page: Page, name: string) => page.locator(".reading section.tb", { has: page.getByRole("heading", { name, exact: true }) });
 /** What a text shows while not written in. */

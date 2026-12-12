@@ -28,3 +28,9 @@ cw-library.workspace = true
 cw-coding.workspace = true
 cw-chat.workspace = true
 cw-find.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+cw-nodes.workspace = true
+# A test builds a backup as Cardwave up to 0.4.2 sealed its key.
+cw-accounts = { workspace = true, features = ["old-seal"] }

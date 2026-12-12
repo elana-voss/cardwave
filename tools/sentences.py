@@ -6,8 +6,8 @@ code (a tests file, or from `#[cfg(test)] mod tests {` on). The page words what 
 (ALLOWED), as only a model, the log or an error's code reads them: the fields role, talks_low, talks_high, what (a
 prompt's or the log's words), noun (NotFound's code), name (a thing's own name); a tool's answer to the model (cw-coding
 tools.rs text) and its description (cw-coding's tools, a `Tool`'s) and the interview's private list for the writer (interview/private.rs); by let, arm or else, the prompts
-(interview, rewrite.rs, cw-prompt builder.rs, cw-chat's reply, inputs, companion and memory, cw-coding's brief), a
-tool's answer (app_tools.rs, cw-coding's by text, gave.rs's for_model) and MCP's (both mcp.rs). One word ("Untitled") it cannot tell from a code.
+(interview, rewrite.rs, cw-prompt builder.rs, cw-chat's reply, inputs, companion and memory, cw-coding's brief, cw-nodes' director), a
+tool's answer (app_tools.rs, cw-coding's by text, gave.rs's for_model, the names tool's note) and MCP's (both mcp.rs). One word ("Untitled") it cannot tell from a code.
 
 Usage, from the repo's root: python tools/sentences.py
 """
@@ -25,13 +25,14 @@ FOUND = re.compile(
 )
 PROMPTS = (
     r"crates/cw-library/src/(interview|rewrite)|crates/cw-prompt/src/builder|server/src/api/(app_tools|mcp)"
-    r"|crates/cw-store/src/mcp|crates/cw-chat/src/(companion|chats/reply|chats/inputs|memory)"
+    r"|crates/cw-store/src/mcp|crates/cw-nodes/src/director|crates/cw-chat/src/(companion|chats/reply|chats/inputs|memory)"
 )
 ALLOWED = re.compile(
     r"^[^ ]+: (role|talks_low|talks_high|what|noun|name): "
     r"|^crates/cw-coding/src/tools\.rs: text: "
     r"|^crates/cw-coding/src/tools[/.][^:]*: description: "
     r"|^crates/cw-coding/src/tools/gave\.rs: =>: "
+    r"|^crates/cw-coding/src/tools/names/answer\.rs: let note: "
     r"|^crates/cw-library/src/interview/private\.rs: push: "
     rf"|^({PROMPTS})[./][^:]*: (let |=>|else)"
     r"|^crates/cw-coding/src/[^:]+: (let brief|let said|=>): (The goal|Made the tool|Exit code|Stopped after)[ :]"

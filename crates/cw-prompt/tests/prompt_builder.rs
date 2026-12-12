@@ -296,6 +296,45 @@ fn what_changes_from_reply_to_reply_stands_after_what_stays_the_same() {
     assert_eq!(first[..5], second[..5]);
 }
 
+/// The story director's block stands directly before the newest message,
+/// after the memory note and the documents, is counted as its own part, and
+/// leaves all before it as it was without it; one that does not fit is left
+/// out, and the prompt says whether it went in.
+#[test]
+fn the_story_block_stands_last_before_the_newest_message() {
+    let card = cass();
+    let built = |story| {
+        let req = PromptRequest {
+            memory_context: Some("Known."),
+            data_context: Some("Piece one."),
+            story_context: story,
+            ..request(&card, 10_000)
+        };
+        run(&req, &mut chat(&["Hi", "Hello", "Bye"]))
+    };
+    let (without, with) = (
+        built(None),
+        built(Some("Story notes for this reply:\n- Rain.")),
+    );
+    let newest = without.messages.len() - 1;
+    assert_eq!(with.messages[..newest], without.messages[..newest]);
+    let block = system("Story notes for this reply:\n- Rain.");
+    assert_eq!(with.messages[newest..], [block, user("Bye")]);
+    let story = |prompt: &BuiltPrompt| {
+        let segments = prompt.breakdown.segments.iter();
+        segments.filter(|s| s.kind == SegmentKind::Story).count()
+    };
+    assert_eq!((story(&without), story(&with)), (0, 1));
+    let too_long = format!("Story notes for this reply:\n- {}", "Rain. ".repeat(2_000));
+    let left = built(Some(&too_long));
+    assert_eq!(left.messages, without.messages);
+    let sent = |prompt: &BuiltPrompt| prompt.story_sent;
+    assert_eq!(
+        (sent(&without), sent(&with), sent(&left)),
+        (false, true, false)
+    );
+}
+
 /// The cache marks go at the end of the part before the chat log and at the
 /// last message before what moves; a part that draws anew at each build ends
 /// the steady start before it.

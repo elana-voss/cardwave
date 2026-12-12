@@ -6,17 +6,19 @@ which, every use the crates' order forbids, and who names an item.
                                        (only those from the crates given)
   python tools/deps.py --who PATH      who names PATH (`db::lock`, `cw_core::Fail`), by file and line
   python tools/deps.py --check         the check `crates` (tools/check.sh): fails on a workspace dependency
-                                       the order does not allow, and on a crate that lists a library
-                                       another crate wraps (WRAPS; its tests may)
+                                       the order does not allow, on a library not in WRAPS or SHARED or
+                                       listed by a crate WRAPS does not name (its tests may), on a WRAPS
+                                       entry whose crate lists it no more, and on a version in a crate's
+                                       Cargo.toml (all go in the root's)
 
-ORDER is the crates bottom to top: a crate uses only those before it. Paths are read by
-tools/rust_paths.py; `cargo metadata` tells the crates and their dependencies.
-"""
+ORDER is the crates bottom to top: a crate uses only those before it. Paths are read by tools/rust_paths.py;
+`cargo metadata` tells the crates and their dependencies."""
 
 import collections
 import json
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -25,35 +27,95 @@ from rust_paths import module_of, paths_named  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 SERVER = "cardwave_server"
 ORDER = [
-    "cw-core", "cw-platform", "cw-faces", "cw-whisper",
+    "cw-core", "cw-nodes", "cw-platform", "cw-faces", "cw-whisper", "cw-pocket",
     "cw-prompt", "cw-ccv4",
     "cw-key", "cw-accounts", "cw-modelfiles", "cw-provider", "cw-search", "cw-voice", "cw-dictation",
     "cw-library", "cw-sandbox", "cw-coding", "cw-chat", "cw-find",
     "cw-store", "cardwave-server", "cardwave-desktop",
 ]
-# A library named by one crate alone, the one that wraps it.
+# Every library outside the project's crates, with the crates that may name it (a test names any of them).
+KINDS = ("dependencies", "dev-dependencies", "build-dependencies")
+SHARED = {"anyhow", "serde", "serde_json", "tracing", "ts-rs"}
 WRAPS = {
+    "tempfile": ["cw-voice"],  # Pocket's recording (pocket.rs); every crate's tests: a test's own folder
     "reqwest": ["cw-platform"],
+    "rustls": ["cw-platform"],  # the process's TLS, aws-lc-rs (http.rs)
+    "rustls-platform-verifier": ["cw-platform"],  # the system's roots (http.rs)
+    "http": ["cw-platform"],
+    "tracing-subscriber": ["cw-platform"],
+    "trash": ["cw-platform"],
+    "flate2": ["cw-platform"],  # the gzipped files built into the app (packed.rs)
     "windows-sys": ["cw-platform", "cw-sandbox"],  # the tools' sandbox has its own
-    "whisper-rs": ["cw-whisper"],
+    "libc": ["cw-platform", "cw-sandbox"],  # cw-sandbox: the tools' sandbox on Linux
     "windows": ["cw-platform", "cw-faces", "cardwave-desktop"],  # cw-platform: the firewall; the desktop app: its notifications' setting (notify.rs)
+    "sys-locale": ["cw-core"],
+    "whatlang": ["cw-core"],
+    "whisper-rs": ["cw-whisper"],
+    "ptts": ["cw-pocket"],  # Kyutai's Pocket TTS model (crates/cw-pocket)
+    "xn": ["cw-pocket"],
+    "sentencepiece": ["cw-pocket"],
+    "tokenizers": ["cw-pocket"],
+    "symphonia": ["cw-pocket"],
+    "safetensors": ["cw-pocket"],
+    "half": ["cw-pocket"],
+    "log": ["cw-pocket"],
+    "rand_distr": ["cw-pocket"],
+    "serde_yaml": ["cw-pocket"],
     "windows-collections": ["cw-faces"],
     "windows-future": ["cw-faces"],
     "wgpu": ["cw-faces"],
-    "rusqlite": ["cw-store"],
-    "sqlite-vec": ["cw-store"],
-    "axum": ["cardwave-server"],
+    "toml_edit": ["cw-ccv4"],
     "getrandom": ["cw-key"],
-    "libc": ["cw-platform", "cw-sandbox"],  # cw-sandbox: the tools' sandbox on Linux
-    "trash": ["cw-platform"],
+    "aws-lc-rs": ["cw-key"],  # AES-256-GCM (seal.rs), ML-DSA-87 (sign.rs); cw-platform takes it through rustls::crypto::aws_lc_rs, not as a dependency
+    "keyring": ["cw-key"],
+    "chacha20poly1305": ["cw-accounts"],
+    "argon2": ["cw-accounts"],
+    "wiremock": ["cw-provider"],
+    "notify": ["cw-library"],
+    "unicode-normalization": ["cw-library"],
     "landlock": ["cw-sandbox"],
     "scraper": ["cw-coding"],
     "ego-tree": ["cw-coding"],
     "html5ever": ["cw-coding"],
+    "rquickjs": ["cw-coding"],
+    "similar": ["cw-coding"],
+    "lopdf": ["cw-chat"],
+    "rusqlite": ["cw-store"],
+    "sqlite-vec": ["cw-store"],
+    "axum": ["cardwave-server"],
+    "axum-extra": ["cardwave-server"],
     "rmcp": ["cardwave-server"],
-    "keyring": ["cw-key"],
-    "flate2": ["cw-platform"],  # zip's deflate backend reaches cw-modelfiles through it
+    "tower": ["cardwave-server"],
+    "tower-http": ["cardwave-server"],
+    "tokio-tungstenite": ["cardwave-server"],
+    "quote": ["cardwave-server"],  # build.rs
+    "syn": ["cardwave-server"],  # build.rs
+    "tauri": ["cardwave-desktop"],
+    "tauri-build": ["cardwave-desktop"],
+    "tauri-plugin-notification": ["cardwave-desktop"],
+    "tauri-plugin-single-instance": ["cardwave-desktop"],
+    "tauri-plugin-updater": ["cardwave-desktop"],
+    "rfd": ["cardwave-desktop"],
+    "webkit2gtk": ["cardwave-desktop"],
+    # Kept to the crates that name them now.
+    "base64": ["cardwave-server", "cw-accounts", "cw-ccv4", "cw-chat", "cw-key", "cw-library", "cw-provider"],
+    "chrono": ["cardwave-server", "cw-ccv4", "cw-chat", "cw-core", "cw-platform", "cw-prompt"],
+    "crc32fast": ["cardwave-server", "cw-ccv4"],
+    "dirs": ["cardwave-server", "cw-key"],
+    "fancy-regex": ["cw-ccv4", "cw-chat", "cw-prompt"],
+    "futures-util": ["cardwave-server", "cw-chat", "cw-coding", "cw-library", "cw-provider", "cw-voice"],
+    "image": ["cardwave-server", "cw-accounts", "cw-faces", "cw-library", "cw-provider"],
+    "percent-encoding": ["cardwave-server", "cw-coding", "cw-provider"],
+    "rand": ["cardwave-server", "cw-chat", "cw-coding", "cw-library", "cw-nodes", "cw-pocket", "cw-prompt", "cw-voice"],
+    "regex": ["cw-ccv4", "cw-chat", "cw-library", "cw-prompt"],
+    "sha2": ["cardwave-server", "cw-accounts", "cw-chat", "cw-key", "cw-library", "cw-modelfiles", "cw-sandbox", "cw-search", "cw-store"],
+    "tokio": ["cardwave-desktop", "cardwave-server", "cw-chat", "cw-coding", "cw-find", "cw-library", "cw-modelfiles", "cw-platform", "cw-provider"],
+    "tokio-util": ["cardwave-server", "cw-coding"],
+    "toml": ["cardwave-server", "cw-ccv4", "cw-chat", "cw-provider"],
+    "zip": ["cardwave-server", "cw-chat", "cw-library"],
 }
+
+
 def metadata():
     out = subprocess.run(["cargo", "metadata", "--no-deps", "--format-version", "1", "--offline"],
                          cwd=ROOT, capture_output=True, text=True, check=True).stdout
@@ -142,25 +204,58 @@ def graph():
             print(f"{flag} {a} -> {b}: {n}")
 
 
-def check():
-    """The check `crates`: prints each dependency the order or WRAPS refuses; exit 1 if any."""
-    found = crates()
-    names = {name for name, *_ in found}
+def refusals(packages):
+    """Each dependency of `cargo metadata`'s packages (normal, dev, build, any target) the order or WRAPS refuses."""
+    names = {pkg["name"] for pkg in packages}
     rank = {c: i for i, c in enumerate(ORDER)}
     bad = []
-    for name, _code, _src, pkg in found:
+    for pkg in packages:
+        name = pkg["name"]
         if name not in rank:
             bad.append(f"{name}: not in the order (tools/deps.py ORDER)")
             continue
         for dep in pkg["dependencies"]:
-            if dep["kind"] == "build":
-                continue
             d = dep["name"]
-            if d in names and rank.get(d, 99) >= rank[name]:
-                bad.append(f"{name} -> {d}: the order allows only crates below it")
-            owners = set(WRAPS.get(d, []))
-            if owners and name not in owners and dep["kind"] != "dev":  # a test may drive a library itself
-                bad.append(f"{name} lists {d}, which {' and '.join(sorted(owners))} wraps")
+            if d in names:
+                if dep["kind"] != "build" and rank.get(d, 99) >= rank[name]:
+                    bad.append(f"{name} -> {d}: the order allows only crates below it")
+            elif d not in SHARED and d not in WRAPS:
+                bad.append(f"{name} lists {d}, which no crate may name (tools/deps.py WRAPS)")
+            elif d in WRAPS and name not in WRAPS[d] and dep["kind"] != "dev":  # a test may drive a library itself
+                bad.append(f"{name} lists {d}, which {' and '.join(sorted(WRAPS[d]))} wraps")
+    return bad
+
+
+def stale_wraps(packages):
+    """Each crate of `packages` that WRAPS gives a library it lists in no kind of dependency (a stale entry)."""
+    listed = {pkg["name"]: {dep["name"] for dep in pkg["dependencies"]} for pkg in packages}
+    return [f"tools/deps.py WRAPS gives {lib} to {crate}, which no longer lists it"
+            for lib, crates_ in WRAPS.items() for crate in crates_ if crate in listed and lib not in listed[crate]]
+
+
+def inline_versions(text, names):
+    """Each dependency of a crate's Cargo.toml text that is neither `workspace = true` nor a path to one of `names`."""
+    manifest = tomllib.loads(text)
+    tables = [(k, manifest.get(k, {})) for k in KINDS]
+    for target, inner in manifest.get("target", {}).items():
+        tables += [(f"target.{target}.{k}", inner[k]) for k in KINDS if k in inner]
+    bad = []
+    for table, deps in tables:
+        for dep, spec in deps.items():
+            ok = isinstance(spec, dict) and (spec.get("workspace") is True or ("path" in spec and dep in names))
+            if not ok:
+                bad.append(f"{manifest['package']['name']}: {dep} in [{table}]")
+    return bad
+
+
+def check():
+    """The check `crates`: prints each dependency the order or WRAPS refuses and each version written in a
+    crate's Cargo.toml instead of the root's [workspace.dependencies]; exit 1 if any."""
+    packages = metadata()
+    names = {pkg["name"] for pkg in packages}
+    bad = refusals(packages) + stale_wraps(packages)
+    for pkg in packages:
+        bad += inline_versions(Path(pkg["manifest_path"]).read_text(encoding="utf-8"), names)
     for line in bad:
         print(line)
     return 1 if bad else 0

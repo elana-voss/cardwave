@@ -1,19 +1,6 @@
 // The chat's messages: the list of the branch in view (`drawMessages`), and a message with its tools: versions,
-// Regenerate, Continue (steered by the field's words, `goOn`), "Generate reply", and its menu "Message options" (copy, branch, edit, quote, read aloud, delete),
-// in `.tools` after a reply's (i), its statistics (stats.ts).
-//
-// A message is `article.message`: `.message-head` (`.avatar`, `.speaker`, whose tooltip says its tokens),
-// `.bubble > .text` (narration.ts, under a sent quote, quote.ts; "Quote" takes the selection caught as the menu opens, and is not there off the branch) or a picture with its own menu (pictures.ts), what the user attached over the
-// bubble (`.attached-stack`), and `.actions`. Its menu places itself in the window
-// (`menuOn` with `float`), and stays open, on its line, as the list is drawn anew (`openMenu`). A click on a reply, not on one of its controls or its words being selected, chooses it
-// (`.chosen`, `choose`), for the side panel's "Used in this reply"; a second click lets it go. The user's round is the persona's, else the account's; a chat
-// without a character has "AI" with the robot round (`aiRound`). A coding task's card (coding.ts)
-// stands in its message's place (`cards`). While something is written a message is only read (`idle`). While the
-// model thinks before a reply's first word, one grey line under its head says the newest sentence of its thinking in
-// the bubble's place (`showThinking`, `.thinking`). A reply without words yet has the typing sign in its bubble
-// (`typingSign`), and so has the bubble that stands in its place from Send until its message comes (`asked`). A reply
-// cut off or broken off says so in a line under its bubble, from what the message keeps (ending.ts). The line where
-// the AI's reading begins is placed among the messages by reading-start.ts.
+// Regenerate, Continue (steered by the field's words, `goOn`), "Generate reply", and its menu "Message options" (copy,
+// branch, edit, quote, read aloud, delete), in `.tools` after a reply's (i), its statistics (stats.ts).
 import { showRound } from "../account";
 import { setOff } from "../off";
 import type { ChatCharacter } from "../api/generated/ChatCharacter";
@@ -41,7 +28,23 @@ import { keepQuote, onBranch, quotedText, selectedIn, sentQuote } from "./quote"
 import { act, branch, failed, idle, reply, show, tell, type Screen } from "./screen";
 import { wording } from "../language/language";
 
-/** Draws the branch in view anew, the message branched off after marked; a message being edited keeps the cursor. */
+/**
+ * Draws the branch in view anew, the message branched off after marked; a message being edited keeps the cursor.
+ *
+ * A message is `article.message`: `.message-head` (`.avatar`, `.speaker`, whose tooltip says its tokens), `.bubble >
+ * .text` (narration.ts, under a sent quote, quote.ts; "Quote" takes the selection caught as the menu opens, and is not
+ * there off the branch) or a picture with its own menu (pictures.ts), what the user attached over the bubble
+ * (`.attached-stack`), and `.actions`. Its menu places itself in the window (`menuOn` with `float`), and stays open,
+ * on its line, as the list is drawn anew (`openMenu`). A click on a reply, not on one of its controls or its words
+ * being selected, chooses it (`.chosen`, `choose`), for the side panel's "Used in this reply"; a second click lets it
+ * go. The user's round is the persona's, else the account's; a chat without a character has "AI" with the robot round
+ * (`aiRound`). A coding task's card (coding.ts) stands in its message's place (`cards`). While something is written a
+ * message is only read (`idle`). While the model thinks before a reply's first word, one grey line under its head says
+ * the newest sentence of its thinking in the bubble's place (`showThinking`, `.thinking`). A reply without words yet
+ * has the typing sign in its bubble (`typingSign`), and so has the bubble that stands in its place from Send until its
+ * message comes (`asked`). A reply cut off or broken off says so in a line under its bubble, from what the message
+ * keeps (ending.ts). The line where the AI's reading begins is placed among the messages by reading-start.ts.
+ */
 export function drawMessages(s: Screen): void {
   const messages = s.view?.messages ?? [];
   const active = document.activeElement;
@@ -164,7 +167,7 @@ function messageNode(s: Screen, message: MessageView, isNewest: boolean): HTMLEl
   // What the user attached stands over the bubble; a message of nothing else, not even a quote, has no bubble.
   const attached = attachedTo(message);
   const body = attached ? el("div", { className: "attached-stack flex f-col g-8 minw0" }, attached, ...(message.content.trim() || message.quote ? [bubble] : [])) : bubble;
-  const tools = done && !message.picture ? el("div", { className: "tools flex reveal" }, statsButton(s.node, message), more(s, message, isNewest)) : null;
+  const tools = done && !message.picture ? el("div", { className: "tools flex reveal" }, statsButton(s.node, message, () => s.nodesOn), more(s, message, isNewest)) : null;
   shown.append(el("div", { className: mine ? "bubble-row jc-e" : "bubble-row" }, ...(mine ? [tools, body] : [body, tools])));
   if (s.thinking?.id === message.id) thinkingLine(shown, s.thinking.line);
   const ending = endingLine(message, "msg-indent");

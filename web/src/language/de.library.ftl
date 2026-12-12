@@ -329,6 +329,10 @@ card-pictures-show-all = Alle Bilder anzeigen
 ## importing (library/importing.ts)
 
 importing-why = Warum?
+importing-prompts-done = { $failed ->
+    [0] { $count } Prompts importiert
+   *[other] { $count } Prompts: { $imported } importiert, { $failed } fehlgeschlagen
+}
 
 ## lorebook-entry (lorebook/lorebook-entry.ts)
 
@@ -371,6 +375,7 @@ list-screen-last-seen = { $about }: { $at }
 list-screen-chats = Chats
 list-screen-lorebooks = Lorebooks
 list-screen-personas = Personas
+list-screen-prompts = Prompts
 
 sort-filter-sort-and-filter = Sortieren und filtern
 sort-filter-sort = Sortieren
@@ -447,6 +452,11 @@ importing-some = { $kind ->
         [0] Keine Lorebooks
         [one] 1 Lorebook
        *[other] { $count } Lorebooks
+    }
+    [prompt] { $count ->
+        [0] Keine Prompts
+        [one] 1 Prompt
+       *[other] { $count } Prompts
     }
    *[file] { $count ->
         [0] Keine Dateien
@@ -669,6 +679,102 @@ lorebooks-used-by-in-chats = Verwendet von { $names } · { $count ->
    *[other] in { $count } Chats
 }
 lorebooks-not-used = Noch nicht verwendet
+prompts-default = Standard
+prompts-default-line = Die eigenen Texte der Karte in ihrer üblichen Reihenfolge · jede Karte ohne Prompt richtet sich danach
+prompt-card-about = Was die KI in den Chats dieser Figur bekommt, und in welcher Reihenfolge
+prompt-open = „{ $name }“ öffnen
+prompts-entries-on = { $on } von { $count } Einträgen an
+prompts-used-by = { $count ->
+    [0] von keiner Karte genutzt
+    [one] von 1 Karte genutzt
+   *[other] von { $count } Karten genutzt
+}
+prompts-delete-ask = „{ $name }“ löschen?
+prompts-delete-ask-cards = „{ $name }“ löschen? { $count ->
+    [one] Seine Karte richtet sich dann nach Standard.
+   *[other] Seine { $count } Karten richten sich dann nach Standard.
+}
+prompts-deleted = „{ $name }“ gelöscht.
+prompts-only-default = Importiere SillyTavern-Presets, je eine JSON-Datei, mehrere auf einmal, oder erstelle deinen eigenen Prompt.
+prompts-couldnt-load = Deine Prompts konnten nicht geladen werden.
+prompts-search = Prompts durchsuchen
+prompts-name-or-entry = Name oder Eintrag
+prompts-prefer-prompt = Die Anweisungen der Karte für die KI bevorzugen
+prompts-prefer-instructions = Die Anweisungen der Karte nach den neuesten Nachrichten bevorzugen
+prompts-prefer-hint = Wo eine Karte sie hat, treten sie an die Stelle der des Prompts
+prompts-came = { $count ->
+    [one] 1 Eintrag
+   *[other] { $count } Einträge
+} · { $on } an
+prompts-renamed = Importiert als „{ $name }“: „{ $taken }“ war vergeben
+prompts-refused-text-completion = Das ist ein Text-Completion-Preset; nur Chat-Completion-Presets haben Einträge.
+prompts-refused-not-a-preset = Kein SillyTavern-Preset
+prompts-refused-broken = Die Datei konnte nicht gelesen werden
+prompt-entry = Eintrag
+prompt-entries-label = Einträge
+prompt-entries = Einträge · { $on } von { $all } an
+prompt-entries-all = Einträge · { $all }
+prompt-new-entry = Neuer Eintrag
+prompt-find-entry = Einen Eintrag finden
+prompt-no-entry-found = Kein Eintrag passt
+prompt-head-entry = Eintrag, in der Reihenfolge, in der die KI sie liest
+prompt-head-on = An
+prompt-on = An
+prompt-off = Aus
+prompt-drag = Ziehen, um zu verschieben
+prompt-default-meta = Jede Karte ohne Prompt
+prompt-default-line = Default kann nicht geändert werden. Dupliziere ihn, um deinen eigenen zu machen.
+prompt-name = Name des Prompts
+prompt-rename = Umbenennen
+prompt-gone = Diesen Prompt gibt es nicht mehr.
+prompt-entry-name = Name des Eintrags
+prompt-entry-menu = Menü des Eintrags
+prompt-delete-entry = Eintrag löschen
+prompt-main = Anweisungen für die KI
+prompt-post-history = Anweisungen nach den neuesten Nachrichten
+prompt-special-about = Jeder Prompt hat ihn; er kann geleert und ausgeschaltet, nicht gelöscht werden.
+prompt-role-system = System
+prompt-role-user = Du
+prompt-role-assistant = KI
+prompt-said-as = Gesagt als
+prompt-where = Wo
+prompt-in-place = An seiner Stelle
+prompt-in-chat = Im Chat
+prompt-where-hint = An seiner Stelle: wo er in der Liste steht. Im Chat: zwischen den Nachrichten des Chats, so viele zurück wie unten eingestellt.
+prompt-messages-back = Nachrichten zurück
+prompt-messages-back-hint = 0: nach der neuesten Nachricht. 4: vier Nachrichten zurück.
+prompt-text = Text
+prompt-empty = Leer · der KI wird hier nichts gesagt
+prompt-empty-special = Leer · der KI wird hier nichts gesagt, außer die Karte hat eigene Anweisungen
+prompt-card-may-replace = Karte darf dies ersetzen
+prompt-may-replace-main = Die eigenen Anweisungen einer Karte für die KI treten an die Stelle dieses Texts, solange „Die Anweisungen der Karte für die KI bevorzugen“ an ist
+prompt-may-replace-post = Die eigenen Anweisungen einer Karte nach den neuesten Nachrichten treten an die Stelle dieses Texts, solange „Die Anweisungen der Karte nach den neuesten Nachrichten bevorzugen“ an ist
+prompt-off-main = Für jeden Prompt aus: „Die Anweisungen der Karte für die KI bevorzugen“ ist aus
+prompt-off-post = Für jeden Prompt aus: „Die Anweisungen der Karte nach den neuesten Nachrichten bevorzugen“ ist aus
+prompt-from-card = Von der Karte
+prompt-from-persona = Von deiner Persona
+prompt-from-lorebooks = Aus den Lorebooks
+prompt-from-chat = Die Nachrichten des Chats
+prompt-slot-description = Beschreibung
+prompt-slot-personality = Persönlichkeit
+prompt-slot-scenario = Szenario
+prompt-slot-persona = Persona
+prompt-slot-lorebook = Lorebooks
+prompt-slot-examples = Dialogbeispiele
+prompt-slot-chat = Chat
+prompt-slot-description-about = Die Beschreibung der Karte, wie auf ihrer Seite geschrieben.
+prompt-slot-personality-about = Die Persönlichkeit der Karte, wie auf ihrer Seite geschrieben.
+prompt-slot-scenario-about = Das Szenario der Karte, wie auf ihrer Seite geschrieben.
+prompt-slot-examples-about = Die Dialogbeispiele der Karte, wie auf ihrer Seite geschrieben.
+prompt-slot-persona-about = Die Persona, als die du chattest, wie auf ihrer Seite geschrieben.
+prompt-slot-lorebook-about = Die Einträge der Lorebooks, die die neuesten Nachrichten aufrufen.
+prompt-slot-chat-about = Die Nachrichten des Chats, die neueste zuletzt.
+prompt-line-special = { $role } · Karte darf ersetzen
+prompt-line-in-place = { $role } · an seiner Stelle
+prompt-line-back = { $role } · { $count ->
+    [one] { $count } Nachricht zurück
+   *[other] { $count } Nachrichten zurück
+}
 
 ## lorebook (views/lorebook.ts)
 

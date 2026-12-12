@@ -1,6 +1,6 @@
 //! The app's state: `AppState` and its `Inner` (the parts every module reaches), the
 //! work that a restore or an account's delete waits for (`at_work`), and the
-//! restore's guard (`unless_restored`). `claimed`: the text the pages are served
+//! restore's guard (`unless_restored`). `Claims`: the text the pages are served
 //! for a reply whose edit is due, by message id, until the reply's end.
 
 use std::collections::{HashMap, HashSet};
@@ -51,6 +51,8 @@ pub struct Inner {
     pub(crate) gate: Weak<Gate>,
     /// All calls to model providers share one client and its connections,
     pub(crate) http: cw_provider::Http,
+    /// How long a reply waits for the story director (`Options::director_limit`).
+    pub(crate) director_limit: Duration,
     /// but for the interview's writer, whose calls may stay silent longer ([`writer::SILENCE`]).
     ///
     /// [`writer::SILENCE`]: cw_library::interview::writer::SILENCE
@@ -66,9 +68,8 @@ pub struct Inner {
     pub(crate) events: broadcast::Sender<api::Pushed>,
     /// The replies being generated, by user and chat, each with what stops it.
     pub(crate) replies: Mutex<Replies>,
-    /// By message, the text a reply whose edit is due (`api::generate`) is
-    /// served with to the pages until it ends; its saved words are not shown.
-    pub(crate) claimed: Mutex<HashMap<i64, String>>,
+    /// The replies whose edit is due (`api::generate`), by message.
+    pub(crate) claims: Arc<Claims>,
     /// Held while a chat's activity is read and told (`api::chats::tell_activity`), so each is told in turn.
     pub(crate) activity: Mutex<()>,
     /// The coding tasks that run (`coding::run`).
@@ -177,21 +178,6 @@ impl AppState {
         cw_core::lock(&self.replies)
     }
 
-    pub(crate) fn claimed(&self) -> MutexGuard<'_, HashMap<i64, String>> {
-        cw_core::lock(&self.claimed)
-    }
-
-    /// Puts in `text` the claimed text of the message `id` where its edit is due
-    /// (`claimed`, read under its lock with the message), and answers whether it did:
-    /// every page that reads a message's saved text while it may be written goes through it.
-    pub(crate) fn as_claimed(claimed: &HashMap<i64, String>, id: i64, text: &mut String) -> bool {
-        let Some(shown) = claimed.get(&id) else {
-            return false;
-        };
-        text.clone_from(shown);
-        true
-    }
-
     pub(crate) fn web_pictures(&self) -> MutexGuard<'_, HashMap<i64, bool>> {
         cw_core::lock(&self.web_pictures)
     }
@@ -250,6 +236,56 @@ pub(crate) fn unless_restoring<T>(
     then: impl FnOnce() -> T,
 ) -> Result<T, cw_core::Fail> {
     unless_restored(restores, guarded, restores.load(Ordering::SeqCst), then)
+}
+
+/// By message, the text a reply whose edit is due (`api::generate`) is served
+/// with to the pages until it ends; its saved words are not shown. Locked
+/// after the db (`Db`'s closure first), by every reader and by the reply's end.
+#[derive(Default)]
+pub(crate) struct Claims(Mutex<HashMap<i64, String>>);
+
+/// The claims locked ([`Claims::lock`]), to read messages and end a claim at
+/// one moment with the db's.
+pub(crate) struct Held<'a>(MutexGuard<'a, HashMap<i64, String>>);
+
+/// A reply's claim on its message ([`Claims::hold`]), taken off when dropped,
+/// however the reply's task ends.
+pub(crate) struct Claim(Arc<Claims>, i64);
+
+impl Claims {
+    /// Serves the pages `text` for the message `id` until the claim is dropped.
+    pub(crate) fn hold(self: &Arc<Self>, id: i64, text: String) -> Claim {
+        self.lock().0.insert(id, text);
+        Claim(self.clone(), id)
+    }
+
+    pub(crate) fn lock(&self) -> Held<'_> {
+        Held(cw_core::lock(&self.0))
+    }
+}
+
+impl Held<'_> {
+    /// Puts in `text` the claimed text of the message `id`, and answers whether
+    /// it did: every page that reads a message's saved text while it may be
+    /// written goes through it.
+    pub(crate) fn shown(&self, id: i64, text: &mut String) -> bool {
+        let Some(shown) = self.0.get(&id) else {
+            return false;
+        };
+        text.clone_from(shown);
+        true
+    }
+
+    /// Takes the claim on the message `id` off.
+    pub(crate) fn end(&mut self, id: i64) {
+        self.0.remove(&id);
+    }
+}
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        self.0.lock().end(self.1);
+    }
 }
 
 /// A piece of a user's work on the data under way ([`AppState::at_work`]).

@@ -60,6 +60,11 @@ impl Gate {
         self.app.get().is_some() && !*self.shut.borrow()
     }
 
+    /// Whether the app was made since the start: it stays so when locked again.
+    pub(crate) fn is_made(&self) -> bool {
+        self.app.get().is_some()
+    }
+
     /// Opens the app with the database `key`, unless it is made, and has it
     /// listen on the home network where the database says so; an app locked
     /// again is opened as it was.
@@ -274,13 +279,14 @@ fn open(
         tries,
         gate,
         http,
+        director_limit: opts.director_limit,
         writer_http,
         finder: cw_provider::places::Finder::new(opts.provider_places.clone())?,
         web: cw_coding::tools::web::Web::new(opts.provider_places)?,
         asks: Mutex::default(),
         events: broadcast::channel(EVENT_BACKLOG).0,
         replies: Mutex::default(),
-        claimed: Mutex::default(),
+        claims: Arc::default(),
         activity: Mutex::default(),
         coding: Mutex::default(),
         thumbnails: cw_library::thumbnails::Turns::default(),
@@ -307,6 +313,7 @@ fn open(
     // Not when another server is running on the same data folder: what it has queued is its own.
     if alone_now {
         runtime.spawn(api::describe::queue_lacking(state.clone()));
+        runtime.spawn(api::voice::at_start(state.clone()));
         let looked_by = state.clone();
         runtime.spawn(async move { faces::look(&looked_by) });
     }

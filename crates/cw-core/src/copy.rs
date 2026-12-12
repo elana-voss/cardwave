@@ -1,5 +1,6 @@
-//! What a copy of a thing is called: one rule for presets, prompt presets and
-//! a card's lorebook copied into the library.
+//! What a copy of a thing is called, and a name numbered where it is taken:
+//! one rule for presets, prompt presets and a card's lorebook copied into the
+//! library.
 
 /// How many signs of the word for a copy, in the user's language, a copy's
 /// name takes ("Rig (copy)"); the page sends the word with the request.
@@ -7,17 +8,28 @@ pub const COPY_WORD: usize = 20;
 
 /// What a copy of `base` is called, `word` being the word for a copy in the
 /// user's language and `taken` saying which names are in use: "… (copy)", and
-/// from the second on "… (copy 2)". A name over `limit` signs with that end
-/// loses the end of `base`, and a space the cut leaves.
+/// from the second on "… (copy 2)" ([`numbered_name`]).
 pub fn copy_name(word: &str, base: &str, limit: usize, taken: impl Fn(&str) -> bool) -> String {
     let word: String = word.trim().chars().take(COPY_WORD).collect();
+    let end = |n: u32| match n {
+        1 => format!(" ({word})"),
+        n => format!(" ({word} {n})"),
+    };
+    numbered_name(base, limit, end, taken)
+}
+
+/// The first of `base` with `end(1)`, `end(2)` and on that `taken` does not
+/// hold, as "name", "name 2" of a new name; a name over `limit` signs with its
+/// end loses the end of `base`, and a space the cut leaves.
+pub fn numbered_name(
+    base: &str,
+    limit: usize,
+    end: impl Fn(u32) -> String,
+    taken: impl Fn(&str) -> bool,
+) -> String {
     (1..)
         .map(|n| {
-            let end = if n == 1 {
-                format!(" ({word})")
-            } else {
-                format!(" ({word} {n})")
-            };
+            let end = end(n);
             let room = limit.saturating_sub(end.chars().count());
             let start: String = base.chars().take(room).collect();
             format!("{}{end}", start.trim_end())

@@ -3,21 +3,16 @@
 //! its message, or a document (PDF, Word, text), kept for the chat as "Add
 //! document" keeps one (`documents::add`) and shown as a line with its name.
 //! One is attached to the chat first and waits (`attach_picture`,
-//! `attach_document`), shown over the message field with ×, which takes it off
-//! again with its document (`remove`); sending the message takes those it
-//! names (`ensure_waiting`, `take`). Those waiting stay, across leaving the
-//! chat and restarts, and the chat lists them (`waiting`). A message's are its view's
-//! `attachments`; its pictures go into its prompt (`pictures`, with their
-//! descriptions; `read_pictures` reads, right before the build, the files of
-//! those cw-prompt says go whole), its
-//! documents into its reply's whole (`api/memory.rs`'s `recall`).
+//! `attach_document`, listed by `waiting`, across restarts), × takes it off
+//! with its document (`remove`); sending takes those it names
+//! (`ensure_waiting`, `take`). A message's are its view's `attachments`; its
+//! pictures go into its prompt (`pictures`, `read_pictures`), its documents
+//! into its reply's whole (`api/memory.rs`'s `recall`).
 //!
 //! Traps: whether the chat model sees is asked when a picture is attached
-//! (`provider::check::sees`), by the provider's refusal, as the models' facts
-//! are not known; the handler asks it after `chats::ensure_kept`, before
-//! keeping; where it sees none, the picture is taken by the helper's description.
-//! A picture is kept made `smaller` once, when attached, as it goes whole with each later turn.
-//! Each picture sent gets a short description, written once (`describe`).
+//! (`provider::check::sees`), after `chats::ensure_kept`, before keeping;
+//! where it sees none, the picture is taken by the helper's description. A
+//! picture is made `smaller` once; each sent gets one description (`describe`).
 
 use std::collections::HashMap;
 
@@ -94,14 +89,9 @@ pub trait Storage {
 const NAME_LIMIT: usize = 200;
 
 /// The type of a picture a chat model is given, from its first bytes: a PNG,
-/// a JPEG or a WebP; none for anything else.
+/// a JPEG or a WebP; none for anything else (a GIF is attached as a document).
 pub fn picture_type(file: &[u8]) -> Option<&'static str> {
-    match image::guess_format(file).ok()? {
-        image::ImageFormat::Png => Some("image/png"),
-        image::ImageFormat::Jpeg => Some("image/jpeg"),
-        image::ImageFormat::WebP => Some("image/webp"),
-        _ => None,
-    }
+    cw_library::picture_types::sniff(file).filter(|kind| *kind != "image/gif")
 }
 
 fn kept(name: &str) -> String {

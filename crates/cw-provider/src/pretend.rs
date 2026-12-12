@@ -1,20 +1,18 @@
-//! The pretend model: a provider built into the server, for going through
-//! setup and chatting without one, and for the tests. The list of providers
-//! has it as "Pretend model", whose keys begin `sk-cardwave-fake-`, at
-//! `ADDRESS`, whose host never resolves (`.invalid`), so nothing asked of it
-//! can leave this computer: `provider::send` hands a request for that host to
-//! `answer`, which answers here as an OpenAI-compatible API does, whatever the
-//! key.
+//! The pretend model: a provider built into the server, for going through setup and
+//! chatting without one, and for the tests. The list of providers has it as "Pretend
+//! model", whose keys begin `sk-cardwave-fake-`, at `ADDRESS`, whose host never resolves
+//! (`.invalid`), so nothing asked of it can leave this computer: `provider::send` hands a
+//! request for that host to `answer`, which answers as an OpenAI-compatible API does,
+//! whatever the key.
 //!
-//! It lists `MODELS`, chat models and image models (`facts::by_name`
-//! tells them apart); answers a chat with `REPLY`, a word at a time `PACE`
-//! apart; each of the worker model's questions, known by its prompt's opening
-//! (the server's table, which comes with the provider's client, `Http`),
-//! with the answer given there; a request for a fixed answer ([`crate::form`])
-//! with JSON filled from its schema, where the table has none, a marker in its
-//! messages making it decline ([`DECLINE`]), cut its answer off ([`CUT_OFF`]) or
-//! reject the format ([`NO_FORMAT`]); and a picture asked for with `picture`.
-//! Anything else is not found (404).
+//! It lists `MODELS`, chat models and image models (`facts::by_name` tells them apart);
+//! answers a chat with `REPLY`, a word at a time `PACE` apart; each of the worker model's
+//! questions, known by its prompt's opening (the server's table, which comes with the
+//! provider's client, `Http`), with the answer given there; a request for a fixed answer
+//! ([`crate::form`]) with JSON filled from its schema where the table has none, every list
+//! of two items (a cast has its two people), a marker in its messages making it decline
+//! ([`DECLINE`]), cut off ([`CUT_OFF`]) or reject the format ([`NO_FORMAT`]); and a
+//! picture asked for with `picture`. Anything else is not found (404).
 
 use std::convert::Infallible;
 use std::io::Cursor;
@@ -142,7 +140,7 @@ fn fixed_answer(asked: &Value, schema: &Value) -> Response {
             ended("stop"),
         ]);
     }
-    let text = filled(schema).to_string();
+    let text = filled(schema, 0).to_string();
     let short = asked["max_tokens"].as_u64().is_some_and(|l| l < WHOLE_FROM);
     if messages.contains(CUT_OFF) && short {
         let half = text.chars().take(text.chars().count() / 2).collect();
@@ -151,18 +149,24 @@ fn fixed_answer(asked: &Value, schema: &Value) -> Response {
     streamed(vec![text], "stop")
 }
 
-/// A value of `schema`: an enumeration's first, every key of an object, a list of one.
-fn filled(schema: &Value) -> Value {
+/// A value of `schema`: an enumeration's first, every key of an object, a list of two
+/// items that differ (a cast's plan needs two people); `nth` numbers a list's item, so a
+/// free text after the first reads "pretend 2".
+fn filled(schema: &Value, nth: usize) -> Value {
     match schema["type"].as_str() {
         Some("object") => {
             let fields = schema["properties"].as_object().into_iter().flatten();
-            let fields = fields.map(|(key, kind)| (key.clone(), filled(kind)));
+            let fields = fields.map(|(key, kind)| (key.clone(), filled(kind, nth)));
             Value::Object(fields.collect())
         }
-        Some("array") => json!([filled(&schema["items"])]),
+        Some("array") => (0..2).map(|nth| filled(&schema["items"], nth)).collect(),
         Some("boolean") => json!(false),
         Some("integer") => json!(1),
-        _ => schema["enum"][0].as_str().unwrap_or("pretend").into(),
+        _ => match schema["enum"][0].as_str() {
+            Some(first) => first.into(),
+            None if nth == 0 => "pretend".into(),
+            None => format!("pretend {}", nth + 1).into(),
+        },
     }
 }
 

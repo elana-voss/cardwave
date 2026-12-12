@@ -11,7 +11,7 @@ use crate::edit::{Named, find};
 
 /// Keeps the first character of a card imported with several, as a card holds
 /// one (the owner, 2026-10-18), and the first's translations
-/// (`languages::add`): the others go from its `files`, with its groups
+/// (`languages::add_to`): the others go from its `files`, with its groups
 /// and every block that only they named. Answers what the import tells the
 /// user then; none where the card had one character or none.
 pub fn first_only(files: &mut [(String, String)]) -> anyhow::Result<Option<ImportNote>> {

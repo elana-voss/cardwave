@@ -2,7 +2,7 @@
 // by themselves, the mode's pill, and the side panel. Bubbles, Plain and a narrow window draw the same parts, by
 // styles.css alone. Its parts are in `web/src/chat/`: the shared state and its actions (screen.ts), the bar
 // (header.ts), the messages (messages.ts), the field (composer.ts), the characters replying by themselves
-// (talk.ts), the server's events (events.ts), the side panel (panel.ts) and the split view (split.ts); this file puts
+// (talk.ts), the server's events (events.ts), the side panel (panel.ts), the split view (split.ts) and the offer to translate the card (translate-offer.ts); this file puts
 // them together and draws. The split view and the side panel never show together: the split view, from 1200 px
 // (`WIDE`), hides the panel while it shows, and the panel's button closes it (`showSides`); the line where the AI's
 // reading begins follows the panel (`showPanel`, reading-start.ts).
@@ -18,12 +18,12 @@ import {
   answerTool,
   changeChat,
   changePersonality,
+  chooseChatPrompt,
   createPersona,
   getChat,
   moveCharacter,
   removeCharacter,
   removeLorebook,
-  setChatPromptPreset,
   setChatReply,
   setChatTalk,
   setLore,
@@ -36,7 +36,7 @@ import { drawHeader, header, type Header } from "../chat/header";
 import { drawMessages, replierName } from "../chat/messages";
 import { placeReadingLine } from "../chat/reading-start";
 import { chatPanel, sourceOf, type ChatPanel, type PanelActions } from "../chat/panel";
-import { act, atBottom, keepEnd, failed, branch, find, load, newScreen, newest, tell, toBottom, took, toolsNow, type Screen } from "../chat/screen";
+import { act, atBottom, keepEnd, failed, branch, find, load, newScreen, newest, setCast, tell, toBottom, took, toolsNow, type Screen } from "../chat/screen";
 import { splitView, type Split } from "../chat/split";
 import { canTalk, end, halt, onward } from "../chat/talk";
 import { el, escapeFree, failure, NARROW, TOUCH, WIDE, type View } from "../dom";
@@ -47,6 +47,7 @@ import { foldFor } from "../shell/rail";
 import { CHAT_VIEWS, showTextSet } from "../theme";
 import { stopReading } from "../voice/voice";
 import { askNode } from "../chat/tool-ask";
+import { translateOffer, type Offer } from "../chat/translate-offer";
 import { wording } from "../language/language";
 
 /** Whether the side panel shows is kept under this name for the next start. */
@@ -63,6 +64,8 @@ interface Parts {
   status: HTMLElement;
   branching: HTMLElement;
   inTrash: HTMLElement;
+  /** The offer to translate the character's card, over the chat. */
+  offer: Offer;
   /** The days left before the chat in the Trash is deleted for good. */
   trashLeft: HTMLElement;
   talking: HTMLElement;
@@ -95,8 +98,10 @@ export function chatView(chatId: number): View {
     // Dictation's model downloaded or removed: the microphone shows while it is there.
     if (event.type === "dictation") p.composer.dictate.read();
     onEvent(s, event);
+    p.offer.onEvent(event);
+    p.panel.onEvent(event);
   };
-  const main = el("div", { className: "chat-main" }, p.header.node, s.scroller, p.status, p.branching, p.talking, p.ask.node, el("div", { className: "chat-dock" }, p.composer.form, p.inTrash));
+  const main = el("div", { className: "chat-main" }, p.header.node, p.offer.node, s.scroller, p.status, p.branching, p.talking, p.ask.node, el("div", { className: "chat-dock" }, p.composer.form, p.inTrash));
   s.node.append(main, p.panel.node, p.split.node);
   wireSides(s, p, main);
   const sides = () => showSides(s, p);
@@ -111,6 +116,7 @@ export function chatView(chatId: number): View {
     for (const own of s.node.querySelectorAll<HTMLElement>(".avatar.own:not(.of-persona)")) showRound(own, now);
   });
   void load(s).then(() => {
+    void p.offer.read();
     toBottom(s);
     if (s.node.isConnected && opensWriting(s.view, document.activeElement)) s.input.focus();
   });
@@ -121,6 +127,7 @@ export function chatView(chatId: number): View {
     // The characters reply by themselves, and the model writes the user's message, only while their chat is in view.
     end(s);
     s.drafting?.stop.abort();
+    p.offer.stop();
     stopReading();
     left();
     WIDE.removeEventListener("change", sides);
@@ -131,7 +138,7 @@ export function chatView(chatId: number): View {
   // What is being read may be from before the socket opened, so it is read again after.
   return { node: s.node, onEvent: s.onEvent, onConnected: () => {
     p.composer.dictate.read();
-    void (s.loading ?? Promise.resolve()).then(() => load(s));
+    void (s.loading ?? Promise.resolve()).then(() => load(s)).then(() => p.offer.read());
   }, left: leave, views: CHAT_VIEWS };
 }
 
@@ -155,6 +162,7 @@ function makeParts(s: Screen): Parts {
     talking: el("p", { className: "note", hidden: true }, talkCount, el("button", { type: "button", className: "btn btn-quiet btn-sm", onclick: () => halt(s, true) }, wording("gen-stop"))),
     talkCount,
     trashLeft,
+    offer: translateOffer(s),
     ask: { node: el("div", { hidden: true }), for: "null" },
     panelOpen: !NARROW.matches && remembered(PANEL) !== "closed",
     splitOpen: remembered(SPLIT) === "open",
@@ -274,7 +282,7 @@ function panelActions(s: Screen, parts: () => Parts): PanelActions {
       showPanel(s, parts(), false);
       parts().header.panelToggle.focus();
     },
-    choosePromptPreset: (choice) => run(async () => took(s, await setChatPromptPreset(chatId, choice))),
+    choosePrompt: (choice) => run(async () => took(s, await chooseChatPrompt(chatId, choice))),
     setReply: (reply) => run(async () => took(s, await setChatReply(chatId, reply))),
     // Not by `run`: the fields show while the characters reply by themselves, and a reply holds `run` while it is written.
     setTalk: async (talk) => {
@@ -299,7 +307,7 @@ function panelActions(s: Screen, parts: () => Parts): PanelActions {
     addCharacter: () => parts().composer.addLine.action(),
     removeCharacter: (character) =>
       run(async () => {
-        s.view = await removeCharacter(character.id);
+        await setCast(s, await removeCharacter(character.id));
       }),
     moveCharacter: (character, position) =>
       run(async () => {
@@ -321,6 +329,7 @@ function render(s: Screen, p: Parts): void {
   if (p.status.textContent !== s.notice + lead) p.status.replaceChildren(...(s.notice ? [failure(s.notice)] : []), ...(lead ? [el("a", { href: "#/setup" }, lead)] : []));
   p.composer.form.hidden = !s.view || s.view.chat.trashed;
   p.inTrash.hidden = !s.view?.chat.trashed;
+  p.offer.draw();
   const deletedAt = s.view?.chat.deleted_at;
   if (deletedAt != null) p.trashLeft.textContent = wording("trash-days-left", { count: daysLeft(deletedAt) });
   p.header.tools.hidden = !s.view;
@@ -331,13 +340,15 @@ function render(s: Screen, p: Parts): void {
   if (s.editing && !find(s, s.editing.id)) s.editing = null;
   if (s.chosen !== null && !find(s, s.chosen)) s.chosen = null;
   drawHeader(s, p.header);
-  p.panel.show({ view, personas: s.personas, library: s.library, prompts: s.prompts, personality: s.personality, locked: view.chat.trashed, talking: s.talk !== null, chosen: s.chosen });
+  p.panel.show({ view, personas: s.personas, library: s.library, prompts: s.prompts, cardPrompt: s.cardPrompt, personality: s.personality, locked: view.chat.trashed, talking: s.talk !== null, chosen: s.chosen });
   drawMessages(s);
   p.branching.hidden = s.branchAt === null;
   // The characters stop replying by themselves where they can no longer, as one was picked by hand.
   if (!canTalk(view)) end(s);
   p.talking.hidden = !s.talk;
   drawAsk(s, p);
+  // The field waits while a tool's call does, and while the card is translated.
+  p.composer.form.classList.toggle("waiting", s.asking !== null || s.translating);
   if (s.talk) p.talkCount.textContent = wording("chat-the-characters-keep-replying", { asked: s.talk.asked, talk_replies: view.chat.talk_replies });
   drawComposer(s, p.composer);
   if (stick) toBottom(s);
@@ -352,5 +363,4 @@ function drawAsk(s: Screen, p: Parts): void {
   const shown = s.asking ? askNode(s.asking, replierName(s.view!, newest(s)), (allow, forChat) => answerTool(s.chatId, allow, forChat), (error) => tell(s, error)) : el("div", { hidden: true });
   p.ask.node.replaceWith(shown);
   p.ask.node = shown;
-  p.composer.form.classList.toggle("waiting", s.asking !== null);
 }

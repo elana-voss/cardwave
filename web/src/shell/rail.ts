@@ -1,19 +1,18 @@
-// The rail (boards "Left rail, open" and "Left rail, collapsed"): wide with names, or folded to icons; in a window
-// of 600 px or less a bar on top, `#topbar`, whose first button opens the wide rail as a drawer and whose last is
-// the magnifier of Search Cardwave (search-panel.ts). The title bar over
-// it is titlebar.ts's. The wide rail has Create, Chats with the latest
-// chats (`chatName` of chat-title.ts, two of one name with the day and time of each; five and "Show 10 more", read anew at every change of screen, after a reply and at a change of the Trash, `heard`),
-// and the `LINES` in groups, a rule before each, no headings (the owner, 2026-10-22: "Open, as folded (a)"); folded,
-// the latest chats hide and the rules are short. The account is a button whose menu has the account's pages (`ACCOUNT_PAGES`),
-// "Switch account" of accounts.ts where there are other accounts, and this computer's account's "Lock" while a
-// password is on (`lock`); beside it the Trash and the gear lead to the Trash page and the settings. `mark` marks where one is: a chat's line where it
-// shows, else Chats; a section's line; the account's button on its pages; the bar's screen icon. The chat's split
-// view folds the rail while it shows, not as the choice kept (`foldFor`). Traps: the logo
-// is `logo.png`, scaled down to 112 by 102 pixels; a line hidden by styles.css is not the one marked (`shown`).
-// Its words are language.ts's, set anew when the language changes (`onLanguage`); its menus are made anew then.
-// Activity marks (chat/activity.ts, which sets a line's mark at each change heard): a latest chat's line has its own;
-// the folded rail's Chats and the narrow bar's rail button carry the sum of all (`summed`), which Chats says aloud
-// only while folded, summed anew at an activity heard without reading the chats.
+// The rail (boards "Left rail, open" and "Left rail, collapsed"): wide with names, or folded to icons; in a window of
+// 600 px or less a bar on top, `#topbar`, whose first button opens the wide rail as a drawer and whose last is the
+// magnifier of Search Cardwave (search-panel.ts). The title bar over it is titlebar.ts's. The wide rail has Create,
+// Chats with the latest chats (`chatName` of chat-title.ts, two of one name with the day and time of each; five and
+// "Show 10 more", read anew at every change of screen, after a reply and at a change of the Trash, `heard`), and the
+// `LINES` in groups, a rule before each, no headings (the owner, 2026-10-22: "Open, as folded (a)"); folded, the
+// latest chats hide and the rules are short. The account is a button whose menu has the account's pages
+// (`ACCOUNT_PAGES`), "Switch account" of accounts.ts where there are other accounts, and this computer's account's
+// "Lock" while a password is on (`lock`); beside it the Trash and the gear lead to the Trash page and the settings.
+// `mark` marks where one is: a chat's line where it shows, else Chats; a section's line; the account's button on its
+// pages; the bar's screen icon. The chat's split view folds the rail while it shows, not as the choice kept
+// (`foldFor`). Traps: the logo is `logo.png`, scaled down to 112 by 102 pixels; a line hidden by styles.css is not the
+// one marked (`shown`). Its words are language.ts's, set anew when the language changes (`onLanguage`); its menus are
+// made anew then. Activity marks (chat/activity.ts, which sets a line's mark at each change heard): a latest chat's
+// line has its own;
 import { elsewhere, showRound, watchAccount, watchElsewhere } from "../account";
 import { signOutItem, switchItems, watchAccounts } from "../settings/accounts";
 import { listChats, lockApp } from "../api/client";
@@ -53,6 +52,7 @@ const LINES: [string, [string, string, (() => string)?][]][] = [
       ["characters", "#/library"],
       ["lorebooks", "#/library/lorebooks"],
       ["personas", "#/library/personas"],
+      ["prompts", "#/library/prompts"],
     ],
   ],
   [
@@ -70,7 +70,12 @@ const MORE = 10;
 const ACCOUNT = "account";
 const SETTINGS = "#/settings";
 const TRASH = "#/settings/trash";
-/** Server, the page of this computer's account alone. */
+/**
+ * Server, the page of this computer's account alone.
+ *
+ * the folded rail's Chats and the narrow bar's rail button carry the sum of all (`summed`), which Chats says aloud
+ * only while folded, summed anew at an activity heard without reading the chats.
+ */
 export const SERVER = "#/account/server";
 /** The account's pages, as the lines of the account's menu: a name, an address and a drawing each (pages.ts), in the language in use. */
 export const accountPages = (): [string, string, IconName][] =>

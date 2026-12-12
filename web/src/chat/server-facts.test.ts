@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { CUT_AT } from "./panel";
+import { CUT_AT } from "./used-groups";
 
 const rust = (path: string) => readFileSync(join(process.cwd(), "..", "crates", path), "utf8");
 

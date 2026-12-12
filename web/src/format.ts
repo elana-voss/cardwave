@@ -1,8 +1,10 @@
 // What is written how: a moment (`ago`, `daysLeft`, `day`, `dayMonth`, `dayAt`, `moment`, `dateTime`, `clock`, a day `DAY_MS`), a number
-// (`count`, `decimal`), a file's size (`bytes`), a folder's long path cut in the middle (`folderShort`), the comma in a row of names (`comma`), names joined with "and" (`names`), the first sign of a name (`initialOf`), and a code name as words
+// (`count`, `decimal`), a file's size (`bytes`), a folder's long path cut in the middle (`folderShort`), the comma in a row of names (`comma`), names joined with "and" (`names`), the first sign of a name (`initialOf`), a first letter in upper case (`capital`), and a code name as words
 // (`spoken`). Every date and number the UI shows is written here, in the language in use (`written`): English in the
 // forms the boards draw, each its own ("12 Oct", "Oct 12, 2026, 9:10 PM"), never the computer's.
-import { language, wording } from "./language/language";
+import { capital, language, wording } from "./language/language";
+
+export { capital };
 
 export const DAY_MS = 86_400_000;
 
@@ -35,7 +37,7 @@ export function spoken(name: string): string {
     .replace(/[_-]+/g, " ")
     .trim()
     .toLowerCase();
-  return words.charAt(0).toUpperCase() + words.slice(1);
+  return capital(words);
 }
 
 /** How long ago `at` was, in whole calendar days: "Today", "Yesterday", "3 days ago", "1 week ago", "5 months ago", "1 year ago". */

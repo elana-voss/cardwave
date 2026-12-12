@@ -75,6 +75,8 @@ pub struct Options {
     pub network: Network,
     /// How often the folder of cards is looked at for new cards (`WATCH_EVERY`; shorter in tests).
     pub watch_every: Duration,
+    /// How long a reply waits for the story director's call (`cw_nodes::consts::DIRECTOR_SECONDS`; shorter in tests).
+    pub director_limit: Duration,
     /// The user's Documents folder, which first run offers as the folder of cards; a folder of their own
     /// in tests, none where the system names none.
     pub documents: Option<PathBuf>,
@@ -103,6 +105,7 @@ impl Options {
             local_models: cw_provider::fit::offered(),
             network: Network::home(),
             watch_every: WATCH_EVERY,
+            director_limit: Duration::from_secs(cw_nodes::consts::DIRECTOR_SECONDS),
             documents: documents_folder(),
             account_name: account_name(),
         })

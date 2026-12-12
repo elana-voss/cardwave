@@ -1,5 +1,5 @@
 import type { APIRequestContext } from "@playwright/test";
-import { expect, test } from "../test";
+import { expect, send, test } from "../test";
 import { chatWith } from "../stored";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
 import { picture, railChats, stopClock } from "../pictures";
@@ -115,8 +115,7 @@ test("a chat picks its mode, the user sets one, and the assistant has its tools 
 
   // The chat picks Assistant: the side panel has the character's personality.
   api.picks("Assistant");
-  await page.getByLabel("Message", { exact: true }).fill("Help me with my project.");
-  await page.getByLabel("Message", { exact: true }).press("Enter");
+  await send(page, "Help me with my project.");
   await expect(pill).toHaveText("Assistant · automatic");
   await expect(page.getByRole("heading", { name: "Personality as an assistant" })).toBeVisible();
   // The reply's end draws the side panel anew, so the switches are used after it.
@@ -138,8 +137,7 @@ test("a chat picks its mode, the user sets one, and the assistant has its tools 
   // The assistant offers a coding task: the dialog to start it, with its goal.
   api.calls("start_coding_task", { goal: "Add a test for the export." });
   api.next(["I have set it up for you."]);
-  await page.getByLabel("Message", { exact: true }).fill("Can your team add a test?");
-  await page.getByLabel("Message", { exact: true }).press("Enter");
+  await send(page, "Can your team add a test?");
   const dialog = page.getByRole("dialog", { name: "Start a coding task" });
   await expect(dialog.getByLabel("Goal")).toHaveValue("Add a test for the export.");
   await dialog.getByRole("button", { name: "Cancel" }).click();

@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from "@playwright/test";
-import { expect, modelLine, test } from "../test";
+import { expect, menuItem, messages, modelLine, test } from "../test";
 import { PICTURE, startFakeProvider, type FakeProvider } from "../fake-provider";
 import { setProvider, setImages, chatWith } from "../stored";
 
@@ -46,7 +46,7 @@ test("the image model is picked from the provider's image models, and a picture 
   api.next(["lighthouse, storm, 1 woman"]);
   await page.getByRole("button", { name: "Attach, or let the AI write", exact: true }).click();
   await page.getByRole("menuitem", { name: /^Make a picture/ }).click();
-  const picture = page.locator("article.message").last().locator("img.picture");
+  const picture = messages(page).last().locator("img.picture");
   await expect(picture).toHaveAttribute("alt", "lighthouse, storm, 1 woman");
   await expect.poll(() => picture.evaluate((shown: HTMLImageElement) => shown.naturalWidth)).toBe(1);
   expect(api.pictured).toEqual([{ model: "gpt-image-1", prompt: "lighthouse, storm, 1 woman", n: 1 }]);
@@ -54,13 +54,13 @@ test("the image model is picked from the provider's image models, and a picture 
   // Edit description: the words under the picture, dimmed, and "Make again" makes another version of them.
   await picture.hover();
   await page.getByRole("button", { name: "Picture options" }).click();
-  await page.getByRole("menuitem", { name: "Edit description", exact: true }).click();
+  await menuItem(page, "Edit description").click();
   await expect(page.locator(".repicture img.dimmed")).toBeVisible();
   // The words changed go through the worker model, so the character keeps their looks; the message keeps them as typed.
   api.next(["lighthouse, dawn, 1 woman"]);
   await page.locator(".repicture").getByLabel("Description", { exact: true }).fill("lighthouse, dawn");
   await page.getByRole("button", { name: "Make again", exact: true }).click();
-  await expect(page.locator("article.message").last().locator("img.picture")).toHaveAttribute("alt", "lighthouse, dawn");
+  await expect(messages(page).last().locator("img.picture")).toHaveAttribute("alt", "lighthouse, dawn");
   await expect(page.locator(".repicture")).toHaveCount(0);
   expect(api.pictured.at(-1)).toEqual({ model: "gpt-image-1", prompt: "lighthouse, dawn, 1 woman", n: 1 });
 });
@@ -71,7 +71,7 @@ test("a picture and a document attached wait as tiles over the field, and stand 
   await page.goto(`/#/chats/${await chat(request)}`);
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: "Attach, or let the AI write", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Attach picture or document", exact: true }).click();
+  await menuItem(page, "Attach picture or document").click();
   await (await chooser).setFiles([
     { name: "lamp.png", mimeType: "image/png", buffer: Buffer.from(PICTURE, "base64") },
     { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("The tide turns at nine.") },
@@ -88,7 +88,7 @@ test("a picture and a document attached wait as tiles over the field, and stand 
   await expect(waiting.locator("img.attached-picture")).toHaveAttribute("alt", "lamp.png");
   // A message of the picture alone is sent, without a bubble.
   await page.getByRole("button", { name: "Send", exact: true }).click();
-  const mine = page.locator("article.message.user");
+  const mine = messages(page, "user");
   await expect(mine.locator("img.attached-picture")).toHaveAttribute("alt", "lamp.png");
   await expect(mine.locator(".bubble")).toHaveCount(0);
   await expect(waiting).toBeHidden();

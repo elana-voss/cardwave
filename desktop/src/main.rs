@@ -72,6 +72,8 @@ fn main() -> tauri::Result<()> {
     if let Some(code) = firewall::elevated(DEFAULT_PORTS) {
         std::process::exit(code);
     }
+    // Before any client, the updater's included, is made.
+    cw_platform::http::hybrid_tls();
     let scratch = std::env::var_os(DATA_DIR_ENV).map(PathBuf::from);
     let mut builder = tauri::Builder::default();
     // A second start brings the open window up and ends: two would share one

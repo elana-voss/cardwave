@@ -1,5 +1,5 @@
 import type { APIRequestContext } from "@playwright/test";
-import { deafen, expect, test } from "../test";
+import { chatPanel, deafen, expect, messages, test } from "../test";
 import { startFakeProvider } from "../fake-provider";
 import { setSettings, chatWith } from "../stored";
 
@@ -150,11 +150,11 @@ test("a chat shows a message, a reply and a persona of another window", async ({
     // A reply asked for elsewhere, as when the characters reply by themselves in another window.
     api.next(["It burns all night."]);
     expect((await request.post(`/api/chats/${chat}/generate`, { data: {} })).status()).toBe(202);
-    await expect(page.locator("article.message").last()).toContainText("It burns all night.");
+    await expect(messages(page).last()).toContainText("It burns all night.");
 
     // The side panel offers a persona made elsewhere.
     expect((await request.post("/api/personas", { data: { name: "Ossian Vale" } })).status()).toBe(201);
-    await page.getByRole("complementary", { name: "Chat details" }).getByLabel("Persona", { exact: true }).click();
+    await chatPanel(page).getByLabel("Persona", { exact: true }).click();
     await expect(page.getByRole("menuitemradio", { name: "Ossian Vale" })).toBeVisible();
   } finally {
     api.close();

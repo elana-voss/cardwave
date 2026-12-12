@@ -34,6 +34,7 @@ page-chats = चैट
 page-characters = किरदार
 page-lorebooks = लोरबुक
 page-personas = पर्सोना
+page-prompts = प्रॉम्प्ट
 page-memories = यादें
 page-documents = डॉक्यूमेंट
 page-generator = किरदार जनरेटर
@@ -53,8 +54,8 @@ page-coding-task = कोडिंग टास्क
 page-chat = चैट
 page-new-card = नया किरदार
 page-lorebook = लोरबुक
+page-prompt = प्रॉम्प्ट
 page-card = किरदार
-page-prompt-preset = प्रॉम्प्ट प्रीसेट
 page-first-run = Cardwave सेट अप करें
 
 ## The places pages are under
@@ -90,8 +91,10 @@ create-from-picks = किरदार जनरेटर
 create-together = साथ मिलकर किरदार बनाएँ
 create-new-persona = नया पर्सोना
 create-new-lorebook = नई लोरबुक
+create-new-prompt = नया प्रॉम्प्ट
 create-import-card = कार्ड इंपोर्ट करें
 create-import-lorebook = लोरबुक इंपोर्ट करें
+create-import-prompts = SillyTavern प्रीसेट इम्पोर्ट करें
 create-new = नया
 create-import = इंपोर्ट करें
 
@@ -206,6 +209,9 @@ settings-data = डेटा
 settings-version = वर्ज़न { $version } · लाइसेंस
 settings-licences = लाइसेंस
 settings-advanced-about = हेल्पर मॉडल, लाइब्रेरी, AI के लिए टूल, एक्सपोर्ट, बिना किरदार की चैट, सैंपलिंग, प्रीसेट, आपका अपना CSS
+settings-experimental = प्रयोगात्मक
+settings-story-director = कहानी निर्देशक
+settings-story-director-about = किसी पात्र वाली चैट में पर्दे के पीछे से कहानी को दिशा देता है; अभी परखा जा रहा है
 settings-setup-about = प्रोवाइडर, मॉडल और आवाज़, एक-एक कदम करके
 settings-providers-about = मॉडल चलाने वाली सेवाओं के पते और कुंजियाँ
 settings-this-computer = यह कंप्यूटर
@@ -367,7 +373,7 @@ common-save = सेव करें
 common-cancel = रद्द करें
 common-name = नाम
 
-## Model presets and prompt presets (settings/presets.ts, settings/prompt-presets.ts)
+## Model presets (settings/presets.ts)
 
 preset-what = प्रीसेट एक चैट मॉडल को उसकी सैंपलिंग वैल्यू के साथ सेव करता है। “इस्तेमाल करें” उस पर स्विच करता है।
 preset-temperature = टेम्परेचर { $value }
@@ -383,19 +389,6 @@ preset-replace-hint = चैट मॉडल, उसका प्रदाता
 preset-keeps-hint = यह सेटिंग्स › मॉडल का चैट मॉडल, उसका प्रोवाइडर और इस पेज की सैंपलिंग रखता है।
 preset-name = नाम
 preset-edit = प्रीसेट एडिट करें
-prompt-presets = प्रॉम्प्ट प्रीसेट
-prompt-system = सिस्टम प्रॉम्प्ट
-prompt-note = { $depth ->
-    [one] नोट, { $depth } मैसेज पहले
-   *[other] नोट, { $depth } मैसेज पहले
-}
-prompt-system-note = { $depth ->
-    [one] सिस्टम प्रॉम्प्ट · नोट, { $depth } मैसेज पहले
-   *[other] सिस्टम प्रॉम्प्ट · नोट, { $depth } मैसेज पहले
-}
-prompt-as-card = जैसा किरदार में है
-prompt-default = डिफ़ॉल्ट
-prompt-default-name = “{ $name }” किरदार का अपना प्रॉम्प्ट है।
 
 ## Tools (settings/tools.ts, chat/tool-ask.ts)
 
@@ -422,6 +415,10 @@ tools-pictures-first = पहले इमेज मॉडल सेट कर�
 tools-app = आपके किरदार, चैट और सेटिंग्स इस्तेमाल करना और बदलना; हर बदलाव पहले पूछा जाता है
 tools-dice = AI को पासे फेंकने देता है; पासे Cardwave फेंकता है, ताकि नतीजा निष्पक्ष रहे।
 tools-names = हर नए किरदार के लिए AI को एक बड़ी सूची से उपयुक्त नाम देता है, ताकि नाम दोहराए न जाएँ।
+tools-send-tags = नाम के टैग AI को भेजें
+tools-send-tags-says = चालू होने पर AI को नाम के टैग भी मिलते हैं (युग, भूमिका, आकर्षण और अन्य), जो कथा का रंग बदल सकते हैं; बंद होने पर केवल नाम और उसका लिंग।
+tools-per-reply = प्रति जवाब नाम
+tools-per-reply-says = एक जवाब में टूल जितने अधिकतम नाम देता है; उसके बाद AI बाकी लोगों का वर्णन बिना नाम के करता है।
 tools-excluded = छोड़े गए नाम
 tools-excluded-says = वे नाम और उपनाम जो AI को कभी नहीं दिए जाते। हर पंक्ति में एक, या अल्पविराम या अर्धविराम से अलग; बड़े-छोटे अक्षर और उच्चारण-चिह्न मायने नहीं रखते।
 tools-excluded-example = Chloe, Tiffany, Leo
@@ -463,6 +460,11 @@ update-ok = ठीक है
 update-download = डाउनलोड करें
 update-install = अपडेट करके रीस्टार्ट करें
 update-installing = Cardwave { $version } डाउनलोड हो रहा है…
+update-breaks = Cardwave { $version } इस वर्ज़न की आपकी लाइब्रेरी, चैट और सेटिंग्स नहीं खोल सकता। उन्हें रखने के लिए पहले Cardwave { $floor } इंस्टॉल करें, उसे एक बार खोलें, फिर अपडेट करें।
+update-anyway = फिर भी अपडेट करें
+update-anyway-ask = Cardwave { $version } आपके डेटा के साथ शुरू नहीं होगा। डेटा इसी कंप्यूटर पर बिना बदले रहेगा।
+update-breaks-notice = Cardwave { $version } उपलब्ध है, पर यह आपका डेटा नहीं खोल सकता।
+update-changed = इस बीच एक नया संस्करण आ गया है। फिर से अपडेट जाँचें।
 update-auto = अपने-आप देखें
 update-auto-about = शुरू होते समय और दिन में एक बार नया वर्ज़न देखें
 notify-switch = सूचनाएँ
@@ -833,6 +835,7 @@ about-version-built = वर्ज़न { $version } · { $built }
 about-copy = कॉपी करें
 about-copy-version = संस्करण कॉपी करें
 about-copied = संस्करण कॉपी हुआ।
+about-experimental-appeared = "प्रयोगात्मक" अब सेटिंग्स के अंत में है।
 about-models = मॉडल
 about-figures = फ़िगर और एनिमेशन
 about-voices = आवाज़ें
@@ -847,18 +850,9 @@ about-or = या
 about-and = और
 about-with = के साथ
 
-## Prompt preset (views/prompt-preset.ts)
+## Lorebook entry's depth (lorebook/lorebook-entry.ts)
 
-prompt-new = नया प्रॉम्प्ट प्रीसेट
-promptpage-system = सिस्टम प्रॉम्प्ट
-prompt-system-about = कार्ड के सिस्टम प्रॉम्प्ट की जगह लेता है। कार्ड वाला रखने के लिए खाली छोड़ें।
-promptpage-note = नोट
-prompt-note-about = AI हर जवाब से पहले इसे पढ़ता है; आप इसे चैट में नहीं देखते। यह उतने संदेश पीछे जाता है जितने नीचे तय हैं।
 prompt-depth = कितने मैसेज पहले
-prompt-intro = AI के लिए निर्देश। किसी चैट में इसे इस्तेमाल करने के लिए उसके साइड पैनल में यह प्रीसेट चुनें।
-prompt-depth-about = 1 इसे सबसे नए संदेश से ठीक पहले रखता है, 4 चार संदेश पीछे।
-prompt-saved = प्रीसेट “{ $name }” सेव किया गया।
-prompt-gone = यह प्रॉम्प्ट प्रीसेट हटा दिया गया। वापस जाकर कोई दूसरा चुनें।
 
 ## Profile (views/profile.ts)
 
@@ -888,6 +882,8 @@ server-firewall-still = Windows अब भी दूसरे डिवाइस
 server-firewall-allow-here = Windows Firewall की सेटिंग में Cardwave को निजी नेटवर्क के लिए अनुमति दें।
 server-switch-on-about = फिर इस नेटवर्क के फ़ोन और दूसरे कंप्यूटर Cardwave खोल सकते हैं। हर अकाउंट अपने पासवर्ड से साइन इन करता है।
 server-switch-on = चालू करें
+server-unencrypted = दूसरे डिवाइस Cardwave तक बिना एन्क्रिप्शन के पहुँचते हैं। उसी नेटवर्क पर मौजूद कोई भी, किसी कैफ़े या होटल के वाई-फ़ाई पर भी, पासवर्ड और तुम्हारी चैट पढ़ सकता है। Tailscale कनेक्शन को एन्क्रिप्ट करता है और ज़्यादा सुरक्षित तरीका है।
+server-unencrypted-anywhere = यह पता (Address) पर लागू होता है; “कहीं से भी” Tailscale से होकर जाता है।
 server-network-about = फ़ोन और दूसरे कंप्यूटर Cardwave को ब्राउज़र में खोलते हैं
 server-other-devices = दूसरे डिवाइस
 server-inside = केवल इस नेटवर्क के डिवाइस इसे खोल सकते हैं, जब तक आप अपने राउटर को दूसरों के लिए सेट न करें।

@@ -24,6 +24,8 @@ import type { SendMessage } from "../generated/SendMessage";
 import type { SetLore } from "../generated/SetLore";
 import type { StartChat } from "../generated/StartChat";
 import type { Turn } from "../generated/Turn";
+import type { NodesPart } from "../generated/NodesPart";
+import type { ChangeNodes } from "../generated/ChangeNodes";
 import { request, withQuery, download } from "./core";
 
 /** The chats the list of chats shows: all but the archived ones, or those `query` asks for. */
@@ -96,3 +98,10 @@ export const addLorebook = (chatId: number, lorebook: AddLorebook) =>
 /** Lets a lorebook of the library go from the chat. Returns the chat's lorebooks. */
 export const removeLorebook = (chatId: number, lorebookId: number) =>
   request<ChatLorebook[]>("DELETE", `/api/chats/${chatId}/lorebooks/${lorebookId}`);
+/** The story director's part of the chat's side panel: shown or not, dial, rhythm, the testing view of `message` or the newest kept reply. */
+export const nodesPart = (chatId: number, message?: number) =>
+  request<NodesPart>("GET", withQuery(`/api/chats/${chatId}/nodes`, message === undefined ? {} : { message }));
+/** Sets the chat's story director dial (null: Off) and how often it runs, from the next turn. */
+export const setNodes = (chatId: number, change: ChangeNodes) => request<void>("PUT", `/api/chats/${chatId}/nodes`, change);
+/** Start over: clears the chat's story director state on every branch; the next reply sets it up anew. */
+export const startNodesOver = (chatId: number) => request<void>("POST", `/api/chats/${chatId}/nodes/start-over`);

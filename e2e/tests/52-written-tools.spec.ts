@@ -1,5 +1,5 @@
 import type { APIRequestContext } from "@playwright/test";
-import { expect, test } from "../test";
+import { expect, messages, send, test, toast } from "../test";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
 import { NOW, picture, stopClock } from "../pictures";
 import { setSettings, chatWith } from "../stored";
@@ -38,14 +38,13 @@ test("a tool the model writes is allowed in the chat, called, and listed under S
   api.calls("make_tool", TOOL);
   api.calls("word_count", { text: "the lamp is lit" });
   api.next(["It has four words."]);
-  await page.getByLabel("Message", { exact: true }).fill("How many words are in “the lamp is lit”?");
-  await page.getByRole("button", { name: "Send" }).click();
+  await send(page, "How many words are in “the lamp is lit”?", "button");
   const asking = page.locator(".tool-ask");
   await expect(asking.locator(":scope > span")).toHaveText("Mira wants to use a new tool: Word count");
   await expect(asking.locator("pre")).toHaveText(`// Counts the words of a text.\n${CODE}`);
   await expect(asking.getByRole("switch")).toHaveCount(0);
   await asking.getByRole("button", { name: "Allow" }).click();
-  await expect(page.locator("article.message").last()).toContainText("It has four words.");
+  await expect(messages(page).last()).toContainText("It has four words.");
   expect(api.asked.at(-1)!.body.messages.at(-1).content).toBe("4");
 
   await page.goto("/#/settings/advanced");
@@ -69,7 +68,7 @@ test("a tool the model writes is allowed in the chat, called, and listed under S
   await row.getByRole("button", { name: "More" }).click();
   await page.getByRole("menuitem", { name: "Delete" }).click();
   await expect(row).toHaveCount(0);
-  await page.locator("#toast").getByRole("button", { name: "Undo" }).click();
+  await toast(page).getByRole("button", { name: "Undo" }).click();
   await expect(row).toHaveCount(1);
 
   // Switched on and deleted in another window.
