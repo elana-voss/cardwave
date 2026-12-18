@@ -1,7 +1,7 @@
 // How the app looks by the user's choice, which is kept in the browser for the
 // next start: the theme (the system's, light, dark, or one of the five looks of app/looks.css, each its own colour
 // scheme; Cyberpunk is left out, the owner, 2026-11-06), the chat's layout (bubbles or plain), the message pictures (on or off; Settings alone sets them, so no `LOOK`), Compact (every size about a fifth smaller)
-// and the chat's message colours (`textSet`, set only in the view menu; a character's chat and the companion's page
+// and the chat's message colours (`textSet`, Grey until chosen, set only in the view menu; a character's chat and the companion's page
 // show it as `data-text-set`, `showTextSet`). The title bar's view menu (view-menu.ts) and Settings › Appearance set the same choices; each choice tells the
 // page by the event `LOOK` on the document, so what shows a choice is drawn anew.
 //
@@ -109,12 +109,16 @@ export function setCompact(on: boolean): void {
   told();
 }
 
-/** The chat's message colours: none of their own (the theme's), or the set for light or for dark themes (174b draws them). */
-const TEXT_SETS = ["off", "light", "dark"] as const;
+/**
+ * The chat's message colours: one soft grey matched to the theme and the bubbles (Grey, what a user who chose none gets),
+ * none of their own (Off, the theme's), or the set for light or for dark themes (174b draws them).
+ */
+const TEXT_SETS = ["grey", "off", "light", "dark"] as const;
 export type TextSet = (typeof TEXT_SETS)[number];
 
 /** The sets to choose from, each with its words and its grey line under them in the language in use. */
 export const textSets = (): [TextSet, string, string][] => [
+  ["grey", wording("text-set-grey"), wording("text-set-grey-note")],
   ["off", wording("text-set-off"), wording("text-set-off-note")],
   ["light", wording("text-set-light"), wording("text-set-light-note")],
   ["dark", wording("text-set-dark"), wording("text-set-dark-note")],
@@ -123,10 +127,10 @@ export const textSets = (): [TextSet, string, string][] => [
 /** The set is kept under this name, which another window of the app hears of by the `storage` event. */
 const TEXT_SET = "text-set";
 
-/** The set chosen; Off while none was. */
-export const textSet = (): TextSet => TEXT_SETS.find((name) => name === remembered(TEXT_SET)) ?? "off";
+/** The set chosen; Grey while none was (Off, once chosen, is kept as "off"). */
+export const textSet = (): TextSet => TEXT_SETS.find((name) => name === remembered(TEXT_SET)) ?? "grey";
 
-/** Sets the chat's message colours at once and keeps the choice. */
+/** Sets the chat's message colours at once and keeps the choice, Off too. */
 export function setTextSet(to: TextSet): void {
   remember(TEXT_SET, to);
   told();

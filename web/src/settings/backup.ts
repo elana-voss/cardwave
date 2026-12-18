@@ -16,6 +16,7 @@ import { formDialog } from "../dialogs";
 import { field } from "./password";
 import { LABELS } from "../setting-labels";
 import { keepOverReload, takeKept } from "../storage";
+import { fitText } from "../text-fit";
 
 /** Has the browser save a backup, sealed by `password` where none is on, and says where to. */
 function keep(password?: string): void {
@@ -56,7 +57,7 @@ export function backupDialog(home: HTMLElement): HTMLDialogElement {
  */
 export function restoreParts(): { fields: HTMLElement[]; restore: () => Promise<void> } {
   let file: File | null = null;
-  const chosen = el("span", { className: "meta chosen-file minw0 ellipsis" }, wording("backup-no-file"));
+  const chosen = fitText(el("span", { className: "meta chosen-file" }, wording("backup-no-file")), { lines: 1 });
   const choose = el("button", { type: "button", className: "btn btn-secondary" }, wording("backup-choose-file"));
   const picker = fileField(choose, ".cwbackup", false, ([picked]) => {
     file = picked ?? null;
@@ -106,11 +107,11 @@ export function backupLine(home: () => HTMLElement): { nodes: HTMLElement[]; sho
   let on = false;
   const backUp = () => (on ? keep() : backupDialog(home()));
   const nodes = [
-    el("div", { className: "item" }, el("div", { className: "item-text" }, el("span", { className: "item-label" }, LABELS.settings.backup), says), setOff(el("button", { type: "button", className: "btn btn-secondary on-box", onclick: backUp }, wording("backup-back-up")), wording("off-wait"))),
+    el("div", { className: "item" }, fitText(el("div", { className: "item-text" }, el("span", { className: "item-label" }, LABELS.settings.backup), says)), setOff(el("button", { type: "button", className: "btn btn-secondary on-box", onclick: backUp }, wording("backup-back-up")), wording("off-wait"))),
     el(
       "div",
       { className: "item" },
-      el("div", { className: "item-text" }, el("span", { className: "item-label" }, LABELS.settings.restore), el("span", { className: "meta" }, wording("backup-from-file"))),
+      fitText(el("div", { className: "item-text" }, el("span", { className: "item-label" }, LABELS.settings.restore), el("span", { className: "meta" }, wording("backup-from-file")))),
       el("button", { type: "button", className: "btn btn-secondary on-box", onclick: () => restoreDialog(home()) }, wording("backup-restore")),
     ),
   ];

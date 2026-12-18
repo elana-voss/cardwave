@@ -4,30 +4,32 @@
 import type { CardEdit } from "../api/generated/CardEdit";
 import type { EditText } from "../api/generated/EditText";
 import { after, inMode, modes, person, save, SHOWN, type Card, type Kind } from "./card-page";
+import { partOf } from "./card-tools";
 import { el, segmented } from "../dom";
 import { dialog, formDialog, menuOn } from "../dialogs";
 import { icon } from "../icons";
 import { addedMode, firstMode, modeTag, pressMode, removeMode, renameMode, sameMode } from "./modes";
 import { wording } from "../language/language";
 import { comma } from "../format";
+import { fitText } from "../text-fit";
 
 /**
- * The mode tag of the text `at` of `kind`, named `label`: which modes use it, in its menu's words. Its menu sets
- * them: All modes, a line per mode, and "A text for each mode", which leaves it to the mode in view, so that each
- * other mode shows an empty one to write. None without modes, or for a text not written yet.
+ * The mode tag of the text drawn for `part` of `kind` (the `at`th when drawn), named `label`: which modes use it, in
+ * its menu's words. Its menu sets them: All modes, a line per mode, and "A text for each mode", which leaves it to the
+ * mode in view, so that each other mode shows an empty one to write. None without modes, or for a text not written
+ * yet. It sets the modes of that part, found by its block (`partOf`), not of the one now at its index.
  */
-export function modeTagOf(c: Card, kind: Kind | "depth_prompts", at: number, label: string): HTMLElement | null {
+export function modeTagOf(c: Card, kind: Kind | "depth_prompts", part: EditText, at: number, label: string): HTMLElement | null {
   const all = modes(c);
   const now = inMode(c);
-  const part = person(c)?.[kind][at];
-  if (!all.length || !part || c.id === null || now === null) return null;
+  if (!all.length || !partOf(person(c)?.[kind], part.reference, at) || c.id === null || now === null) return null;
   const set = (change: (own: EditText) => void) =>
     void save(c, (card) => {
-      const own: EditText | undefined = card.characters[SHOWN][kind][at];
+      const own: EditText | undefined = partOf(card.characters[SHOWN][kind], part.reference, at);
       if (own) change(own);
     }).then(() => after(c, () => c.render()));
   const others = all.filter((one) => !sameMode(one, now));
-  const button = el("button", { type: "button", className: "mtag", ariaLabel: wording("card-modes-modes-of", { label, modeTag: modeTag(part) }) }, modeTag(part), icon("down", 14));
+  const button = el("button", { type: "button", className: "mtag", ariaLabel: wording("card-modes-modes-of", { label, modeTag: modeTag(part) }) }, fitText(el("span", null, modeTag(part)), { control: true }), icon("down", 14));
   const tag = menuOn(button, [
     { label: wording("card-modes-all-modes"), chosen: !part.modes?.length, action: () => set((own) => pressMode(own, null, all)) },
     ...all.map((one) => ({ label: wording("card-modes-only", { one }), chosen: !!part.modes?.some((other) => sameMode(one, other)), action: () => set((own) => pressMode(own, one, all)) })),
@@ -55,7 +57,7 @@ export function modeBar(c: Card): HTMLElement | null {
   return el(
     "div",
     { className: "flex f-col ai-e g-4 mode-bar" },
-    el("div", { className: "flex ai-c g-8" }, el("span", { className: "meta" }, wording("card-modes-mode")), segmented(wording("card-modes-mode"), modes(c).map((one): [string, string] => [one, one]), now, pick)),
+    el("div", { className: "flex ai-c g-8" }, el("span", { className: "meta" }, wording("card-modes-mode")), segmented(wording("card-modes-mode"), modes(c).map((one): [string, string] => [one, one]), now, pick, true)),
     el("span", { className: "meta fs-caption" }, wording("card-modes-the-texts-below-are")),
   );
 }

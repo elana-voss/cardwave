@@ -24,6 +24,7 @@ import { mcpGroup } from "../settings/mcp";
 import { accountTabs } from "../shell/account-tabs";
 import { qrCode } from "../qr";
 import { LABELS } from "../setting-labels";
+import { fitText } from "../text-fit";
 
 /** Tailscale's site as every language names it in "server-tailscale", and where its link leads. */
 const TAILSCALE_SITE = "tailscale.com";
@@ -32,7 +33,7 @@ const TAILSCALE_DOWNLOAD = "https://tailscale.com/download";
 /** What the line of the QR code of `address` holds. */
 const codeOf = (address: string) => [
   qrCode(address, wording("server-qr", { address })),
-  el("div", { className: "item-text" }, el("span", { className: "meta" }, wording("server-qr-about"))),
+  fitText(el("div", { className: "item-text" }, el("span", { className: "meta" }, wording("server-qr-about")))),
 ];
 
 /** The line that says Windows Firewall blocks other devices, with the button that allows them; still blocked after it, where to allow Cardwave. */
@@ -40,7 +41,7 @@ function firewallLine() {
   const allow = el("button", { type: "button", className: "btn btn-secondary on-box" }, wording("server-firewall-allow"));
   const once = el("span", { className: "meta" }, wording("server-firewall-once"));
   const blocks = el("span", { className: "item-label" });
-  const node = el("div", { className: "item" }, el("div", { className: "item-text" }, blocks, once), allow);
+  const node = el("div", { className: "item" }, fitText(el("div", { className: "item-text" }, blocks, once)), allow);
   return {
     node,
     allow,
@@ -84,7 +85,7 @@ function deviceLines(label: string) {
   const copy = el("button", { type: "button", className: "btn btn-secondary on-box" }, wording("server-copy"));
   const far = el("span", { className: "meta" });
   const copyFar = el("button", { type: "button", className: "btn btn-secondary on-box" }, wording("server-copy"));
-  const about = el("span", { className: "item-text" }, el("span", { className: "item-label" }, label), el("span", { className: "meta" }, wording("server-network-about")));
+  const about = fitText(el("span", { className: "item-text" }, el("span", { className: "item-label" }, label), el("span", { className: "meta" }, wording("server-network-about"))));
   return {
     toggle,
     switchLine: el("label", { className: "item" }, about, toggle),
@@ -205,7 +206,7 @@ function accountsGroup(home: () => HTMLElement): { node: HTMLElement; left(): vo
   function line(account: AccountLine): HTMLElement {
     // Of the others nothing is said under the name: no "Password set" (second review of the v4 boards).
     const round = el("span", { className: "initial initial-md fs-small", ariaHidden: "true" }, initialOf(account.name));
-    if (account.local) return el("div", { className: "item" }, round, el("div", { className: "item-text" }, el("span", { className: "item-label" }, account.name), el("span", { className: "meta" }, wording("server-owner"))));
+    if (account.local) return el("div", { className: "item" }, round, fitText(el("div", { className: "item-text" }, el("span", { className: "item-label" }, account.name), el("span", { className: "meta" }, wording("server-owner")))));
     /** Deletes the account, once asked under the line, which cannot be taken back. */
     const remove = () =>
       void attempt(async () => {
@@ -220,7 +221,7 @@ function accountsGroup(home: () => HTMLElement): { node: HTMLElement; left(): vo
       action: remove,
     });
     const tools = el("div", { className: "flex" }, more);
-    const node = el("div", { className: "item" }, round, el("div", { className: "item-text" }, el("span", { className: "item-label" }, account.name)), tools);
+    const node = el("div", { className: "item" }, round, fitText(el("div", { className: "item-text" }, el("span", { className: "item-label" }, account.name))), tools);
     return node;
   }
 

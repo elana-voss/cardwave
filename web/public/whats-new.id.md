@@ -1,3 +1,17 @@
+# 0.5.1
+
+Perbaikan untuk kesalahan yang ditemukan setelah 0.5.0.
+
+- "Tema aplikasi" dan "Warna pesan chat" di menu Tampilan tetap berada di dalam jendela yang sempit.
+- Kembali atau maju ke kartu, lorebook, atau chat yang ditampilkan tab lain kini berpindah ke tab itu.
+- Menu klik kanan tertutup saat kamu kembali, maju, atau berpindah tab.
+- Menghapus chat yang terbuka dari bilah samping, atau lorebook di editornya, mempertahankan pemberitahuan "dipindahkan ke Sampah" beserta Urungkan-nya.
+- Prompt yang diubah, ditambah, atau dihapus di jendela lain langsung tampil; entri prompt yang dihapus lalu dikembalikan dengan Urungkan tetap menyimpan versi sebelumnya.
+- Setelah jendela lain menambah atau menghapus bagian sebuah kartu, "Terjemahkan dari [bahasa]" dan alat untuk seluruh kartu bekerja pada teks yang benar.
+- Unduhan model yang terputus tepat di akhir tidak lagi mulai ulang dari awal.
+- Saat suara dihapus, membacakan tidak lagi bisa dimulai di tengah jalan; bila sebuah berkas tidak bisa dihapus, Cardwave memberi tahu, dan Hapus sekali lagi menyelesaikannya.
+- Daftar nama memakai pemisah bahasamu.
+
 # 0.5.0
 
 Preset SillyTavern dapat diimpor sebagai prompt, kartu karakter dalam bahasa lain dapat diterjemahkan saat chat dibuka, dan karakter yang dibuat bersama mengikuti lebih banyak aturan penulisan.

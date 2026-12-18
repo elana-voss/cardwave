@@ -4,14 +4,16 @@
 // of several a field chooses whose card. The divider is dragged, each side at least 420 px (`SIDE`, and styles.css's
 // `.with-split`), and the width is remembered (`WIDTH`); views/chat.ts opens and closes it.
 //
-// Traps: a card's state is made anew only when another card is shown, so that a text being written stays; one
+// Traps: a card's state is made anew only when another card is shown, so that a text being written stays, and a card
+// read anew is drawn anew only for a new shape (card-page.ts `show`, `showCard` here); one
 // left behind still saves what waits, but no longer draws (`current`) and tells its failures in its own notice, which
 // is no longer in view. The mode in view follows the chat's mode in use, as it changes (`modeShown`).
 import { cardImageUrl } from "../api/client";
 import type { ChatCharacter } from "../api/generated/ChatCharacter";
 import { languageBar } from "../card/card-languages";
 import { modeBar } from "../card/card-modes";
-import { after, load, newCard, person, type Card } from "../card/card-page";
+import { after, load, newCard, person, show as showCard, type Card } from "../card/card-page";
+import { redrawTexts } from "../card/card-block";
 import { firstMessage, reading } from "../card/card-texts";
 import { el, noticeBox, selectField, type Select } from "../dom";
 import { remember, remembered } from "../storage";
@@ -66,11 +68,13 @@ export function splitView(room: HTMLElement): Split {
     noticePlace.replaceChildren(notice);
     const c = newCard(id, { node, body, crumb: title, notice });
     c.mode = mode;
-    c.render = (focus = null) => {
+    c.draw = (focus = null) => {
       if (c === current) render(c, focus);
     };
-    c.drawState = () => {
-      if (c === current) head(c);
+    c.update = (texts = true) => {
+      if (c !== current) return;
+      head(c);
+      if (texts) redrawTexts(body);
     };
     return c;
   };
@@ -106,10 +110,10 @@ export function splitView(room: HTMLElement): Split {
     choose.hidden = !select;
     if (current?.id === one.card_id) {
       if (mode === modeShown) return;
-      // A text being written is not drawn over; the mode shows once it is left.
+      // Nothing in use is drawn over; the mode shows once it is left (`show`).
       const c = current;
       modeShown = c.mode = mode;
-      if (!body.querySelector(".in-place")) void after(c, () => c.render());
+      void after(c, () => showCard(c));
       return;
     }
     body.replaceChildren();

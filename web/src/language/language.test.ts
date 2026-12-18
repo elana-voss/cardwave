@@ -49,7 +49,7 @@ it("says a text in the language taken, in English where that language lacks it, 
   useLanguage("xx", "rail-show-more = Mehr { $count }\n");
   expect([language(), document.documentElement.lang, heard.mock.calls.length]).toEqual(["xx", "xx", 1]);
   expect(wording("rail-show-more", { count: 10 })).toBe("Mehr 10");
-  expect(wording("rail-create")).toBe("Create");
+  expect(wording("rail-create")).toBe("Create & import");
   stop();
 });
 

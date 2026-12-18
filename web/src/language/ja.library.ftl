@@ -101,8 +101,8 @@ card-texts-greeting-deleted-earlier-versions = 最初のメッセージを削除
 card-texts-first-message = 最初のメッセージ
 card-texts-delete-this-greeting = この最初のメッセージを削除
 card-texts-start-with-this-greeting = このメッセージでチャットを始める
-card-texts-talkativeness = グループチャットで話す頻度
-card-texts-talkativeness-in-percent-from = グループチャットで話す頻度（パーセント、0〜100）
+card-texts-talkativeness = 発言頻度
+card-texts-talkativeness-in-percent-from = 発言頻度（パーセント、0〜100）
 card-texts-creator-notes = 作者のメモ
 
 ## card-tools (card/card-tools.ts)
@@ -146,6 +146,15 @@ card-folder-use = このフォルダーを使う
 ## importing (library/importing.ts)
 
 importing-imported = インポート済み
+importing-html-title = HTMLを削除しますか?
+importing-html-cards = { $count ->
+    [1] 読み込んだカード1枚にHTMLが含まれています。
+   *[other] 読み込んだカードのうち{ $count }枚にHTMLが含まれています。
+}
+importing-html-kept = 削除するとタグとコメントが取り除かれ、その中の文字は残ります。カードの以前のバージョンにはHTMLが残ります。
+importing-html-remove = HTMLを削除
+importing-html-keep = 残す
+importing-html-failed = 次のカードからHTMLを削除できませんでした: { $cards }。{ $reason }
 importing-importing-cards = カードをインポート中
 
 ## library-actions (library/library-actions.ts)
@@ -240,14 +249,18 @@ lorebook-entry-more-settings = その他の設定
 
 character-showcase = ショーケース
 character-details = 詳細
-character-about = 紹介
-character-by = 作者：
 character-facts = 基本情報
-character-tags-separated-by-commas = タグ（カンマ区切り）
-character-add-tags = タグを追加
+character-fields = 項目
+character-show-fields = 項目を表示
+character-hide-fields = 項目を隠す
+character-tag = タグ
+character-remove-tag = タグ {$tag} を削除
+character-add-tag = タグを追加
+character-tags-more = +{ $count } 件
 character-new-chat-needs = チャットを始めるには名前と最初のメッセージを書いてください
 character-saved = 保存しました
 character-name-in-the-chat = チャットでの名前
+character-name-line = チャットでの名前: { $name }
 character-name = タイトルのキャラクター
 character-creator = 作者
 character-add-creator = 作者を追加
@@ -480,9 +493,7 @@ character-rating-sfw = 全年齢
 character-rating-suggestive = きわどい
 character-rating-nsfw = 成人向け
 character-rating-nsfw-extreme = 成人向け・過激
-character-as = 演じる役：{ $name }
 character-by-2 = 作者：{ $creator }
-character-as-2 = 演じる役：
 character-tokens = { $count ->
    *[other] { $shown }トークン
 }
@@ -491,7 +502,7 @@ character-tokens = { $count ->
 
 card-page-scenario = シナリオ
 card-page-instructions-for-the-ai = AIへの指示
-card-page-instructions-after-the-chat = 最新のメッセージの後の指示
+card-page-instructions-after-the-chat = 締めの指示
 card-page-the-description = キャラクターが誰か：見た目、過去、状況
 card-page-the-personality = キャラクターの考え方、話し方、ふるまい
 card-page-the-scenario = チャットが始まる場所と時
@@ -547,6 +558,7 @@ card-text-what-should-change = 何を変えますか？
 card-text-edited-by-you = 自分で編集
 card-text-restored = 復元済み
 card-text-translated = 翻訳済み
+card-text-html-removed = HTMLを削除済み
 
 ## card-texts (card/card-texts.ts)
 
@@ -680,7 +692,7 @@ prompts-couldnt-load = プロンプトを読み込めませんでした。
 prompts-search = プロンプトを検索
 prompts-name-or-entry = 名前または項目
 prompts-prefer-prompt = AI への指示はカードのものを優先
-prompts-prefer-instructions = 最新メッセージの後の指示はカードのものを優先
+prompts-prefer-instructions = 締めの指示はカードのものを優先
 prompts-prefer-hint = カードにある場合は、プロンプトのものの代わりになります
 prompts-came = { $count ->
    *[other] { $count } 件 · { $on } 件オン
@@ -697,7 +709,6 @@ prompt-new-entry = 新しい項目
 prompt-find-entry = 項目を探す
 prompt-no-entry-found = 一致する項目はありません
 prompt-head-entry = 項目（AI が読む順）
-prompt-head-on = オン
 prompt-on = オン
 prompt-off = オフ
 prompt-drag = ドラッグして移動
@@ -706,11 +717,12 @@ prompt-default-line = Default は変更できません。複製して自分用�
 prompt-name = プロンプトの名前
 prompt-rename = 名前を変更
 prompt-gone = このプロンプトはもうありません。
+prompt-entry-gone = この項目は別の場所で削除されたため、変更は保存されませんでした。
 prompt-entry-name = 項目名
 prompt-entry-menu = 項目のメニュー
 prompt-delete-entry = 項目を削除
 prompt-main = AI への指示
-prompt-post-history = 最新メッセージの後の指示
+prompt-post-history = 締めの指示
 prompt-special-about = どのプロンプトにもあります。空にしたりオフにしたりできますが、削除はできません。
 prompt-role-system = システム
 prompt-role-user = あなた
@@ -727,9 +739,9 @@ prompt-empty = 空 · ここでは AI に何も伝えません
 prompt-empty-special = 空 · カードに独自の指示がない限り、ここでは AI に何も伝えません
 prompt-card-may-replace = カードがこれを置き換えてよい
 prompt-may-replace-main = 「AI への指示はカードのものを優先」がオンの間、カード独自の AI への指示がこのテキストの代わりになります
-prompt-may-replace-post = 「最新メッセージの後の指示はカードのものを優先」がオンの間、カード独自の指示がこのテキストの代わりになります
+prompt-may-replace-post = 「締めの指示はカードのものを優先」がオンの間、カード独自の締めの指示がこのテキストの代わりになります
 prompt-off-main = すべてのプロンプトでオフ：「AI への指示はカードのものを優先」がオフです
-prompt-off-post = すべてのプロンプトでオフ：「最新メッセージの後の指示はカードのものを優先」がオフです
+prompt-off-post = すべてのプロンプトでオフ：「締めの指示はカードのものを優先」がオフです
 prompt-from-card = カードから
 prompt-from-persona = あなたのペルソナから
 prompt-from-lorebooks = ロアブックから

@@ -35,14 +35,20 @@ pub enum PageEvent {
     Lorebook {
         id: i64,
     },
+    /// The prompt preset `id` was changed: its name or an entry (changed,
+    /// added, deleted, put back, moved), or it was made, copied, deleted, put
+    /// back or imported. A page that shows it reads it anew.
+    Prompt {
+        id: i64,
+    },
     /// The user's model presets were changed: one was made, changed, copied
     /// or deleted. A page that shows them reads them anew.
     Presets,
     /// The card `id` was imported or made, edited (its texts, summary,
     /// picture or languages), starred, archived, put in the Trash or taken
     /// out, or deleted for good, or its lorebooks were changed (its own, or
-    /// which of the library it has). A page that shows it, or the library's
-    /// list, reads it anew.
+    /// which of the library it has), or the prompt preset it goes by was
+    /// given. A page that shows it, or the library's list, reads it anew.
     Card {
         id: i64,
     },
@@ -66,8 +72,9 @@ pub enum PageEvent {
         chat_id: i64,
     },
     /// The chat `id` was started, renamed, starred, archived, put in the
-    /// Trash or taken out, or deleted for good. A page that shows it, or a list
-    /// of chats (the Chats list, the rail's latest, a card's box), reads it anew.
+    /// Trash or taken out, or deleted for good, or its prompt preset was chosen.
+    /// A page that shows it, or a list of chats (the Chats list, the rail's
+    /// latest, a card's box), reads it anew.
     Chat {
         id: i64,
     },

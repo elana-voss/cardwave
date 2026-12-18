@@ -381,6 +381,10 @@ format-seconds = { $seconds } s
 ## downloaded (models/downloaded.ts)
 
 downloaded-set-up = Einrichten
+downloaded-not-set-up = Nicht eingerichtet · { $size } Download
+downloaded-ready = Bereit · { $name }
+downloaded-remove = Entfernen
+downloaded-remove-ask = { $name } von diesem Computer entfernen? Wer es erneut einrichtet, lädt es erneut herunter.
 downloaded-text = { $action }: { $toLowerCase }
 downloaded-local = Auf diesem Computer
 
@@ -421,6 +425,7 @@ kinds-this-computer = Ein Programm auf diesem Computer
 kinds-asking-the-provider = Der Anbieter wird gefragt…
 kinds-own-on-this-computer = { $own } · auf diesem Computer
 kinds-none-of-the-kind = Keiner deiner Anbieter hat ein Modell, das das kann.
+kinds-not-offered-now = derzeit nicht angeboten
 
 ## language-line (models/language-line.ts, settings/app-language.ts)
 
@@ -451,7 +456,7 @@ provider-form-test-failed-own = Der Test ist fehlgeschlagen: { $failed }. Wähle
 search-setup-not-downloaded = Nicht heruntergeladen
 search-setup-ready = Bereit
 search-setup-on-this-computer-download = { $name } · auf diesem Computer · { $bytes } Download
-search-setup-the-librarys-search-then = Die Suche der Bibliothek findet Charaktere dann danach, worum es bei ihnen geht, nicht nur nach ihren Wörtern.
+search-setup-the-librarys-search-then = Die Suche der Bibliothek findet Charaktere dann danach, worum es bei ihnen geht, nicht nur nach ihren genauen Worten.
 search-setup-reading-left = { " " }· wird gelesen, noch { $left }
 search-setup-reading-left-2 = Wird gelesen · noch { $left }
 
@@ -560,8 +565,6 @@ memories-so = Folge: { $end }
 
 ## dictation-setup (voice/dictation-setup.ts)
 
-dictation-setup-on-this-computers-graphics = { $name } · auf der Grafikkarte dieses Computers · { $bytes }
-dictation-setup-the-microphone-beside-the = Das Mikrofon neben dem Nachrichtenfeld schreibt dann auf, was du sagst, auf Deutsch, Englisch und in anderen Sprachen. Was du sagst, bleibt auf diesem Computer.
 
 ## make-voice (voice/make-voice.ts)
 

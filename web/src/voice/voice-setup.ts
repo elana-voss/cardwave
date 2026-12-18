@@ -8,17 +8,18 @@
 // alone). Nothing is downloaded before "Download" is pressed.
 import { account } from "../account";
 import { setOff } from "../off";
-import { cancelVoiceDownload, changeSettings, downloadVoice, getSettings, getVoice } from "../api/client";
+import { cancelVoiceDownload, changeSettings, downloadVoice, getSettings, getVoice, removeVoice } from "../api/client";
 import type { VoiceChoice } from "../api/generated/VoiceChoice";
 import type { VoiceModel } from "../api/generated/VoiceModel";
 import { el, failure, noticeBox, oneAtATime } from "../dom";
 import { dialog } from "../dialogs";
 import { bytes } from "../format";
-import { failedIn, modelBox, modelLine, percent, reading } from "../models/downloaded";
+import { failedIn, lineButton, modelBox, modelLine, percent, reading } from "../models/downloaded";
 import { icon } from "../icons";
 import { readAloud, stopReading } from "./voice";
 import { languageName, wording } from "../language/language";
 import { labelled } from "../edit-form";
+import { fitText } from "../text-fit";
 
 
 /**
@@ -51,15 +52,20 @@ export function sample(language: string, name: string): string {
   return said[language] ?? wording("voice-setup-hello-im-this-is", { name });
 }
 
-/** What the line says under its name, and its button, with `chosen` the account's voice; in first run the size of a download "Confirm" makes. */
-export function lineSays(model: VoiceModel, chosen: string | null, firstRun = false): { says: string; action: string } {
-  if (model.state === "absent" && firstRun) {
-    const voice = voiceOf(model, chosen);
-    return { says: wording("voice-setup-voice-download", { name: voice.name, about: voiceAbout(voice), size: bytes(model.size) }), action: wording("password-change") };
+/** Settings › Voices, where a voice is chosen. */
+const VOICES = "#/settings/voices";
+
+/** What the line says under its name, its button and where its name leads, with `chosen` the account's voice; `how` as Search's (first run's `confirm` says the size of the download "Confirm" makes). */
+export function lineSays(model: VoiceModel, chosen: string | null, how: "settings" | "confirm" | "step" = "settings"): { says: string; action: string; to?: string } {
+  const voice = voiceOf(model, chosen);
+  if (how === "settings") {
+    if (model.state === "absent") return { says: wording("downloaded-not-set-up", { size: bytes(model.size) }), action: wording("downloaded-set-up") };
+    if (model.state === "downloading") return { says: wording("voice-setup-downloading", { percent: String(percent(model)) }), action: wording("voices-cancel") };
+    return { says: wording("downloaded-ready", { name: `${voice.name} · ${voiceAbout(voice)}` }), action: wording("downloaded-remove"), to: VOICES };
   }
+  if (model.state === "absent" && how === "confirm") return { says: wording("voice-setup-voice-download", { name: voice.name, about: voiceAbout(voice), size: bytes(model.size) }), action: wording("password-change") };
   if (model.state === "absent") return { says: wording("providers-not-set-up"), action: wording("downloaded-set-up") };
   if (model.state === "downloading") return { says: wording("voice-setup-downloading", { percent: String(percent(model)) }), action: wording("downloaded-set-up") };
-  const voice = voiceOf(model, chosen);
   return { says: `${voice.name} · ${voiceAbout(voice)}`, action: wording("password-change") };
 }
 
@@ -93,10 +99,12 @@ export function voiceLine(
     if (away?.said) {
       line.set(away.said, wording("setup-change"), null);
     } else {
-      const { says, action } = lineSays(model, chosen, !!firstRun && local);
-      line.set(says, action, model.failure);
+      const { says, action, to } = lineSays(model, chosen, firstRun ? (local ? "confirm" : "step") : "settings");
+      // An account that is not on this computer has no download to press: its button changes the provider.
+      line.set(says, away && !local ? wording("setup-change") : action, model.failure, to);
     }
-    line.open.hidden = !local && model.state !== "ready" && !away;
+    // In Settings a voice that is ready has "Remove", which asks first; only this computer's account sets it up or removes it.
+    line.open.hidden = firstRun ? !local && model.state !== "ready" && !away : !local && !away;
     shown?.(model);
     firstRun?.changed();
   };
@@ -106,14 +114,23 @@ export function voiceLine(
       chosen = settings.voice;
       show(model);
     },
-    line.wrong,
+    line.broke,
   );
-  line.open.onclick = () => {
+  const press = lineButton(line, {
+    name: wording("label-settings-voice"),
+    home,
+    now: () => now,
+    local: () => local,
+    asks: { download: downloadVoice, cancel: cancelVoiceDownload, remove: removeVoice },
+    took: (model) => {
+      skip();
+      show(model);
+    },
+    // Where the account has a provider, the picker is a real choice: while the kind is at one, or nothing is set up.
+    pick: () => (away && (away.said || !local || now?.state === "absent") ? away.change : null),
+  });
+  if (firstRun) line.open.onclick = () => {
     if (away) return away.change();
-    if (!firstRun) {
-      location.hash = "#/settings/voices";
-      return;
-    }
     shown = voiceDialog(
       home(),
       { now: () => now!, chosen: () => chosen, local: () => local, skip, show, choose: (voice) => (chosen = voice) },
@@ -125,7 +142,7 @@ export function voiceLine(
     away = change && { said, change };
     if (now) show(now);
   };
-  return { node: line.node, read, model: () => now, at, local: () => (location.hash = "#/settings/voices") };
+  return { node: line.node, read, model: () => now, at, local: press.start };
 }
 
 /** What the dialog "Voice" is given of its line: the model as it stands, the account's voice and whether this is
@@ -158,7 +175,7 @@ function voiceDialog(home: HTMLElement, line: VoiceLine, closed: () => void): (m
       "label",
       { className: "voice-row item item-voice" },
       pick,
-      el("span", { className: "item-text" }, el("span", { className: "voice-name item-label" }, voice.name), el("span", { className: "meta" }, voiceAbout(voice))),
+      fitText(el("span", { className: "item-text" }, el("span", { className: "voice-name item-label" }, voice.name), el("span", { className: "meta" }, voiceAbout(voice)))),
       play,
     );
     pick.onchange = () => (ticked = voice.id);

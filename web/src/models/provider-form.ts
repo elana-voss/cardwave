@@ -22,6 +22,7 @@ import { clause } from "../format";
 import { dialog } from "../dialogs";
 import { icon } from "../icons";
 import { wording } from "../language/language";
+import { fitText } from "../text-fit";
 
 /** How many of an address's models a field offers at a time: a provider may list thousands. */
 const OFFERED = 200;
@@ -112,11 +113,11 @@ export interface ModelLine {
  * right the button that sets the model and "Retry", and under them, as wide as the line, what failed, in red.
  */
 export function modelLine(label = wording("page-chat"), what = wording("settings-the-chat-model")): ModelLine {
-  const says = el("span", { className: "meta" });
+  const says = fitText(el("span", { className: "meta" }), { lines: 1 });
   const wrong = el("div", { className: "item-wrong" });
   const change = el("button", { type: "button", className: "btn btn-secondary on-box" });
   const retry = el("button", { type: "button", className: "btn btn-secondary on-box", hidden: true }, wording("setup-try-again"));
-  const text = el("div", { className: "item-text" }, el("span", { className: "item-label" }, label), says);
+  const text = fitText(el("div", { className: "item-text" }, el("span", { className: "item-label" }, label), says));
   return {
     node: el("div", { className: "item model" }, text, change, retry, wrong),
     change,

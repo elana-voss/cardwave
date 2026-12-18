@@ -2,9 +2,10 @@
 // does with them, and how it looks, is the browser tests' (e2e/tests).
 //
 // Tested here: `announce` fading, `copyText` without a clipboard, `told` and `reason`, `oneAtATime`, `latest`, `coalesced`, `suggest`,
-// `selectField`, `savedChoice`, `atMost` and `moreOpener` opening on a wrong field.
+// `selectField`, `savedChoice`, `atMost`, `moreOpener` opening on a wrong field, `writtenIn` and `crumbs` (its page name cut by
+// text-fit.ts).
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { aboutChoice, announce, atMost, clearNotice, coalesced, copyText, crumbs, el, latest, moreOpener, newest, oneAtATime, reason, savedChoice, selectField, suggest, toast, told } from "./dom";
+import { aboutChoice, announce, atMost, clearNotice, coalesced, copyText, crumbs, el, latest, moreOpener, newest, oneAtATime, reason, savedChoice, selectField, suggest, toast, told, writtenIn } from "./dom";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -514,5 +515,18 @@ describe("moreOpener", () => {
 
 test("crumbs: the pages over this one as links, \"/\" between, this one in bold or its own node", () => {
   const path = crumbs(["Settings", "#/settings"], el("span", null, "Own"), "Here");
-  expect([path.className, path.innerHTML]).toEqual(["crumbs", '<a href="#/settings">Settings</a>/<span>Own</span>/<b>Here</b>']);
+  expect([path.className, path.innerHTML]).toEqual(["crumbs fit fit-line", '<a href="#/settings">Settings</a>/<span>Own</span>/<b class="fit fit-line" style="--fit-lines: 1;" data-tip="">Here</b>']);
+});
+
+test("writtenIn: a text field, a text area and inside an editable text count; a box to tick, a button-like input and a select do not", () => {
+  const field = (type: string) => el("input", { type });
+  const editable = el("div", null, el("b", null, "bold"));
+  editable.setAttribute("contenteditable", "true");
+  const fixed = el("div");
+  fixed.setAttribute("contenteditable", "false");
+  for (const node of [field("text"), field("search"), el("textarea"), editable.firstElementChild!]) expect(writtenIn(node), node.outerHTML).toBe(true);
+  for (const type of ["checkbox", "radio", "range", "color", "file", "image", "button", "reset", "submit"]) expect(writtenIn(field(type)), type).toBe(false);
+  expect(writtenIn(el("select"))).toBe(false);
+  expect(writtenIn(fixed)).toBe(false);
+  expect(writtenIn(null)).toBe(false);
 });

@@ -6,6 +6,7 @@ import type { NeedsOverview } from "../api/generated/NeedsOverview";
 import { el, pill } from "../dom";
 import { needWords } from "../language/interview";
 import { wording } from "../language/language";
+import { fitText } from "../text-fit";
 
 /** The row; `show` draws what the server last said. */
 export interface NeedRow {
@@ -28,7 +29,7 @@ export function needRow(picks: string[], changed: () => void): NeedRow {
   const node = el(
     "div",
     { className: "need-row flex ai-s g-12" },
-    el("span", { className: "need-line semi nowrap f-none" }, wording("library-i-need")),
+    fitText(el("span", { className: "need-line semi f-none" }, wording("library-i-need")), { lines: 1 }),
     el("div", { className: "flex f-col g-8 minw0 f-grow" }, place, hint),
   );
   /** The pills that stand, by need, and the needs they were drawn for. */

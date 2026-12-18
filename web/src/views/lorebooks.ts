@@ -19,6 +19,7 @@ import { newLorebook } from "../lorebook/lorebook-dialog";
 import { wording } from "../language/language";
 import { cardTitle } from "../card-title";
 import { comma, names } from "../format";
+import { fitText } from "../text-fit";
 
 /** What the list was last asked for. Kept while the app runs, so coming back shows the same list. */
 const asked: Asked = { q: "", show: "all" };
@@ -95,21 +96,21 @@ export function lorebooksView(): View {
       { className: "item row item-roomy ai-s rel card-row" },
       // A lorebook has no picture: a box with the book keeps its words in line with the other lists'.
       el("span", { className: "icover icover-sq" }, icon("lorebook")),
-      el(
+      fitText(el(
         "div",
         { className: "item-text item-text-spaced" },
         el(
           "div",
           { className: "row-head flex ai-b g-8 wrap" },
-          el("a", { className: "row-title ttl ink-link row-link", href: lorebookAddress(own ? ownOf(own) : { library: lorebook.id }) }, lorebook.name),
+          fitText(el("a", { className: "row-title ttl ink-link row-link", href: lorebookAddress(own ? ownOf(own) : { library: lorebook.id }) }, lorebook.name), { lines: 1 }),
           own && el("span", { className: "meta" }, wording("lorebooks-in", { title: cardTitle(own.title) })),
           lorebook.archived && el("span", { className: "meta" }, wording("add-character-archived")),
           lorebook.everywhere && el("span", { className: "meta" }, wording("lorebooks-in-every-chat")),
           usedLine(lorebook) && el("span", { className: "meta" }, usedLine(lorebook)),
         ),
-        el("span", { className: "meta tags ellipsis" }, entries),
-        lorebook.description && el("p", { className: "excerpt two-lines" }, lorebook.description),
-      ),
+        fitText(el("span", { className: "meta tags" }, entries), { lines: 1 }),
+        lorebook.description && fitText(el("p", { className: "excerpt" }, lorebook.description), { lines: 2 }),
+      )),
       el(
         "div",
         { className: "flex ai-c g-4 f-none rel" },

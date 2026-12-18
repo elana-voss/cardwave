@@ -33,8 +33,6 @@
   flex: 1;
 }
 .entry-name {
-  min-width: 0;
-  overflow-wrap: anywhere;
   cursor: text;
 }
 .entry-name > .in-place {

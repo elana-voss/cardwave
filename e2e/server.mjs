@@ -149,7 +149,8 @@ export async function serve(worker) {
         ...process.env,
         CARDWAVE_DB_KEY: key,
         CARDWAVE_NO_FACES: '1',
-        CARDWAVE_PROVIDER_PLACES: `http://127.0.0.1:${places}`,
+        // The companion's video alone (COMPANION_VIDEO=1, run by itself) asks a live provider, so nothing is moved there.
+        ...(process.env.COMPANION_VIDEO === "1" ? {} : { CARDWAVE_PROVIDER_PLACES: `http://127.0.0.1:${places}` }),
         CARDWAVE_SEARCH_MODEL: `http://127.0.0.1:${search}/model.gguf ${model.length} ${sum}`,
         CARDWAVE_EMBEDDER: `http://127.0.0.1:${search}`,
         CARDWAVE_VOICE_MODEL: `http://127.0.0.1:${search}/model.gguf ${model.length} ${sum}`,

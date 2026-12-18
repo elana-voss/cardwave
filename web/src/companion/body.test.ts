@@ -150,6 +150,11 @@ describe("a throw", () => {
     expect(throwOf(samples)).toEqual({ vx: 800, vy: 400 });
     expect(throwOf(samples.slice(0, 1))).toEqual({ vx: 0, vy: 0 });
   });
+
+  it("is the speed between the last two moves where the page is slow and they came more than a tenth of a second apart", () => {
+    const slow = [{ x: 0, y: 0, at: 0 }, { x: 50, y: 0, at: 125 }, { x: 100, y: 0, at: 250 }];
+    expect(throwOf(slow)).toEqual({ vx: 400, vy: 0 });
+  });
 });
 
 describe("the companion's body handled by the hand", () => {

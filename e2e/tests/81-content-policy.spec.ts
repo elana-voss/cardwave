@@ -12,12 +12,14 @@ test("a script in a card's text does not run, even put into the page as HTML", a
   expect(response.status()).toBe(201);
   const card = (await response.json()).card_id;
   const answer = await page.goto(`/#/library/${card}`);
-  const shown = page.getByText(words).first();
-  await expect(shown).toBeVisible();
+  // The description is a plain box on the card's page; its words are put into the page as HTML in a div beside it.
+  const shown = page.getByRole("textbox", { name: "Description", exact: true });
+  await expect(shown).toHaveValue(words);
 
   const ran = await shown.evaluate(async (node) => {
-    node.innerHTML = node.textContent ?? "";
-    const picture = node.querySelector("img");
+    const host = document.body.appendChild(document.createElement("div"));
+    host.innerHTML = "value" in node ? String(node.value) : (node.textContent ?? "");
+    const picture = host.querySelector("img");
     if (picture) await new Promise((done) => picture.addEventListener("error", done, { once: true }));
     document.body.append(Object.assign(document.createElement("script"), { textContent: "window.injected ??= 'script'" }));
     await new Promise((done) => setTimeout(done, 100));

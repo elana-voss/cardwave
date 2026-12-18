@@ -1,7 +1,7 @@
 import type { APIRequestContext } from "@playwright/test";
 import { chatPanel, deafen, expect, messages, test } from "../test";
 import { startFakeProvider } from "../fake-provider";
-import { setSettings, chatWith } from "../stored";
+import { inLanguage, setSettings, chatWith } from "../stored";
 
 // What another window changes shows at once: a change made by `request` is told to the page as one made in
 // another window of the app is (test.ts), and the screen in view reads it anew. The stand-in model of the chat's
@@ -215,10 +215,10 @@ test("the app takes a language chosen while its connection was down once it conn
   await page.goto("/#/settings");
   const heading = (name: string) => page.getByRole("heading", { name, exact: true });
   await expect(heading("Settings")).toBeVisible();
-  await setSettings(request, { app_language: "de" });
-  await page.waitForTimeout(500); // unheard: the connection is down
-  await expect(heading("Settings")).toBeVisible();
-  await hear();
-  await expect(heading("Einstellungen")).toBeVisible();
-  await setSettings(request, { app_language: null });
+  await inLanguage(request, "de", async () => {
+    await page.waitForTimeout(500); // unheard: the connection is down
+    await expect(heading("Settings")).toBeVisible();
+    await hear();
+    await expect(heading("Einstellungen")).toBeVisible();
+  });
 });

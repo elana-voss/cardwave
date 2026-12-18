@@ -197,3 +197,112 @@ test("tabs switched off: a Ctrl+click on a link opens it in place, never in the 
   window.dispatchEvent(new StorageEvent("storage", { key: "tabs-on", newValue: "on" }));
   expect(document.body.hasAttribute("data-tabs-off")).toBe(false);
 });
+
+test("a tab goes back and forward through the pages it showed, at most 50 of them", async () => {
+  const tabs = tabsOf();
+  tabs.restore("tabs", "");
+  for (let n = 1; n <= 60; n++) tabs.go(`#/library/${n}`);
+  expect(tabs.can(1)).toBe(false);
+  let steps = 0;
+  while (tabs.can(-1)) {
+    await tabs.travel(-1);
+    steps++;
+  }
+  // 50 pages are kept, so 49 steps back, to the 11th page.
+  expect(steps).toBe(49);
+  expect(tabs.now().address).toBe("#/library/11");
+  await tabs.travel(1);
+  expect(tabs.now().address).toBe("#/library/12");
+  expect(tabs.can(1)).toBe(true);
+});
+
+test("a page that is gone is skipped going back and forward, and is not offered again", async () => {
+  const gone = new Set(["#/library/2", "#/library/4"]);
+  const tabs = new Tabs(make, (tab: Tab) => document.querySelector("#view")!.replaceChildren(tab.view!.node), false, async (address) => gone.has(address));
+  tabs.restore("tabs", "#/library/1");
+  for (const n of [2, 3, 4, 5]) tabs.go(`#/library/${n}`);
+  await tabs.travel(-1);
+  expect(tabs.now().address).toBe("#/library/3");
+  await tabs.travel(-1);
+  expect(tabs.now().address).toBe("#/library/1");
+  expect(tabs.can(-1)).toBe(false);
+  await tabs.travel(1);
+  expect(tabs.now().address).toBe("#/library/3");
+  await tabs.travel(1);
+  expect(tabs.now().address).toBe("#/library/5");
+  // A page whose every neighbour is gone leaves the arrow with nothing to do.
+  gone.add("#/library/3");
+  await tabs.travel(-1);
+  expect(tabs.now().address).toBe("#/library/1");
+});
+
+test("each tab has its own pages: a new tab has nothing to go back to", async () => {
+  const tabs = tabsOf();
+  tabs.restore("tabs", "");
+  tabs.go("#/library/1");
+  tabs.go("#/library/2");
+  tabs.open("#/settings");
+  expect(tabs.can(-1)).toBe(false);
+  tabs.show(tabs.list[0]);
+  expect(tabs.can(-1)).toBe(true);
+  await tabs.travel(-1);
+  expect(tabs.now().address).toBe("#/library/1");
+  expect(addresses(tabs)).toEqual(["#/library/1", "#/settings"]);
+});
+
+test("going back to a page another tab holds shows that tab, and the tab that went back stays where it was", async () => {
+  const tabs = tabsOf();
+  tabs.restore("tabs", "");
+  tabs.go("#/library/1");
+  tabs.go("#/library/2");
+  tabs.open("#/library/1");
+  const [first, other] = tabs.list;
+  tabs.show(first!);
+  made = [];
+  await tabs.travel(-1);
+  expect(tabs.now()).toBe(other);
+  expect(made).toEqual([]);
+  expect(addresses(tabs)).toEqual(["#/library/2", "#/library/1"]);
+  tabs.show(first!);
+  expect(tabs.can(-1)).toBe(true);
+  expect(tabs.can(1)).toBe(false);
+});
+
+test("arrows pressed together travel one after the other, the box in use is left first, going back replaces the history's step", async () => {
+  const tabs = tabsOf();
+  tabs.restore("tabs", "");
+  for (const n of [1, 2, 3, 4]) tabs.go(`#/library/${n}`);
+  const box = document.body.appendChild(el("input"));
+  box.focus();
+  const left = vi.fn();
+  box.addEventListener("blur", left);
+  const pushed = vi.spyOn(history, "pushState");
+  const replaced = vi.spyOn(history, "replaceState");
+  void tabs.travel(-1);
+  await tabs.travel(-1);
+  expect(tabs.now().address).toBe("#/library/2");
+  expect(left).toHaveBeenCalledTimes(1);
+  expect(replaced).toHaveBeenCalledTimes(2);
+  expect(pushed).not.toHaveBeenCalled();
+  await tabs.travel(1);
+  expect(pushed).toHaveBeenCalledTimes(1);
+});
+
+test("Alt+Left and Right in a field being written in are the system's on a Mac, the arrows' elsewhere", async () => {
+  const tabs = tabsOf();
+  tabs.restore("tabs", "");
+  tabs.go("#/library/1");
+  tabs.go("#/library/2");
+  const box = document.body.appendChild(el("input"));
+  const press = (on: Element) => {
+    const event = new KeyboardEvent("keydown", { key: "ArrowLeft", altKey: true, bubbles: true, cancelable: true });
+    on.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+  expect(press(box)).toBe(false);
+  expect(press(document.body)).toBe(true);
+  platform.mockReturnValue("Win32");
+  expect(press(box)).toBe(true);
+  platform.mockRestore();
+});

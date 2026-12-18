@@ -1,6 +1,6 @@
 // What format.ts writes: `bytes`, the dates and numbers, each in English as it always was and in the language in use, and `spoken`.
 import { afterEach, describe, expect, test } from "vitest";
-import { bytes, clause, clock, comma, count, dateTime, day, dayAt, dayMonth, decimal, folderShort, moment, spoken } from "./format";
+import { bytes, clause, clock, comma, count, dateTime, day, dayAt, dayMonth, decimal, moment, spoken } from "./format";
 import { useLanguage } from "./language/language";
 
 afterEach(() => useLanguage("en"));
@@ -81,16 +81,6 @@ test("a code name is said as words", () => {
   expect(spoken("dice-roll")).toBe("Dice roll");
   expect(spoken("daysBetween")).toBe("Days between");
   expect(spoken("ok")).toBe("Ok");
-});
-
-test("a folder's long path keeps its start and its own name, cut in the middle", () => {
-  expect(folderShort("C:\\Users\\someone\\OneDrive\\Documents")).toBe("C:\\Users\\…\\Documents");
-  expect(folderShort("/home/someone/cards")).toBe("/home/someone/cards");
-  expect(folderShort("D:\\cards")).toBe("D:\\cards");
-  // A separator at the end, and a network share's start, keep the folder's own name.
-  expect(folderShort("C:\\a\\b\\c\\cards\\")).toBe("C:\\a\\…\\cards");
-  expect(folderShort("\\\\srv\\share\\a\\b")).toBe("\\\\srv\\…\\b");
-  expect(folderShort("/home/someone/x/cards")).toBe("/home/…/cards");
 });
 
 test("a reason put inside a sentence loses its own full stop", () => {

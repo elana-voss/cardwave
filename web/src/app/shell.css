@@ -47,6 +47,12 @@ body[data-tabs-off] #titlebar > :is(.tabs, .tab-plus),
 body[data-tabs-off] .wtabs > .all-tabs {
   display: none;
 }
+/* Back and forward, left of the tabs. */
+#titlebar > .nav-arrows {
+  display: flex;
+  gap: var(--s2);
+  flex: none;
+}
 #titlebar > .name {
   display: none;
 }
@@ -122,7 +128,7 @@ body:is([data-bare], [data-rail="narrow"]) #titlebar > .name {
   color: var(--ink);
 }
 /* Activity marks (board "Chats · activity marks", chat/activity.ts): the dot of an unread reply, the three dots of
-   one being written (the chat's .typing made small, still under reduced motion). In the rail at a line's right
+   one being written (the chat's .typing made small; it turns under reduced motion too, as a stopped one reads as stuck). In the rail at a line's right
    end, the name cut before it; on the folded rail's Chats and the narrow bar's rail button at the top right of
    the round, ringed in the rail's ground, while the drawer is shut. */
 .activity {
@@ -153,11 +159,6 @@ body:is([data-bare], [data-rail="narrow"]) #titlebar > .name {
 .activity.writing > i:nth-child(3) {
   animation-delay: 0.4s;
 }
-@media (prefers-reduced-motion: reduce) {
-  .activity.writing > i {
-    animation: none;
-  }
-}
 .nav-chat.has-activity {
   display: flex;
   align-items: center;
@@ -165,11 +166,9 @@ body:is([data-bare], [data-rail="narrow"]) #titlebar > .name {
   padding-right: var(--s12);
 }
 .nav-chat-name {
+  display: block;
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 :is(#rail > .nav, #drawer-toggle) {
   position: relative;
@@ -199,6 +198,10 @@ body[data-drawer] #drawer-toggle > .activity {
 #rail-toggle:not(:hover) {
   background: none;
 }
+/* The logo stands in the toggle's place only in the folded rail, where hover and keyboard focus turn it into the arrow. */
+#rail-toggle > .rail-logo {
+  display: none;
+}
 .rail-create > .menu,
 .rail-create .create {
   width: 100%;
@@ -216,9 +219,6 @@ body[data-drawer] #drawer-toggle > .activity {
 }
 .rail-foot .account .rail-text {
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 #rail .account-menu > .pop {
   position: fixed;
@@ -264,6 +264,15 @@ button.rail-ic {
   }
   body[data-rail="narrow"] #rail-toggle svg {
     transform: scaleX(-1);
+  }
+  body[data-rail="narrow"] #rail-toggle > .rail-logo {
+    display: block;
+  }
+  body[data-rail="narrow"] #rail-toggle:not(:hover, :focus-visible) > svg {
+    display: none;
+  }
+  body[data-rail="narrow"] #rail-toggle:is(:hover, :focus-visible) > .rail-logo {
+    display: none;
   }
   body[data-rail="narrow"] .rail-create {
     margin: var(--s2) 0 var(--s6);
@@ -362,8 +371,4 @@ button.rail-ic {
   max-width: calc(100vw - 2 * var(--s16));
   margin-inline: auto;
   transform: none;
-}
-#toast > span {
-  min-width: 0;
-  overflow-wrap: anywhere;
 }

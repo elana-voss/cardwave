@@ -16,6 +16,7 @@ import { el } from "../dom";
 import { draw, from, heading, keyOf, lastReply, part, removeButton, type LoreRef, type PanelActions, type Part } from "./panel-parts";
 import { icon } from "../icons";
 import { wording } from "../language/language";
+import { fitText } from "../text-fit";
 
 /** How many lines of a group show before it is opened. */
 export const SHOWN_LINES = 3;
@@ -75,9 +76,9 @@ export function group(name: string, lines: HTMLElement[], open: Opened, key: str
   return [head, ...lines];
 }
 
-/** A line of a group: its words in the small text, and what follows them (a lorebook entry's ×). */
-export function groupLine(words: (string | HTMLElement)[], ...after: (HTMLElement | false)[]): HTMLElement {
-  return el("div", { className: "item used-line" }, el("span", { className: "item-text" }, el("span", { className: "entry-name fs-small lh-snug" }, ...words)), ...after);
+/** A line of a group: its words in the small text (cut after `lines`, text-fit.ts; 0: whole), and what follows them (a lorebook entry's ×). */
+export function groupLine(words: (string | HTMLElement)[], after: (HTMLElement | false)[] = [], lines = 0): HTMLElement {
+  return el("div", { className: "item used-line" }, fitText(el("span", { className: "item-text" }, fitText(el("span", { className: "entry-name fs-small lh-snug" }, ...words), { lines }))), ...after);
 }
 
 const same = (a: LoreRef, b: LoreRef) => keyOf(a) === keyOf(b);
@@ -138,7 +139,7 @@ export function memorizedPart(): Part {
       const memories = reply?.memories ?? [];
       showing(open, reply?.id ?? null);
       draw(saved, [reply?.id, name, memories], () => {
-        const lines = memories.map((text) => el("div", { className: "item item-side" }, el("span", { className: "item-text fs-small lh-snug" }, cut(text))));
+        const lines = memories.map((text) => el("div", { className: "item item-side" }, fitText(el("span", { className: "item-text" }, fitText(el("span", { className: "fs-small lh-snug" }, text), { lines: MEMORY_LINES })))));
         foldable(head, title, name, lines, open, "memorized");
         return lines;
       });
@@ -147,17 +148,11 @@ export function memorizedPart(): Part {
   };
 }
 
-/** Where `cut` cuts (cw-coding's tools/used.rs `MOST`; server-facts.test.ts holds the two equal). */
-export const CUT_AT = 80;
-
-/** `text` cut at 80 characters with "…" where it goes on, as the server cuts a tool call's words. */
-export function cut(text: string): string {
-  const letters = [...text];
-  return letters.length > CUT_AT ? `${letters.slice(0, CUT_AT).join("")}…` : text;
-}
+/** Lines a memory shows before "…" (text-fit.ts), its whole words in its tooltip: what 80 characters filled. */
+const MEMORY_LINES = 2;
 
 /** A memory the reply was given, its words as sent; not a control. */
-const readRow = (text: string) => groupLine([cut(text)]);
+const readRow = (text: string) => groupLine([text], [], MEMORY_LINES);
 
 /** A line of a `Fact`, with in grey at its end how it came out where that needs saying. */
 type FactLine = { text: string; note?: string };
@@ -230,7 +225,7 @@ const factLine = (line: FactLine) => groupLine(line.note ? [line.text, " ", el("
 function usedRow(actions: PanelActions, lore: Lore, removable: boolean, book?: string): HTMLElement {
   const line = groupLine(
     [lore.name, " ", el("span", { className: "meta" }, `· ${book ?? wording("page-lorebook")}`)],
-    removable && removeButton(wording("panel-remove-from-this-chat-2", { name: lore.name }), () => void actions.setLore(lore, false)),
+    [removable && removeButton(wording("panel-remove-from-this-chat-2", { name: lore.name }), () => void actions.setLore(lore, false))],
   );
   line.classList.add("used", "g-8");
   return line;

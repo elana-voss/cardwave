@@ -188,7 +188,7 @@ error-out-of-range = { $what ->
     [slider] Thanh trượt đi từ 0 đến 100.
     [talk_pause] Khoảng dừng phải từ 0 đến { $most_talk_pause } giây.
     [talk_replies] Số câu trả lời liên tiếp phải từ 1 đến { $most_talk_replies }.
-    [talkativeness] Mức nói nhiều từ 0 đến 100.
+    [talkativeness] Độ hoạt ngôn từ 0 đến 100.
     [voice_speed] Tốc độ từ { $start }% đến { $end }%.
    *[other] Giá trị phải từ { $least } đến { $most }.
 }
@@ -321,6 +321,7 @@ error-not-now = { $what ->
     [character_has_written] { $name } đã viết trong cuộc trò chuyện này nên vẫn ở lại.
     [coding_folder_busy] Một nhiệm vụ lập trình khác đang chạy trong thư mục đó; hãy chờ nó xong hoặc dừng nó.
     [database_busy] Cardwave đang bận; hãy thử lại.
+    [disk_full] Ổ đĩa đã đầy: hãy giải phóng dung lượng rồi thiết lập lại.
     [download_cancelling] Lượt tải xuống đang được hủy; hãy thử lại sau giây lát.
     [held_by_card] Một nhân vật đang dùng mục này; hãy gỡ nó khỏi nhân vật trước.
     [lorebook_used_elsewhere] Sổ bối cảnh hiện được dùng ở nơi khác, nên vẫn ở lại trong thư viện.

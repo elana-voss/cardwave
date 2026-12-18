@@ -99,8 +99,8 @@ card-texts-greeting-deleted-earlier-versions = पहला मैसेज म�
 card-texts-first-message = पहला मैसेज
 card-texts-delete-this-greeting = यह पहला मैसेज मिटाएँ
 card-texts-start-with-this-greeting = इस मैसेज से चैट शुरू करें
-card-texts-talkativeness = ग्रुप चैट में कितनी बार बोलते हैं
-card-texts-talkativeness-in-percent-from = ग्रुप चैट में कितनी बार बोलते हैं, प्रतिशत में, 0 से 100 तक
+card-texts-talkativeness = बातूनीपन
+card-texts-talkativeness-in-percent-from = बातूनीपन, प्रतिशत में, 0 से 100 तक
 card-texts-creator-notes = बनाने वाले के नोट्स
 
 ## card-tools (card/card-tools.ts)
@@ -144,6 +144,15 @@ card-folder-use = यह फ़ोल्डर इस्तेमाल कर�
 ## importing (library/importing.ts)
 
 importing-imported = इंपोर्ट हुआ
+importing-html-title = HTML हटाएँ?
+importing-html-cards = { $count ->
+    [one] आपके आयात किए एक कार्ड में HTML है।
+   *[other] आपके आयात किए { $count } कार्ड में HTML है।
+}
+importing-html-kept = हटाने पर टैग और टिप्पणियाँ निकल जाती हैं और उनके शब्द रहते हैं। कार्ड का पिछला संस्करण HTML को रखता है।
+importing-html-remove = HTML हटाएँ
+importing-html-keep = रखें
+importing-html-failed = इनसे HTML नहीं हटाया जा सका: { $cards }। { $reason }
 importing-importing-cards = कार्ड इंपोर्ट हो रहे हैं
 
 ## library-actions (library/library-actions.ts)
@@ -238,14 +247,18 @@ lorebook-entry-more-settings = और सेटिंग्स
 
 character-showcase = शोकेस
 character-details = ब्योरा
-character-about = परिचय
-character-by = बनाने वाले:{ " " }
 character-facts = तथ्य
-character-tags-separated-by-commas = टैग, कॉमा से अलग किए हुए
-character-add-tags = टैग जोड़ें
+character-fields = फ़ील्ड
+character-show-fields = फ़ील्ड दिखाएँ
+character-hide-fields = फ़ील्ड छिपाएँ
+character-tag = टैग
+character-remove-tag = टैग {$tag} हटाएँ
+character-add-tag = टैग जोड़ें
+character-tags-more = +{ $count } और
 character-new-chat-needs = चैट शुरू करने के लिए एक नाम और पहला मैसेज लिखें
 character-saved = सेव हो गया
 character-name-in-the-chat = चैट में नाम
+character-name-line = चैट में नाम: { $name }
 character-name = शीर्षक वाला किरदार
 character-creator = बनाने वाले
 character-add-creator = बनाने वाला जोड़ें
@@ -484,9 +497,7 @@ character-rating-sfw = सबके लिए
 character-rating-suggestive = उत्तेजक
 character-rating-nsfw = वयस्कों के लिए
 character-rating-nsfw-extreme = वयस्कों के लिए, अति
-character-as = भूमिका: { $name }
 character-by-2 = बनाने वाले: { $creator }
-character-as-2 = भूमिका:{ " " }
 character-tokens = { $count ->
     [one] { $shown } टोकन
    *[other] { $shown } टोकन
@@ -496,7 +507,7 @@ character-tokens = { $count ->
 
 card-page-scenario = परिदृश्य
 card-page-instructions-for-the-ai = AI के लिए निर्देश
-card-page-instructions-after-the-chat = नए मैसेजों के बाद के निर्देश
+card-page-instructions-after-the-chat = अंतिम निर्देश
 card-page-the-description = किरदार कौन है: रूप, अतीत, हालात
 card-page-the-personality = किरदार की सोच, बोली और बर्ताव
 card-page-the-scenario = चैट कहाँ और कब शुरू होती है
@@ -553,6 +564,7 @@ card-text-what-should-change = क्या बदलना चाहिए?
 card-text-edited-by-you = आपने एडिट किया
 card-text-restored = रीस्टोर किया गया
 card-text-translated = अनुवादित
+card-text-html-removed = HTML हटाया गया
 
 ## card-texts (card/card-texts.ts)
 
@@ -697,7 +709,7 @@ prompts-couldnt-load = आपके प्रॉम्प्ट लोड नह
 prompts-search = प्रॉम्प्ट खोजें
 prompts-name-or-entry = नाम या प्रविष्टि
 prompts-prefer-prompt = AI के लिए कार्ड के निर्देश प्राथमिक रखें
-prompts-prefer-instructions = नवीनतम संदेशों के बाद कार्ड के निर्देश प्राथमिक रखें
+prompts-prefer-instructions = कार्ड के अंतिम निर्देश प्राथमिक रखें
 prompts-prefer-hint = जहाँ कार्ड में ये हों, वे प्रॉम्प्ट वालों की जगह लेते हैं
 prompts-came = { $count ->
     [one] { $count } प्रविष्टि
@@ -715,7 +727,6 @@ prompt-new-entry = नई प्रविष्टि
 prompt-find-entry = प्रविष्टि खोजें
 prompt-no-entry-found = कोई प्रविष्टि मेल नहीं खाती
 prompt-head-entry = प्रविष्टि, उसी क्रम में जिसमें AI उन्हें पढ़ता है
-prompt-head-on = चालू
 prompt-on = चालू
 prompt-off = बंद
 prompt-drag = हटाने के लिए खींचें
@@ -724,11 +735,12 @@ prompt-default-line = Default बदला नहीं जा सकता। �
 prompt-name = प्रॉम्प्ट का नाम
 prompt-rename = नाम बदलें
 prompt-gone = यह प्रॉम्प्ट अब मौजूद नहीं है।
+prompt-entry-gone = यह प्रविष्टि कहीं और हटा दी गई, इसलिए आपका बदलाव सहेजा नहीं गया।
 prompt-entry-name = प्रविष्टि का नाम
 prompt-entry-menu = प्रविष्टि मेनू
 prompt-delete-entry = प्रविष्टि हटाएँ
 prompt-main = AI के लिए निर्देश
-prompt-post-history = नवीनतम संदेशों के बाद के निर्देश
+prompt-post-history = अंतिम निर्देश
 prompt-special-about = हर प्रॉम्प्ट में यह होती है; इसे खाली और बंद किया जा सकता है, हटाया नहीं जा सकता।
 prompt-role-system = सिस्टम
 prompt-role-user = आप
@@ -745,9 +757,9 @@ prompt-empty = खाली · यहाँ AI को कुछ नहीं ब
 prompt-empty-special = खाली · यहाँ AI को कुछ नहीं बताया जाता, जब तक कार्ड के अपने निर्देश न हों
 prompt-card-may-replace = कार्ड इसे बदल सकता है
 prompt-may-replace-main = जब तक “AI के लिए कार्ड के निर्देश प्राथमिक रखें” चालू है, कार्ड के अपने AI निर्देश इस टेक्स्ट की जगह लेते हैं
-prompt-may-replace-post = जब तक “नवीनतम संदेशों के बाद कार्ड के निर्देश प्राथमिक रखें” चालू है, कार्ड के अपने निर्देश इस टेक्स्ट की जगह लेते हैं
+prompt-may-replace-post = जब तक “कार्ड के अंतिम निर्देश प्राथमिक रखें” चालू है, कार्ड के अपने अंतिम निर्देश इस टेक्स्ट की जगह लेते हैं
 prompt-off-main = हर प्रॉम्प्ट के लिए बंद: “AI के लिए कार्ड के निर्देश प्राथमिक रखें” बंद है
-prompt-off-post = हर प्रॉम्प्ट के लिए बंद: “नवीनतम संदेशों के बाद कार्ड के निर्देश प्राथमिक रखें” बंद है
+prompt-off-post = हर प्रॉम्प्ट के लिए बंद: “कार्ड के अंतिम निर्देश प्राथमिक रखें” बंद है
 prompt-from-card = कार्ड से
 prompt-from-persona = आपकी पर्सोना से
 prompt-from-lorebooks = लोरबुक्स से

@@ -10,7 +10,7 @@
 // Traps: a tool's call that waits (`asking`) is tools.ts's card over the field. A reply that fails for want of a
 // provider leads to first run (`unset`). A chat without a character is the AI itself: its replies under the model's
 // name, no "Add a character", and its title, once it named itself, from `chat_title`. Leaving the chat ends what
-// is written on its page's behalf (`leave`). Escape closes the panel where it lies over the chat, else lets a reply
+// is written and listened to on its page's behalf (`leave`), the narrow panel's press-outside closing too. Escape closes the panel where it lies over the chat, else lets a reply
 // chosen go (`unchoose`), unless a tool's call waits, whose Deny it is.
 import { showRound, watchAccount } from "../account";
 import {
@@ -40,6 +40,7 @@ import { act, atBottom, keepEnd, failed, branch, find, load, newScreen, newest, 
 import { splitView, type Split } from "../chat/split";
 import { canTalk, end, halt, onward } from "../chat/talk";
 import { el, escapeFree, failure, NARROW, TOUCH, WIDE, type View } from "../dom";
+import { pressedOutside } from "../dialogs";
 import { daysLeft } from "../format";
 import { remember, remembered } from "../storage";
 import { modeInUse } from "../card/modes";
@@ -103,7 +104,9 @@ export function chatView(chatId: number): View {
   };
   const main = el("div", { className: "chat-main" }, p.header.node, p.offer.node, s.scroller, p.status, p.branching, p.talking, p.ask.node, el("div", { className: "chat-dock" }, p.composer.form, p.inTrash));
   s.node.append(main, p.panel.node, p.split.node);
-  wireSides(s, p, main);
+  /** Ends what listens on the screen's behalf once it is left. */
+  const leaving = new AbortController();
+  wireSides(s, p, main, leaving.signal);
   const sides = () => showSides(s, p);
   const unkeep = keepEnd(s);
   WIDE.addEventListener("change", sides);
@@ -134,6 +137,7 @@ export function chatView(chatId: number): View {
     unkeep();
     colours.stop();
     if (p.splitShown) foldFor(false);
+    leaving.abort();
   };
   // What is being read may be from before the socket opened, so it is read again after.
   return { node: s.node, onEvent: s.onEvent, onConnected: () => {
@@ -172,11 +176,9 @@ function makeParts(s: Screen): Parts {
 }
 
 /** The side panel's and the split view's buttons, the chat menu's "Add lorebook", and a press on the chat under the panel. */
-function wireSides(s: Screen, p: Parts, main: HTMLElement): void {
+function wireSides(s: Screen, p: Parts, main: HTMLElement, leaving: AbortSignal): void {
   // Where the panel lies over the chat, a press on the chat closes it; its own button does that on its click.
-  main.addEventListener("pointerdown", (event) => {
-    if (NARROW.matches && p.panelOpen && !p.header.panelToggle.contains(event.target as Node)) showPanel(s, p, false);
-  });
+  pressedOutside(() => [p.header.panelToggle], () => NARROW.matches && p.panelOpen && showPanel(s, p, false), leaving, main);
   const toggle = p.header.panelToggle;
   toggle.onclick = () => {
     // The panel's button shows the panel where the split view hides it, closing the split view.

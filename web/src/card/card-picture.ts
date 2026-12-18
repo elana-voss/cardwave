@@ -41,6 +41,14 @@ export function pictureMade(hero: ParentNode): void {
   }
 }
 
+/** Shows the card's picture as it is now in `node` (`heroPicture`): the same image takes its new address, so nothing flickers. */
+export function freshPicture(node: HTMLElement, c: Card): void {
+  const card = c.detail?.card;
+  const picture = node.querySelector("img");
+  const src = card && cardImageUrl(card.version_id);
+  if (picture && src && picture.getAttribute("src") !== src) picture.src = src;
+}
+
 /** The card's picture, with what changes it. */
 export function heroPicture(c: Card): HTMLElement {
   const card = c.detail?.card;

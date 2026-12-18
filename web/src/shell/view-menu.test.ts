@@ -1,6 +1,7 @@
 // What the view menu decides, without a browser: its lines for a page of several views and of one, what choosing a
 // view, a theme, Compact spacing or a set of message colours does to the page and to the menus, the side menus' keys,
-// the wait before pointing elsewhere closes a side menu, and at 600 px the side menu in the menu's place.
+// the wait before pointing elsewhere closes a side menu, at 600 px the side menu in the menu's place, and the menu
+// kept inside the window as it narrows.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { SMALL, type View } from "../dom";
 import { showTextSet } from "../theme";
@@ -57,14 +58,22 @@ function opened(page: View | null) {
 test("a page of several views: its name, its views, a rule, App theme and Compact spacing, a rule and the message colours", () => {
   const { button, lines, ticked, side } = opened(library([]));
   expect(button.title).toBe("View");
-  expect(lines()).toEqual(["Characters page", "List", "Gallery", "Discovery", "—", "App themeSystem", "Compact spacing", "—", "Chat message coloursOff"]);
+  expect(lines()).toEqual(["Characters page", "List", "Gallery", "Discovery", "—", "App themeSystem", "Compact spacing", "—", "Chat message coloursGrey"]);
   expect(ticked()).toEqual(["List"]);
   expect(side.hidden).toBe(true);
 });
 
 test("a page of one view leaves out its name, the views and their rule", () => {
   const { lines } = opened({ node: document.createElement("div") });
-  expect(lines()).toEqual(["App themeSystem", "Compact spacing", "—", "Chat message coloursOff"]);
+  expect(lines()).toEqual(["App themeSystem", "Compact spacing", "—", "Chat message coloursGrey"]);
+});
+
+test("open while the window narrows, the menu is moved in again from the window's left edge", () => {
+  Element.prototype.scrollIntoView = () => undefined;
+  const { menu } = opened(library([]));
+  vi.spyOn(menu, "getBoundingClientRect").mockReturnValue(new DOMRect(-58, 40, 232, 300));
+  window.dispatchEvent(new Event("resize"));
+  expect(menu.style.right).toBe("-62px");
 });
 
 test("a view chosen is the page's at once and closes the menu", () => {
@@ -98,9 +107,9 @@ test("keys: → opens a side menu, ↓ moves in it, ← returns to its line, Esc
   line("Chat message colours").focus();
   key(line("Chat message colours"), "ArrowRight");
   expect(side.hidden).toBe(false);
-  expect(document.activeElement).toBe(line("Off", side));
+  expect(document.activeElement).toBe(line("Grey", side));
   key(document.activeElement!, "ArrowDown");
-  expect(document.activeElement).toBe(line("Light", side));
+  expect(document.activeElement).toBe(line("Off", side));
   key(document.activeElement!, "ArrowLeft");
   expect(side.hidden).toBe(true);
   expect(document.activeElement).toBe(line("Chat message colours"));
@@ -113,6 +122,21 @@ test("keys: → opens a side menu, ↓ moves in it, ← returns to its line, Esc
   expect(document.activeElement).toBe(button);
 });
 
+test("nothing chosen shows Grey on a chat's root; a stored Off, which the menu keeps, shows none", () => {
+  const chat = document.createElement("div");
+  showTextSet(chat);
+  expect(chat.dataset.textSet).toBe("grey");
+  const { line, side } = opened(null);
+  line("Chat message colours").click();
+  expect(line("Chat message colours").textContent).toBe("Chat message coloursGrey");
+  line("Off", side).click();
+  expect(localStorage.getItem("text-set")).toBe("off");
+  expect(chat.dataset.textSet).toBeUndefined();
+  const later = document.createElement("div");
+  showTextSet(later);
+  expect(later.dataset.textSet).toBeUndefined();
+});
+
 test("a set of message colours picked is kept and shown on a chat's root while it applies; Off shows none", () => {
   const chat = document.createElement("div");
   const other = document.createElement("div");
@@ -121,7 +145,7 @@ test("a set of message colours picked is kept and shown on a chat's root while i
   showTextSet(other, () => false);
   const { line, side, lines } = opened(null);
   line("Chat message colours").click();
-  expect(lines(side)).toEqual(["OffThe theme's own colours", "LightFor light themes", "DarkFor dark themes"]);
+  expect(lines(side)).toEqual(["GreyOne soft grey, matched to the theme", "OffThe theme's own colours", "LightFor light themes", "DarkFor dark themes"]);
   line("Light", side).click();
   expect(chat.dataset.textSet).toBe("light");
   expect(other.dataset.textSet).toBeUndefined();
@@ -132,6 +156,8 @@ test("a set of message colours picked is kept and shown on a chat's root while i
   character = true;
   line("Off", side).click();
   expect(chat.dataset.textSet).toBeUndefined();
+  line("Grey", side).click();
+  expect(chat.dataset.textSet).toBe("grey");
   line("Dark", side).click();
   followed.stop();
   line("Light", side).click();
@@ -161,6 +187,40 @@ test("at 600 px the side menu takes the menu's place, its back line first, which
   expect(menu.hidden).toBe(false);
   expect(side.hidden).toBe(true);
   expect(document.activeElement).toBe(line("App theme"));
+});
+
+test("a side menu stays inside the window: at 600 px moved in from its left edge on opening and as it narrows; wider again, beside the menu in its own place", () => {
+  Element.prototype.scrollIntoView = () => undefined;
+  Object.defineProperty(SMALL, "matches", { value: true, configurable: true });
+  const { line, menu, side, lines } = opened(null);
+  const at = vi.spyOn(side, "getBoundingClientRect").mockReturnValue(new DOMRect(-58, 40, 232, 300));
+  line("App theme").click();
+  expect(side.style.right).toBe("-62px");
+  at.mockReturnValue(new DOMRect(-30, 40, 232, 300));
+  window.dispatchEvent(new Event("resize"));
+  expect(side.style.right).toBe("-34px");
+  Object.defineProperty(SMALL, "matches", { value: false, configurable: true });
+  window.dispatchEvent(new Event("resize"));
+  expect(side.style.right).toBe("");
+  expect(side.classList.contains("vm-narrow")).toBe(false);
+  expect(menu.hidden).toBe(false);
+  expect(lines(side)[0]).toBe("System");
+});
+
+test("a menu shut with its side menu open, by a press outside or by Escape, leaves the side menu alone as the window crosses 600 px", () => {
+  Element.prototype.scrollIntoView = () => undefined;
+  const { button, line, menu, side } = opened(null);
+  const shuts = [() => document.body.dispatchEvent(new Event("pointerdown", { bubbles: true })), () => key(menu, "Escape")];
+  for (const shut of shuts) {
+    if (menu.parentElement!.hidden) button.click();
+    line("App theme").click();
+    shut();
+    expect(menu.parentElement!.hidden).toBe(true);
+    Object.defineProperty(SMALL, "matches", { value: true, configurable: true });
+    window.dispatchEvent(new Event("resize"));
+    expect(side.classList.contains("vm-narrow")).toBe(false);
+    Object.defineProperty(SMALL, "matches", { value: false, configurable: true });
+  }
 });
 
 test("pointing at a line without a side menu closes an open side menu after 300 ms; pointing back within the wait keeps it", () => {

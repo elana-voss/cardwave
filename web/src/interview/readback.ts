@@ -17,6 +17,7 @@ import type { ReadBackLine } from "../api/generated/ReadBackLine";
 import type { ReadBackVerdict } from "../api/generated/ReadBackVerdict";
 import type { Style } from "../api/generated/Style";
 import { el, pill } from "../dom";
+import { fitField } from "../text-fit";
 import { wording } from "../language/language";
 import { answerMove, given, type Draft } from "./answers";
 import { askBox } from "./ask";
@@ -120,6 +121,7 @@ export function askedAgain(args: {
   const answered = () => setOff(go, given(draft) ? null : wording("off-answer-first"));
   answered();
   const field = el("textarea", { className: "field w100 bb", rows: 4, ariaLabel: wording("interview-your-answer"), placeholder: wording("interview-few-words"), value: draft.free });
+  fitField(field);
   field.oninput = () => {
     draft.free = field.value;
     answered();

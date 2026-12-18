@@ -1,0 +1,17 @@
+# cargo-nextest's settings (the full check's Rust tests, tools/check.sh; the skill cardwave-run). Each test runs in
+# its own process. Traps: at most 4 tests at a time, as `.cargo/config.toml`'s `jobs` and RUST_TEST_THREADS (nextest
+# ignores the latter); nextest runs no doc tests (the workspace has none).
+
+[profile.default]
+test-threads = 4
+
+# `describing_pictures` keeps one log folder under the target's tmp folder, emptied by each process at its start:
+# two of its tests in two processes would empty each other's log. One at a time, as the program's own lock does
+# within a process. `local_models` shares nothing across processes (its statics are in-process, a folder and a port
+# of its own per server), so it needs no group.
+[test-groups.describing-pictures-log]
+max-threads = 1
+
+[[profile.default.overrides]]
+filter = "binary(describing_pictures)"
+test-group = "describing-pictures-log"

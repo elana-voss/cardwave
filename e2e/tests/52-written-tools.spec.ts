@@ -46,6 +46,8 @@ test("a tool the model writes is allowed in the chat, called, and listed under S
   await asking.getByRole("button", { name: "Allow" }).click();
   await expect(messages(page).last()).toContainText("It has four words.");
   expect(api.asked.at(-1)!.body.messages.at(-1).content).toBe("4");
+  // The reply ends, and is read in view, before the page leaves: left while it ran, the chat is rightly unread, and the picture test's rail shows its dot.
+  await expect.poll(async () => (await (await request.get("/api/chats")).json()).map((one: { writing: boolean; unread: boolean }) => one.writing || one.unread)).toEqual([false]);
 
   await page.goto("/#/settings/advanced");
   const link = page.getByRole("link", { name: /Tools the AI wrote/ });

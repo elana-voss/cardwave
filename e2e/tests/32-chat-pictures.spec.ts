@@ -241,7 +241,7 @@ for (const [width, height] of SIZES) {
         await picture(page, named("colours"), railChats(page, "Guinivere"));
       });
 
-      test("the view menu with its side menu Chat message colours open, Off picked", async ({ page }) => {
+      test("the view menu with its side menu Chat message colours open, Grey picked", async ({ page }) => {
         await open(page, solo, 3);
         await (await viewLine(page, "Light", "Chat message colours")).hover();
         await picture(page, named("view-colours"), railChats(page, "Guinivere"));

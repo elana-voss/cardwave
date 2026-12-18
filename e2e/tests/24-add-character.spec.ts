@@ -220,6 +220,22 @@ test("a card whose other character, of before, is in the chat still gives its ow
   await expect(row.getByRole("button", { name: `Add ${TITLES.halden}`, exact: true })).toBeVisible();
 });
 
+test("New chat keeps the height it opens at, whatever the search leaves", async ({ page }) => {
+  await page.goto("/#/chats");
+  await page.locator("#rail").getByRole("button", { name: "Create" }).click();
+  await page.getByRole("menuitem", { name: "New chat" }).click();
+  const window = page.getByRole("dialog", { name: "New chat" });
+  await expect(window.locator(".pick-list .row").first()).toBeVisible();
+  const height = async () => (await window.boundingBox())!.height;
+  const opened = await height();
+  await window.getByLabel("Search characters").fill(TITLES.isolde);
+  await expect(window.locator(".pick-list .row")).toHaveCount(1);
+  expect(await height()).toBe(opened);
+  await window.getByLabel("Search characters").fill("zzzz no such character");
+  await expect(window.locator(".pick-list")).not.toContainText(TITLES.isolde);
+  expect(await height()).toBe(opened);
+});
+
 test("New chat starts a chat with several characters: “+” takes each, in its order, and “Start chat” starts it", async ({ page }) => {
   await page.goto("/#/chats");
   await page.locator("#rail").getByRole("button", { name: "Create" }).click();

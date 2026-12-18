@@ -8,7 +8,7 @@ import { setElsewhere, watchAccount } from "../account";
 import { watchAccounts } from "../settings/accounts";
 import type { Account } from "../api/generated/Account";
 import type { AccountLine } from "../api/generated/AccountLine";
-import { listChats } from "../api/client";
+import { changeChat, listChats } from "../api/client";
 import type { ChatSummary } from "../api/generated/ChatSummary";
 import type { ServerEvent } from "../api/generated/ServerEvent";
 import { activityHeard } from "../chat/activity";
@@ -23,7 +23,7 @@ vi.mock("../account", async (actual) => {
   return { ...real, watchAccount: vi.fn(), get elsewhere() { return real.elsewhere; } };
 });
 vi.mock("../settings/accounts", async (actual) => ({ ...(await actual<typeof import("../settings/accounts")>()), watchAccounts: vi.fn() }));
-vi.mock("../api/client", async (actual) => ({ ...(await actual<typeof import("../api/client")>()), listChats: vi.fn(async () => []) }));
+vi.mock("../api/client", async (actual) => ({ ...(await actual<typeof import("../api/client")>()), listChats: vi.fn(async () => []), changeChat: vi.fn(async () => ({})) }));
 
 /** The chats the server has, the newest first: `count` of them, each with a character and a title of its own. */
 const chatsAre = (count: number) =>
@@ -212,6 +212,30 @@ test("under Chats the five latest chats, and “Show 10 more” adds ten each ti
   expect(more.hidden).toBe(true);
 });
 
+test("a right-click on a latest chat opens the app's menu with Delete, which moves the chat to the Trash with Undo; a failure is told", async () => {
+  chatsAre(2);
+  make().mark("chats");
+  await settled();
+  const line = () => rail().querySelector<HTMLAnchorElement>(".rail-chats a")!;
+  const lines = () => [...document.querySelectorAll<HTMLElement>('.at-pointer [role="menuitem"]')];
+  const click = line().dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: 10, clientY: 10 }));
+  expect(click).toBe(false);
+  expect(lines().map((one) => one.textContent)).toEqual(["Move to Trash"]);
+  lines()[0].click();
+  await settled();
+  expect(changeChat).toHaveBeenLastCalledWith(1, { trashed: true });
+  expect(document.querySelector("#toast")!.textContent).toContain("“Ada · Talk 1” moved to Trash.");
+  document.querySelector<HTMLButtonElement>("#toast button")!.click();
+  await settled();
+  expect(changeChat).toHaveBeenLastCalledWith(1, { trashed: false });
+  // A failing change says why, in the notice.
+  vi.mocked(changeChat).mockRejectedValueOnce(new Error("The server said no."));
+  line().dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }));
+  lines()[0].click();
+  await settled();
+  expect(document.querySelector("#toast")!.textContent).toContain("The server said no.");
+});
+
 test("a chat's page marks its line among the latest chats, and Chats where the line does not show: folded, or not among them", async () => {
   chatsAre(7);
   const made = make();
@@ -299,7 +323,7 @@ test("a new language says the marks in it: the folded rail's Chats, the bar's ra
   try {
     await settled();
     const line = rail().querySelector<HTMLElement>(".rail-chats a")!;
-    expect([link("‹Chats›").ariaLabel, menu().ariaLabel, line.ariaLabel]).toEqual(["‹‹Chats›, unread reply›", "‹‹Open sidebar›, unread reply›", `‹${line.title}, unread reply›`]);
+    expect([link("‹Chats›").ariaLabel, menu().ariaLabel, line.ariaLabel]).toEqual(["‹‹Chats›, unread reply›", "‹‹Open sidebar›, unread reply›", `‹${line.textContent}, unread reply›`]);
   } finally {
     useLanguage("en");
   }
@@ -358,6 +382,14 @@ test("Escape closes the drawer and gives the focus back, unless the Escape was a
   menu().click();
   rail().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
   expect(drawerOpen()).toBe(true);
+});
+
+test("the open rail's head names the app without the logo, which stands in the toggle for the folded rail", () => {
+  make();
+  expect(rail().querySelector(".rail-brand img")).toBeNull();
+  expect(rail().querySelector(".rail-brand")!.textContent).toBe("Cardwave");
+  expect(toggle().querySelector("svg")).not.toBeNull();
+  expect(toggle().querySelector("img.rail-logo")).not.toBeNull();
 });
 
 test("a line of the drawer that is taken closes it, a link's or a menu's, and a press elsewhere in it does not", () => {
@@ -503,7 +535,7 @@ test("the rail's words switch with the language, without the rail made anew", ()
   // The made-up language: English, each text wrapped.
   useLanguage("xx", english.replace(/^([a-z][\w-]*) = (.*)$/gm, "$1 = ‹$2›"));
   try {
-    expect([...rail().querySelectorAll(".rail-text")].map((text) => text.textContent).slice(0, 4)).toEqual(["‹Cardwave›", "‹Create›", "‹Chats›", "‹Characters›"]);
+    expect([...rail().querySelectorAll(".rail-text")].map((text) => text.textContent).slice(0, 4)).toEqual(["‹Cardwave›", "‹Create & import›", "‹Chats›", "‹Characters›"]);
     expect([account(rail()).ariaLabel, menu().ariaLabel, toggle().ariaLabel]).toEqual(["‹Account: Wren›", "‹Open sidebar›", "‹Collapse sidebar›"]);
     expect(bar().querySelector<HTMLElement>(".rail-ic")!.title).toBe("‹Chats›");
     const lines = [...account(rail()).parentElement!.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((line) => line.textContent);

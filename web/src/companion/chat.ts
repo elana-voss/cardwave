@@ -20,6 +20,7 @@ import type { MessageView } from "../api/generated/MessageView";
 import type { ServerEvent } from "../api/generated/ServerEvent";
 import { menuAt, type MenuItem } from "../dialogs";
 import { el, failure, reason, sendOrStop } from "../dom";
+import { fitField, setText } from "../text-fit";
 import { icon } from "../icons";
 import { narrated } from "../narration";
 import { sentQuote } from "../chat/quote";
@@ -62,7 +63,7 @@ function compactBox() {
   const shut = el("button", { type: "button", className: "btn btn-quiet btn-icon", ariaLabel: wording("window-close"), title: wording("window-close") }, icon("close", 16));
   const list = el("div", { className: "compact-list f-grow flex f-col g-12" });
   const status = el("div", { className: "compact-status" });
-  const input = el("textarea", { rows: 1, ariaLabel: wording("composer-message") });
+  const input = fitField(el("textarea", { ariaLabel: wording("composer-message") }), { max: 8 }) as HTMLTextAreaElement;
   const send = el("button", { type: "submit", className: "send", ariaLabel: wording("composer-send") }, icon("send", 16));
   const form = el("form", { className: "composer" }, input, send);
   const node = el(
@@ -351,7 +352,7 @@ async function sendFrom(box: Box, input: HTMLTextAreaElement): Promise<void> {
   try {
     const id = await chat.found();
     const sent = await sendMessage(id, { content });
-    input.value = "";
+    setText(input, "");
     talk.messages.push(sent);
     box.draw();
     const reply = await generate(id, {});

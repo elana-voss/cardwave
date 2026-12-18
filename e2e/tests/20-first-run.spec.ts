@@ -174,17 +174,18 @@ test("first run takes the key, opens step 2 with the one model listed tested, an
   await expect(heading(page)).toHaveText("Cards");
   await expect(where(page)).toHaveText("Setup · step 3 of 4");
   await expect(about(page)).toHaveText("If you have character card files (PNG or JSON from other apps), Cardwave can bring them in from a folder.");
-  // The Documents folder is offered, cut in the middle (whole as its tooltip), taken by "Import from this folder"
-  // without the picker; "Change" opens the picker there.
+  // The Documents folder is offered (whole where its line holds it, else cut in the middle), taken by "Import from
+  // this folder" without the picker; "Change" opens the picker there.
   await expect(says(page, "Cards folder")).toHaveText(/Documents$/);
-  const cards = (await says(page, "Cards folder").getAttribute("title")) ?? "";
-  writeFileSync(join(cards, "wren.png"), cardFile({ name: "Wren Hollow", first_mes: "The kettle sings." }));
   await expect(button(page, "Skip")).toBeVisible();
   await button(page, "Change the cards folder").click();
-  await expect(page.getByRole("dialog", { name: "Folder" }).getByLabel("Folder on this computer")).toHaveValue(cards);
+  const picked = page.getByRole("dialog", { name: "Folder" }).getByLabel("Folder on this computer");
+  await expect(picked).toHaveValue(/Documents$/);
+  const cards = await picked.inputValue();
+  writeFileSync(join(cards, "wren.png"), cardFile({ name: "Wren Hollow", first_mes: "The kettle sings." }));
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "Folder" })).toBeHidden();
-  await expect(says(page, "Cards folder")).toHaveAttribute("title", cards);
+  await expect(says(page, "Cards folder")).toHaveText(/Documents$/);
   expect((await (await request.get("/api/settings")).json()).card_folder.folder).toBeNull();
   // "Import from this folder" leads to the downloads, which ask first: the search model is chosen at first, the
   // voice is an option, each line without "Change" (the voice is changed in Settings).

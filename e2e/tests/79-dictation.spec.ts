@@ -7,7 +7,7 @@ import { startFakeSearch, type FakeSearch } from "../fake-search";
 import { HEARD } from "../server.mjs";
 
 // Dictation (the line "Dictation" of Settings › Models, and the microphone of the message field): the model is
-// downloaded from the line's dialog, the microphone then shows beside the field, records while pressed and puts
+// set up from the line's one button (Set up, Cancel, Remove), the microphone then shows beside the field, records while pressed and puts
 // the words heard at the cursor at the speaker's pause. The model's download is fake-search.ts's, never Whisper's, the server's
 // stand-in hears `HEARD`, and the microphone Chromium's fake one, playing `SAID` once: a warbling tone, then silence.
 
@@ -66,16 +66,14 @@ test("dictation's model is downloaded from the settings, and the microphone then
   await expect(page.getByRole("button", { name: "Dictate" })).toBeHidden();
 
   await page.goto("/#/settings");
-  await expect(line(page).locator(".meta")).toHaveText("Not set up");
+  await expect(line(page).locator(".meta")).toHaveText(/^Not set up · [\d.]+ (K|M)B download$/);
   await page.getByRole("button", { name: "Set up dictation" }).click();
-  await expect(dialog(page).locator(".item-text + .meta")).toHaveText("Not downloaded");
-  await dialog(page).getByRole("button", { name: "Download" }).click();
-  await expect(dialog(page).locator(".item-text + .meta")).toHaveText("Ready");
-  // On the computer, its size is no longer called a download.
-  await expect(dialog(page).locator(".item-text")).toContainText("KB");
-  await expect(dialog(page).locator(".item-text")).not.toContainText("download");
-  await dialog(page).getByRole("button", { name: "Close" }).click();
-  await expect(line(page).locator(".meta")).toHaveText("Whisper large-v3-turbo · This computer");
+  await expect(line(page).locator(".meta")).toHaveText("Ready · Whisper large-v3-turbo");
+  await expect(dialog(page)).toHaveCount(0);
+  // The buttons of Voice, Search and Dictation are one width, whatever their lines say.
+  const widths = await page.locator(".settings-group .item", { has: page.locator(".item-label", { hasText: /^(Voice|Search|Dictation)$/ }) }).locator("> .btn").evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().width)));
+  expect(widths).toHaveLength(3);
+  expect(new Set(widths).size).toBe(1);
 
   await page.goto(`/#/chats/${chatId}`);
   await page.locator("#composer").fill("Mira, listen:");

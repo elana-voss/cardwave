@@ -3,12 +3,12 @@
 //
 // The Markdown is the little a card's texts use: paragraphs parted by an empty line, a line break kept, headings
 // (#, ##, ###), lists (-, * or 1.), quotation blocks and the marks, read as a chat reads them (marks.ts); with
-// `links` (a chat without a character) also links and addresses. It is made of elements, never of HTML read, so a
+// `links` (a chat without a character) also links and addresses; with `chat` the chat's paragraph spacing (narration.ts `block`). It is made of elements, never of HTML read, so a
 // card's words cannot put markup on the page.
 import type { AiTool } from "../api/generated/AiTool";
 import { el } from "../dom";
 import type { IconName } from "../icons";
-import { units } from "../marks";
+import { units, type Unit } from "../marks";
 import { block, inline } from "../narration";
 import { wording } from "../language/language";
 
@@ -27,19 +27,27 @@ export const named = (text: string, names: Names): string => text.replace(/\{\{(
  * ends kept as written (the stylesheet breaks them). With `open` the text is still being written; a text of blank
  * lines alone is nothing.
  */
-export function markdown(text: string, links = false, open = false): HTMLElement[] {
+export function markdown(text: string, links = false, open = false, chat = false): HTMLElement[] {
   return units(text).flatMap((unit): HTMLElement[] => {
-    const rows = unit.text.split("\n").filter((row) => row.trim());
-    // Only the text's last row is still being written.
-    const line = (words: string, at: number) => inline(words, links, open && unit.last && at === rows.length - 1);
-    const every = (pattern: RegExp) => !unit.quote && rows.every((row) => pattern.test(row));
-    const heading = /^(#{1,3})\s+(.*)$/;
-    if (every(heading)) return rows.map((row) => heading.exec(row)!).map(([, marks, words], at) => el(`h${marks.length + 2}` as "h3", null, ...line(words, at)));
-    const items = (pattern: RegExp) => rows.map((row, at) => el("li", null, ...line(row.replace(pattern, ""), at)));
-    if (every(/^\s*[-*]\s+/)) return [el("ul", null, ...items(/^\s*[-*]\s+/))];
-    if (every(/^\s*\d+\.\s+/)) return [el("ol", null, ...items(/^\s*\d+\.\s+/))];
-    return [block(unit, { links, open: open && unit.last })];
+    const made = elementsOf(unit, links, open, chat);
+    // Its paragraph's number, by which the chat's stylesheet tells a blank line from a line's end (`spaced` of narration.ts).
+    if (chat) for (const one of made) one.dataset.paragraph = String(unit.paragraph);
+    return made;
   });
+}
+
+/** One unit as its elements: headings, a list, or the block as a chat draws it. */
+function elementsOf(unit: Unit, links: boolean, open: boolean, chat: boolean): HTMLElement[] {
+  const rows = unit.text.split("\n").filter((row) => row.trim());
+  // Only the text's last row is still being written.
+  const line = (words: string, at: number) => inline(words, links, open && unit.last && at === rows.length - 1);
+  const every = (pattern: RegExp) => !unit.quote && rows.every((row) => pattern.test(row));
+  const heading = /^(#{1,3})\s+(.*)$/;
+  if (every(heading)) return rows.map((row) => heading.exec(row)!).map(([, marks, words], at) => el(`h${marks.length + 2}` as "h3", null, ...line(words, at)));
+  const items = (pattern: RegExp) => rows.map((row, at) => el("li", null, ...line(row.replace(pattern, ""), at)));
+  if (every(/^\s*[-*]\s+/)) return [el("ul", null, ...items(/^\s*[-*]\s+/))];
+  if (every(/^\s*\d+\.\s+/)) return [el("ol", null, ...items(/^\s*\d+\.\s+/))];
+  return [block(unit, { links, open: open && unit.last }, chat)];
 }
 
 /** A stretch of an earlier draft told against the text as it is: in both, only in the draft, or only in the text. */
@@ -146,6 +154,7 @@ export function madeBy(made: string): string {
     imported: wording("importing-imported"),
     restored: wording("card-text-restored"),
     translated: wording("card-text-translated"),
+    "html-removed": wording("card-text-html-removed"),
     ask: wording("card-block-changed-as-asked"),
   };
   return named[made] ?? textTools().find((one) => one.tool === made && !one.asks)?.name ?? made;

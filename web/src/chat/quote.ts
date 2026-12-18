@@ -14,6 +14,7 @@ import { icon } from "../icons";
 import { wording } from "../language/language";
 import { forget, keep, kept } from "../unsaved";
 import { newest, type Screen } from "./screen";
+import { fitText } from "../text-fit";
 
 /** The name the waiting quote is kept by, beside the field's unsaved text `chat.<id>`. */
 const quoteOf = (s: Screen) => `chat.${s.chatId}.quote`;
@@ -62,19 +63,12 @@ export function quotedText(content: string, quote: Quote | null): string {
 /** The words, led by the speaker's name in semibold where `named`. */
 const words = (quote: Quote, named: boolean): (HTMLElement | string)[] => (named ? [el("span", { className: "semi" }, quote.name), " ", quote.words] : [quote.words]);
 
-/** A cut quote shows its whole words as its tooltip when pointed at. */
-function whole(node: HTMLElement, quote: Quote): HTMLElement {
-  node.onpointerenter = () => {
-    node.title = node.scrollHeight > node.clientHeight ? quote.words : "";
-  };
-  return node;
-}
 
 /** The quote of a sent message above its words, the name where it is not from the message directly before; none without one. */
 export function sentQuote(message: MessageView): HTMLElement | null {
   const quote = message.quote;
   if (!quote) return null;
-  return whole(el("div", { className: "msg-quote" }, ...words(quote, quote.from !== message.parent_id)), quote);
+  return fitText(el("div", { className: "msg-quote" }, ...words(quote, quote.from !== message.parent_id)), { lines: 3 });
 }
 
 /** The strip of the waiting quote, made once; `drawStrip` fills it. */
@@ -86,7 +80,7 @@ export function quoteStrip(s: Screen): HTMLElement {
     s.render();
     s.input.focus();
   };
-  return el("div", { className: "quote-strip", hidden: true }, el("div", { className: "quote-words" }), remove);
+  return el("div", { className: "quote-strip", hidden: true }, fitText(el("div", { className: "quote-words" }), { lines: 2 }), remove);
 }
 
 /** Whether message `id` is on the branch the next message goes on: up to the one branched off after, else all shown. */
@@ -111,5 +105,4 @@ export function drawStrip(s: Screen, strip: HTMLElement, box: HTMLElement): void
   if (!quote) return;
   const shown = strip.firstElementChild as HTMLElement;
   shown.replaceChildren(...words(quote, quote.from !== newest(s)?.id));
-  whole(shown, quote);
 }

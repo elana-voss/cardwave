@@ -50,13 +50,16 @@ test("the voice is downloaded on Voices and the one chosen shows in Settings", a
   const picker = page.getByRole("dialog", { name: "Voice model" });
   await expect(picker.getByRole("option", { name: "Pocket TTS · on this computer" })).toHaveAttribute("aria-selected", "true");
   await picker.getByRole("button", { name: "Use this model" }).click();
+  // "This computer" closes the picker and downloads in Settings' line; the ready line's name leads to Voices.
+  await expect(page).toHaveURL(/#\/settings$/);
+  await expect(item(page, "Voice").locator(".meta")).toHaveText(/^Ready · /);
+  await item(page, "Voice").getByRole("link", { name: /^Ready · / }).click();
   await expect(page).toHaveURL(/#\/settings\/voices$/);
-  await page.getByRole("button", { name: "Download", exact: true }).click();
   await expect(page.getByRole("button", { name: "Try Marius" })).toBeEnabled();
   await page.getByRole("radio", { name: "Default voice: Marius" }).check();
   await expect.poll(async () => (await (await request.get("/api/settings")).json()).voice).toBe("marius");
   await page.getByRole("navigation", { name: "Where you are" }).getByRole("link", { name: "Settings" }).click();
-  await expect(item(page, "Voice").locator(".meta")).toHaveText("Marius · English");
+  await expect(item(page, "Voice").locator(".meta")).toHaveText("Ready · Marius · English");
 });
 
 test("cards moved to the Trash are one restored and one deleted forever", async ({ page }) => {

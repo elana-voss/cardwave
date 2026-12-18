@@ -90,8 +90,13 @@ dialog.dialog.adding {
 }
 .pick-list {
   min-height: 0;
+  flex: 1 1 auto;
+  margin-inline: var(--s8);
   overflow: auto;
   padding-bottom: var(--s10);
+}
+.pick-list .item-dlg {
+  padding-inline: var(--s12);
 }
 .item-dlg .btn-icon {
   width: 36px;
@@ -186,6 +191,10 @@ dialog.dialog.adding {
   top: calc(100% + var(--s4));
   right: 0;
 }
+.mtag-menu {
+  min-width: 0;
+  max-width: 100%;
+}
 .mtag-menu > .pop {
   left: 0;
   right: auto;
@@ -204,14 +213,7 @@ dialog.dialog.adding {
   flex: 1;
 }
 
-/* A long name in a page's path is cut with "…"; the path stays one line. */
-.pbar > .crumbs,
-.crumbs .cut {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
+/* A page's path stays one line (`crumbs` of dom.ts, by text-fit.ts); a name in it is cut with "…", the path narrowing with it. */
 /* A list of rows that is a list for a screen reader. */
 ul.rows-plain,
 .part > ul {
@@ -363,6 +365,14 @@ button.task-file,
   border-top: 1px solid var(--rule);
   border-bottom: 1px solid var(--rule);
 }
+/* Every list dialog's list (`fixedList`, dialogs.ts) has this one height, whatever a search leaves in it (fix 3 of 246);
+   the window is as high as its list is at open. */
+.dlg-list {
+  flex: none;
+  height: 260px;
+  max-height: none;
+  overflow-y: auto;
+}
 /* A model's line: its readable name, its ID on hover; a model whose kind nobody said has a quiet grey mark. */
 .opt-mark {
   color: var(--grey);
@@ -510,7 +520,6 @@ button.task-file,
 .side p[tabindex],
 .side p span[tabindex] {
   cursor: text;
-  overflow-wrap: anywhere;
 }
 .in-place {
   width: 100%;
@@ -531,30 +540,49 @@ button.task-file,
   outline: 2px solid var(--accent);
   outline-offset: var(--s2);
 }
+/* A card page's field is always this box: its words as written, in the page's font, growing with them (in-place.ts plainBox). */
+textarea.plain {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  text-align: inherit;
+  overflow: hidden;
+  resize: none;
+}
+.tb-body textarea.plain {
+  font-size: var(--fs-read);
+  line-height: var(--lh-read);
+}
+.plain:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: var(--s2);
+}
 .tb-body .in-place {
   background: none;
   font-size: var(--fs-read);
   line-height: var(--lh-read);
-  white-space: pre-wrap;
 }
+/* The side column taller than the window goes along with the page (views/character.ts `fit`), never scrolling by itself. */
 .side.long {
   position: static;
 }
-/* A card's text keeps its lines' ends (card-text.ts), its spaces as the page's; an earlier draft told against it keeps both. */
-.md p {
-  white-space: pre-line;
-}
-.md.changes p {
-  white-space: pre-wrap;
-}
-/* A text's AI tools and its earlier drafts open beside it (board CardAITools); the side's place at 600 px is one
-   grey line (`.fold-line`). */
+/* A text's menus (`.tb > .pop.*`: its earlier drafts, its AI tools) open under its tools from the text's right edge,
+   so they stay in the main column however narrow the room right of the texts is (the Fields panel open, a narrow
+   window); the AI tools open beside the text where that room holds them (narrow.css, board CardAITools). The side's
+   place at 600 px is one grey line (`.fold-line`). */
 .tb > .pop {
   top: 38px;
-  left: calc(100% + var(--s16));
+  left: auto;
+  right: 0;
 }
 .tb > .pop.drafts {
-  left: calc(100% - 32px);
   width: 240px;
 }
 .fold-line {
@@ -659,9 +687,6 @@ dialog.dialog.expressions-dialog {
 .recording-bar > div {
   background: var(--recording);
 }
-.update-notes {
-  white-space: pre-wrap;
-}
 
 /* The read-back's closed private line: a group's line as a button. */
 /* A line or row that is a button, drawn as the line. */
@@ -702,7 +727,6 @@ dialog.dialog.expressions-dialog {
   margin: 0;
   border: 0;
   max-width: min(320px, calc(100vw - 12px));
-  white-space: normal;
 }
 .off-tip[hidden] { display: none; }
 /* A greyed-out select field, picture button, text button or list row, as the design system greys one the browser

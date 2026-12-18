@@ -188,7 +188,7 @@ error-out-of-range = { $what ->
     [slider] スライダーは0〜100です。
     [talk_pause] 間隔は0〜{ $most_talk_pause }秒にしてください。
     [talk_replies] 連続返信の回数は1〜{ $most_talk_replies }にしてください。
-    [talkativeness] おしゃべり度は 0 から 100 までです。
+    [talkativeness] 発言頻度は 0 から 100 までです。
     [voice_speed] 速さは { $start }% から { $end }% までです。
    *[other] { $least }〜{ $most }にしてください。
 }
@@ -321,6 +321,7 @@ error-not-now = { $what ->
     [character_has_written] { $name }はこのチャットで発言しているため、チャットに残ります。
     [coding_folder_busy] そのフォルダーでは別のコーディングタスクが実行中です。終わるまで待つか、停止してください。
     [database_busy] Cardwave が処理中でした。もう一度お試しください。
+    [disk_full] ディスクがいっぱいです。空き容量を作ってから、もう一度セットアップしてください。
     [download_cancelling] ダウンロードをキャンセル中です。少ししてからもう一度お試しください。
     [held_by_card] キャラクターが使っています。先にキャラクターから外してください。
     [lorebook_used_elsewhere] このロアブックはほかの場所でも使われるようになったため、ライブラリに残ります。

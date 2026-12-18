@@ -1,8 +1,8 @@
 // A coding task's page (board "Coding team, a task's page"), at `#/chats/{chat}/tasks/{task}`, from "Open task" on
-// its card or from the recent tasks: the path "Chats / [chat] / Coding task" with Stop while it runs; the goal,
-// then folder, team, start and state; a call that waits (tools.ts's card); the steps, each a line with who did
-// what and a grey detail, which a press opens in place (its output, and the diff of each file it changed); the
-// auditor's verdict under them; and at the right the checkpoints, each with Undo (back to before that step, asked
+// its card or from the recent tasks: the path "Chats / [chat] / Coding task" with Stop while it runs; the goal (two
+// lines and "…", text-fit.ts), then folder, team, start and state; a call that waits (tools.ts's card); the steps,
+// each a line with who did what and a grey detail, which a press opens in place (its output, and the diff of each
+// file it changed); the auditor's verdict under them, its notes whole; and at the right the checkpoints, each with Undo (back to before that step, asked
 // first in its line), "Undo all", and the changed files with the lines added and removed, each opening its diff
 // in place. At 600 px the right column goes under the steps (styles.css). Read anew on `coding_task`, once a
 // burst of them has settled.
@@ -21,11 +21,12 @@ import { stepOutput } from "../chat/step-output";
 import { failureWords } from "../language/errors";
 import { clock, dateTime } from "../format";
 import { midSentence, wording } from "../language/language";
+import { fitText } from "../text-fit";
 
 const SHAPES: Record<Step["state"], IconName> = { running: "play", done: "check", failed: "close", stopped: "stop" };
 
 /** A file's diff, opened in place: its path and the lines. */
-const diffOf = (file: FileChange) => el("div", { className: "task-diff flex f-col g-4" }, el("span", { className: "mono" }, file.path), el("pre", { className: "code" }, file.diff));
+const diffOf = (file: FileChange) => el("div", { className: "task-diff flex f-col g-4" }, fitText(el("span", { className: "mono" }, file.path), { lines: 1 }), fitText(el("pre", { className: "code" }, file.diff), { breaks: "keep" }));
 
 /** The auditor's verdict under the steps, where there is one. */
 function verdictOf(now: Task): HTMLElement | "" {
@@ -35,8 +36,8 @@ function verdictOf(now: Task): HTMLElement | "" {
     { className: "group task-verdict flex f-col g-6" },
     el("span", { className: "item-label" }, now.verdict.passed ? wording("coding-task-verdict-passed") : wording("coding-task-verdict-not-passed")),
     el("span", { className: "meta" }, verdictText(now.verdict)),
-    now.verdict.notes ? el("p", { className: "m0" }, now.verdict.notes) : "",
-    ...now.verdict.failures.map((failure) => el("div", { className: "task-diff flex f-col g-4" }, el("b", null, failure.name), el("pre", { className: "code" }, failure.output))),
+    now.verdict.notes ? fitText(el("p", { className: "m0" }, now.verdict.notes)) : "",
+    ...now.verdict.failures.map((failure) => el("div", { className: "task-diff flex f-col g-4" }, fitText(el("b", null, failure.name), { lines: 1 }), fitText(el("pre", { className: "code" }, failure.output), { breaks: "keep" }))),
   );
 }
 
@@ -58,7 +59,7 @@ function sideColumn(
   undoAll.onclick = () => undo(head, wording("coding-put-the-folder-back"));
   const points = checkpoints.map((step) => {
     const button = setOff(el("button", { type: "button", className: "btn btn-quiet btn-fit" }, icon("undo", 16), wording("card-block-undo")), wait);
-    const line = el("div", { className: "item item-side-act" }, el("span", { className: "item-text" }, el("span", { className: "medium" }, checkpointName(step.checkpoint!)), el("span", { className: "meta" }, clock(step.started_at))), button);
+    const line = el("div", { className: "item item-side-act" }, fitText(el("span", { className: "item-text" }, fitText(el("span", { className: "medium" }, checkpointName(step.checkpoint!)), { lines: 1 }), el("span", { className: "meta" }, clock(step.started_at)))), button);
     button.onclick = () => undo(line, wording("coding-task-put-the-folder-back", { toLowerCase: midSentence(checkpointName(step.checkpoint!)) }), step.id);
     return line;
   });
@@ -67,7 +68,7 @@ function sideColumn(
     const line = el(
       "button",
       { type: "button", className: "item item-side task-file", ariaExpanded: String(opened.has(key)), onclick: toggle(key) },
-      el("span", { className: "item-text mono" }, file.path),
+      fitText(el("span", { className: "item-text mono" }, file.path), { lines: 1 }),
       el("span", { className: "meta" }, lineCounts(file.added, file.removed)),
     );
     return opened.has(key) ? el("div", null, line, diffOf(file)) : line;
@@ -107,10 +108,10 @@ export function codingTaskView(chatId: number, taskId: number): View {
       "button",
       { type: "button", className: `item ai-s g-12 task-step ${step.state}`, ariaExpanded: String(open), onclick: toggle(key) },
       el("span", { className: "task-step-icon" }, icon(SHAPES[step.state], 16)),
-      el("span", { className: "item-text" }, el("span", null, el("b", { className: "semi" }, whoName(step.who)), wording("coding-task-text", { stepSays: stepSays(step) })), detail ? el("span", { className: "meta" }, detail) : ""),
+      fitText(el("span", { className: "item-text" }, el("span", null, el("b", { className: "semi" }, whoName(step.who)), wording("coding-task-text", { stepSays: stepSays(step) })), detail ? fitText(el("span", { className: "meta" }, detail), { lines: 1 }) : "")),
     );
     if (!open) return line;
-    return el("div", { className: "task-step-open flex f-col g-8" }, line, step.output.length ? el("pre", { className: "code" }, stepOutput(step.output)) : "", ...step.files.map(diffOf));
+    return el("div", { className: "task-step-open flex f-col g-8" }, line, step.output.length ? fitText(el("pre", { className: "code" }, stepOutput(step.output)), { breaks: "keep" }) : "", ...step.files.map(diffOf));
   }
 
   function draw(): void {
@@ -118,15 +119,15 @@ export function codingTaskView(chatId: number, taskId: number): View {
     const now = task;
     const running = now.state === "running";
     bar.replaceChildren(
-      crumbs([wording("page-chats"), "#/chats"], [chatTitle(now.chat_title), `#/chats/${chatId}`], wording("page-coding-task")),
+      crumbs([wording("page-chats"), "#/chats"], fitText(el("a", { href: `#/chats/${chatId}` }, chatTitle(now.chat_title)), { lines: 1 }), wording("page-coding-task")),
       running ? headButton(wording("gen-stop"), "btn btn-secondary", () => void attempt(() => stopTask(taskId))) : "",
     );
     const team = teamName(now.crew.team);
     const head = el(
       "div",
       { className: "task-title flex f-col g-6" },
-      el("h1", { className: "m0" }, now.goal),
-      el("span", { className: "meta" }, wording("coding-task-team-started", { folder: now.folder, team, format: dateTime(now.started_at) }), el("span", { className: `task-state-word ${now.state}` }, stateWord(now.state))),
+      fitText(el("h1", { className: "m0" }, now.goal), { lines: 2 }),
+      fitText(el("span", { className: "meta" }, wording("coding-task-team-started", { folder: now.folder, team, format: dateTime(now.started_at) }), el("span", { className: `task-state-word ${now.state}` }, stateWord(now.state)))),
       now.error ? el("p", { className: "error m0 c-danger" }, failureWords(now.error)) : "",
     );
     const ask = now.ask ? askNode(now.ask, asker(now), (allow) => answerTask(taskId, allow), (error) => void attempt(() => Promise.reject(error)), false) : "";

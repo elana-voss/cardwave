@@ -11,7 +11,7 @@
 // The view Posters is Gallery's tiles with only a poster (../library/poster.ts); a card that has none yet keeps the plain tile.
 // It alone asks the list for what a poster shows (`posters`), so coming to it reads the list anew.
 // A card shows its own tags (`own_tags`) and its content level as a word of its own; the classifier's terms stay for search and By need.
-import { cardChats, cardTags, cardThumbnailUrl, changeCard, copyLorebook, getCard, getNeeds, getSearchModel, importCard, listCards } from "../api/client";
+import { cardChats, cardTags, cardThumbnailUrl, changeCard, copyLorebook, getCard, getNeeds, getSearchModel, importCard, isGone, listCards, removeHtml } from "../api/client";
 import type { NeedsOverview } from "../api/generated/NeedsOverview";
 import type { CardSummary } from "../api/generated/CardSummary";
 import type { Show } from "../api/generated/Show";
@@ -35,6 +35,7 @@ import { cardTitle } from "../card-title";
 import { tagWord } from "../content-level";
 import { comma, names } from "../format";
 import { ownLore } from "../card/lore-own";
+import { fitText } from "../text-fit";
 
 /** How the cards are laid out. */
 type Layout = "list" | "gallery" | "discovery" | "by_need" | "posters";
@@ -78,13 +79,23 @@ const sorts = (): [Sort, string][] => [
   ["name", wording("common-name")],
   ["added", wording("library-date-added")],
 ];
-/** Imports a card file. What came of it has the lorebooks the card brings that the library can have too: one without entries it keeps none of. */
+/** Removes the HTML of the card `id`; a card deleted meanwhile has none left, so its 404 counts as done. */
+async function removedHtml(id: number): Promise<void> {
+  try {
+    await removeHtml(id);
+  } catch (error) {
+    if (!isGone(error)) throw error;
+  }
+}
+
+/** Imports a card file. What came of it has the lorebooks the card brings that the library can have too: one without entries it keeps none of; and where the card holds HTML, its removal. */
 async function addCard(file: File): Promise<Came> {
   const card = await importCard(file);
   return {
     title: cardTitle(card.title),
     warnings: card.warnings,
     open: `#/library/${card.card_id}`,
+    removeHtml: card.html ? () => removedHtml(card.card_id) : undefined,
     offers: ownLore(card.lorebooks).map((book) => ({ name: book.name, copy: async () => (await copyLorebook(card.card_id, { reference: book.reference })).name })),
   };
 }
@@ -266,13 +277,13 @@ function row(card: CardSummary, acts: Acts): HTMLElement {
   const names = namesOf(card);
   const tags = card.own_tags.join(" · ");
   const both = [names, tags].filter(Boolean).join(" · ");
-  const link = el("a", { className: "row-title ttl ink-link row-link", href: `#/library/${card.id}` }, cardTitle(card.title));
+  const link = fitText(el("a", { className: "row-title ttl ink-link row-link", href: `#/library/${card.id}` }, cardTitle(card.title)), { lines: 1 });
   menuOf(card, link, acts);
   return el(
     "li",
     { className: "item row item-roomy ai-s rel card-row" },
     cover(card.version_id),
-    el(
+    fitText(el(
       "div",
       { className: "item-text item-text-spaced" },
       el(
@@ -286,8 +297,8 @@ function row(card: CardSummary, acts: Acts): HTMLElement {
       ),
       tags && el("span", { className: "meta tags wide-only" }, tags),
       both && el("span", { className: "meta narrow-only" }, both),
-      card.excerpt && el("p", { className: "excerpt two-lines" }, card.excerpt),
-    ),
+      card.excerpt && fitText(el("p", { className: "excerpt" }, card.excerpt), { lines: 2 }),
+    )),
     el(
       "div",
       { className: "flex ai-c g-4 f-none rel" },
@@ -313,8 +324,8 @@ function tile(card: CardSummary, acts: Acts, marks = card.own_tags): HTMLElement
     el(
       "span",
       { className: "tile-hover", ariaHidden: "true" },
-      card.excerpt && el("span", { className: "tile-log" }, card.excerpt),
-      tags && el("span", { className: "tile-tags" }, tags),
+      card.excerpt && fitText(el("span", { className: "tile-log" }, card.excerpt), { lines: 4 }),
+      tags && fitText(el("span", { className: "tile-tags" }, tags), { lines: 1 }),
     );
   const state = [card.archived ? wording("add-character-archived") : namesOf(card), card.rating && tagWord(card.rating)].filter(Boolean).join(" · ");
   const link = el(
@@ -329,8 +340,8 @@ function tile(card: CardSummary, acts: Acts, marks = card.own_tags): HTMLElement
       }),
       card.favorite && el("span", { className: "fav", role: "img", ariaLabel: wording("library-actions-favourite") }, icon("star", 14)),
     ),
-    el("span", { className: "tile-title", title: cardTitle(card.title) }, cardTitle(card.title)),
-    state && el("span", { className: "tile-sub" }, state),
+    fitText(el("span", { className: "tile-title" }, cardTitle(card.title)), { lines: 1 }),
+    state && fitText(el("span", { className: "tile-sub" }, state), { lines: 1 }),
   );
   menuOf(card, link, acts);
   return el("li", null, link);
@@ -360,7 +371,7 @@ function entry(card: CardSummary, acts: Acts): HTMLElement {
     "a",
     { className: "entry", href: `#/library/${card.id}` },
     half,
-    el(
+    fitText(el(
       "span",
       { className: "etext" },
       card.rating && el("span", { className: "meta" }, tagWord(card.rating)),
@@ -368,7 +379,7 @@ function entry(card: CardSummary, acts: Acts): HTMLElement {
       el("span", { className: "entry-title t-display" }, cardTitle(card.title)),
       el("span", { className: "short-rule" }),
       card.excerpt && el("span", { className: "logline m0" }, card.excerpt),
-    ),
+    )),
   );
   menuOf(card, link, acts);
   return el("li", null, link);

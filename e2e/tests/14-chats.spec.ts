@@ -149,20 +149,15 @@ test("a chat's line shows its picture, the others in it, its card and the newest
   await expect(page).toHaveURL(/#\/chats$/);
 });
 
-test("a chat's line shows a bin while pointed at, which moves the chat to the Trash with Undo", async ({ page, request }) => {
+test("a chat's line has no bin; Delete in its menu moves the chat to the Trash with Undo", async ({ page, request }) => {
   const chat = await chatWith(request, "Rook Hale");
   await chatWith(request, "Ivo Marsh");
   await open(page);
   const pell = row(page, "Rook Hale");
-  const bin = pell.getByRole("button", { name: "Move to Trash" });
-  // It stands with the line's menu, which shows while the line is pointed at.
-  const shown = pell.locator(".reveal").filter({ has: page.getByRole("button", { name: "Move to Trash" }) });
-  await page.mouse.move(0, 0);
-  await expect(shown).toHaveCSS("opacity", "0");
-  await pell.hover();
-  await expect(shown).toHaveCSS("opacity", "1");
+  await expect(pell.getByRole("button", { name: "Move to Trash" })).toHaveCount(0);
 
-  await bin.click();
+  await more(page, "Rook Hale").click();
+  await menuItem(page, "Move to Trash").click();
   const notice = toast(page);
   await expect(notice).toContainText("“Rook Hale” moved to Trash.");
   await expect(titles(page)).toHaveText(["Ivo Marsh"]);

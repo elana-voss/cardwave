@@ -18,6 +18,7 @@ import { announce, el, noticeBox, oneAtATime } from "../dom";
 import { formDialog } from "../dialogs";
 import { initialOf } from "../format";
 import logo from "../logo.png";
+import { fitText } from "../text-fit";
 
 /** Whether this computer's account has a password on, and who is told when that changes. */
 let passwordOn = false;
@@ -105,7 +106,7 @@ export function passwordLine(label: string, home: () => HTMLElement, changed: (o
   const switchOn = el("button", { type: "button", className: "btn btn-secondary", hidden: true, onclick: open("on") }, wording("password-on"));
   const change = el("button", { type: "button", className: "btn btn-secondary", ariaLabel: wording("password-change-title"), hidden: true, onclick: open("change") }, wording("password-change"));
   const switchOff = el("button", { type: "button", className: "btn btn-secondary", ariaLabel: wording("password-off-title"), hidden: true, onclick: open("off") }, wording("password-off"));
-  const node = el("div", { className: "item" }, el("div", { className: "item-text" }, el("span", { className: "item-label" }, label), says), switchOn, change, switchOff);
+  const node = el("div", { className: "item" }, fitText(el("div", { className: "item-text" }, el("span", { className: "item-label" }, label), says)), switchOn, change, switchOff);
   /** Says whether a password is on; of `another` account it is its own, which signs it in and stays on. */
   function show(on: boolean, another = false): void {
     other = another;

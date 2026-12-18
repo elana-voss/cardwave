@@ -24,11 +24,11 @@ export async function libraryNames(): Promise<string[] | null> {
 }
 
 /**
- * The field of `known`, whose names are changed in place and `changed` told;
+ * The field of `known`, whose names are changed in place and `changed` told the name and whether it was added;
  * `characters` are the names of the library's characters (`null`: not known),
  * `own` whether the lorebook is a card's own. `null` where it is not shown.
  */
-export function knownBy(known: KnownBy, characters: string[] | null, own: boolean, changed: () => void): HTMLElement | null {
+export function knownBy(known: KnownBy, characters: string[] | null, own: boolean, changed: (name: string, added: boolean) => void): HTMLElement | null {
   if (own && !known.names.length && !known.tags.length) return null;
   const library = [...new Set(characters ?? [])];
   const choices = {
@@ -42,13 +42,13 @@ export function knownBy(known: KnownBy, characters: string[] | null, own: boolea
   const hint = el("p", { className: "hint" }, wording("lorebook-entry-known-by-hint"));
   const tags = known.tags.length ? [el("p", { className: "meta" }, wording("lorebook-entry-also-by-tag", { tags: known.tags.join(comma()) }))] : [];
   const named = () => (known.exclude ? wording("lorebook-entry-not-known-by") : wording("lorebook-entry-known-by"));
-  const node = pickKeys(named(), wording("lorebook-entry-add-a-character"), known.names, () => {
+  const node = pickKeys(named(), wording("lorebook-entry-add-a-character"), known.names, (name, added) => {
     // Emptied, the filter is gone (the server removes it); a name picked then makes it an including one.
     if (!known.names.length && !known.tags.length && known.exclude) {
       known.exclude = false;
       node.querySelector("label")!.textContent = named();
     }
-    changed();
-  }, choices, ...tags, hint);
+    changed(name, added);
+  }, choices, ...tags, hint).node;
   return node;
 }

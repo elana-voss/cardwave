@@ -188,7 +188,7 @@ error-out-of-range = { $what ->
     [slider] 滑桿的範圍是 0 到 100。
     [talk_pause] 停頓必須在 0 到 { $most_talk_pause } 秒之間。
     [talk_replies] 連續回覆次數必須在 1 到 { $most_talk_replies } 之間。
-    [talkativeness] 健談程度在 0 到 100 之間。
+    [talkativeness] 健談度在 0 到 100 之間。
     [voice_speed] 速度在 { $start }% 到 { $end }% 之間。
    *[other] 必須在 { $least } 到 { $most } 之間。
 }
@@ -321,6 +321,7 @@ error-not-now = { $what ->
     [character_has_written] { $name } 已經在這個聊天中發言，會留在聊天中。
     [coding_folder_busy] 這個資料夾中有另一個程式設計任務正在執行；請等它完成，或停止它。
     [database_busy] Cardwave 正忙；請再試一次。
+    [disk_full] 磁碟已滿：請釋出一些空間，然後重新設定。
     [download_cancelling] 正在取消它的下載，請稍後再試。
     [held_by_card] 有角色正在使用它；請先將它從角色移除。
     [lorebook_used_elsewhere] 這本世界書現在也用在其他地方，所以會留在資料庫中。

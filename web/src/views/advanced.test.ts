@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { changeSettings, getProviderList, getSettings, getSampling, setSampling } from "../api/client";
 import { describeCost, describingSays, fairCopyGroup, plainGroup, samplingPart, SAMPLING, valueOf } from "./advanced";
 
-vi.mock("../api/client", () => ({ getSampling: vi.fn(), setSampling: vi.fn(), getSettings: vi.fn(), changeSettings: vi.fn(), getProviderList: vi.fn() }));
+vi.mock("../api/client", () => ({ getSampling: vi.fn(), setSampling: vi.fn(), getSettings: vi.fn(), changeSettings: vi.fn(), getProviderList: vi.fn(async () => ({ providers: [], kinds: [] }) as never) }));
 
 const of = (key: string) => SAMPLING.find((value) => value.key === key)!;
 
@@ -81,6 +81,18 @@ describe("the page Advanced", () => {
     part.node.querySelector("textarea")!.value = "new";
     part.left();
     await vi.waitFor(() => expect(changeSettings).toHaveBeenCalledWith({ plain_prompt: "new" }));
+  });
+
+  it("names the chat model in use in the Sampling line by its name, not its id, and says \"once one is set\" while none is", async () => {
+    vi.mocked(getSampling).mockResolvedValue({ context_size: null, temperature: null, top_p: null, top_k: null, min_p: null, frequency_penalty: null, presence_penalty: null, seed: null });
+    vi.mocked(getProviderList).mockResolvedValueOnce({ providers: [{ id: 1, name: "Tide" }], kinds: [{ kind: "chat", provider_id: 1, model: "tide-1" }] } as never);
+    const named = samplingPart();
+    await named.read();
+    await vi.waitFor(() => expect(named.node.textContent).toContain("For the chat model in use, Tide 1."));
+    expect(named.node.textContent).not.toContain("tide-1");
+    const none = samplingPart();
+    await none.read();
+    await vi.waitFor(() => expect(none.node.textContent).toContain("For the chat model in use, once one is set."));
   });
 
   it("stores the switch of Tighter prose as fair_copy, and its editing model line says it is the chat model until one is picked", async () => {

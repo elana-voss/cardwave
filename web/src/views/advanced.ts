@@ -16,6 +16,7 @@ import {
   getDescribing,
   getDescribingAgain,
   getSampling,
+  getProviderList,
   getSettings,
   describeAllAgain,
   setSampling,
@@ -29,6 +30,8 @@ import type { ServerEvent } from "../api/generated/ServerEvent";
 import type { Style } from "../api/generated/Style";
 import { crumbs, el, failure, group, item, newest, noticeBox, oneAtATime, reason, savedChoice, selectField, type View } from "../dom";
 import { clause, count } from "../format";
+import { says } from "../models/kinds";
+import { modelName } from "../models/provider-form";
 import { modelsGroup } from "../models/models-group";
 import { ownCssGroup } from "../settings/own-css";
 import { lineFiller, settingSwitch } from "../settings/setting-lines";
@@ -153,15 +156,25 @@ export function samplingPart() {
   }
   for (const { input } of fields) input.addEventListener("input", () => void keep());
 
+  const about = el("p", { className: "hint" }, wording("advanced-sampling-about-none"));
   const node = el(
     "section",
     { className: "sampling-part flex f-col" },
-    el("div", null, el("h2", { className: "t-heading" }, wording("advanced-sampling")), el("p", { className: "hint" }, wording("advanced-sampling-about"))),
+    el("div", null, el("h2", { className: "t-heading" }, wording("advanced-sampling")), about),
     notice,
     el("div", { className: "sampling" }, ...fields.map(({ node }) => node)),
   );
   /** Reads what is stored; `typed` keeps what was typed into a field since it was last filled. */
   async function read(typed = true): Promise<void> {
+    // The line names the chat model in use; a list that does not come leaves the line as it was.
+    void getProviderList().then(
+      (view) => {
+        const id = says(view, "chat", false);
+        const model = id && modelName(id);
+        about.textContent = model ? wording("advanced-sampling-about", { model }) : wording("advanced-sampling-about-none");
+      },
+      () => {},
+    );
     try {
       fill(await getSampling(), typed);
     } catch (error) {

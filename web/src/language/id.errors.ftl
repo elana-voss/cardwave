@@ -321,6 +321,7 @@ error-not-now = { $what ->
     [character_has_written] { $name } sudah menulis di chat ini dan tetap di dalamnya.
     [coding_folder_busy] Tugas pemrograman lain sedang berjalan di folder itu; tunggu, atau hentikan.
     [database_busy] Cardwave sedang sibuk; coba lagi.
+    [disk_full] Disk penuh: kosongkan sebagian ruang, lalu siapkan lagi.
     [download_cancelling] Unduhannya sedang dibatalkan; coba lagi sebentar lagi.
     [held_by_card] Sebuah karakter memakainya; lepaskan dulu dari karakter itu.
     [lorebook_used_elsewhere] Lorebook kini dipakai di tempat lain, jadi tetap di pustaka.

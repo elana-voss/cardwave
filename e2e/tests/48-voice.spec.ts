@@ -4,7 +4,7 @@ import { startFakeSearch, type FakeSearch } from "../fake-search";
 import { picture, stopClock } from "../pictures";
 import { setSettings, chatWith } from "../stored";
 
-// Voice: the settings' line "Voice" leads to Settings › Voices, where the voice model is downloaded (Download,
+// Voice: the settings' line "Voice" downloads the voice model (Set up, Cancel) and leads to Settings › Voices, where the voice is chosen (Download,
 // Cancel), a voice tried and chosen, a voice made from a file chosen, renamed and deleted, the speed set, a
 // character given a voice and a language downloaded and removed; a message is read aloud from its menu, a
 // sentence at a time, which says "Stop reading" while it plays. Every download is the stand-in's file of
@@ -86,22 +86,22 @@ test("without a voice or dictation's model downloaded, a chat shows no voice con
 
 test("the voice is downloaded and chosen on the page Voices, and a message is read aloud from its menu a sentence at a time", async ({ page, request }) => {
   await page.goto("/#/settings");
-  await expect(line(page).locator(".meta")).toHaveText("Not set up");
+  await expect(line(page).locator(".meta")).toHaveText(/^Not set up · [\d.]+ (K|M)B download$/);
 
-  // Nothing is downloaded before "Download"; "Cancel" stops a download.
-  await page.getByRole("button", { name: "Set up voice" }).click();
-  await expect(page).toHaveURL(/#\/settings\/voices$/);
-  await notDownloaded(page);
-  await expect(page.getByRole("button", { name: "Try Alba" })).toBeDisabled();
+  // One click on "Set up" downloads in the line; the same button, "Cancel", stops it.
   search.hold();
-  await page.getByRole("button", { name: "Download", exact: true }).click();
-  await expect(state(page)).toHaveText(/^\d+%$/);
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Set up voice" }).click();
+  await expect(line(page).locator(".meta")).toHaveText(/^Downloading \d+%$/);
+  await expect(page).toHaveURL(/#\/settings$/);
+  await page.getByRole("button", { name: "Cancel voice" }).click();
   search.release();
-  await notDownloaded(page);
+  await expect(line(page).locator(".meta")).toHaveText(/^Not set up · /);
 
-  await page.getByRole("button", { name: "Download", exact: true }).click();
-  await expect(state(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "Set up voice" }).click();
+  await expect(line(page).locator(".meta")).toHaveText("Ready · Alba · English");
+  // The ready line's name leads to the page Voices, where the voice is chosen.
+  await line(page).getByRole("link", { name: "Ready · Alba · English" }).click();
+  await expect(page).toHaveURL(/#\/settings\/voices$/);
   // A sample is read in the voice of its line, a sentence at a time, and stopped by its button.
   const sample = page.waitForRequest("**/api/voice/speak");
   await page.getByRole("button", { name: "Try Marius" }).click();
@@ -111,7 +111,7 @@ test("the voice is downloaded and chosen on the page Voices, and a message is re
   await page.getByRole("radio", { name: "Default voice: Marius" }).check();
   await expect.poll(async () => (await (await request.get("/api/settings")).json()).voice).toBe("marius");
   await page.getByRole("navigation", { name: "Where you are" }).getByRole("link", { name: "Settings" }).click();
-  await expect(line(page).locator(".meta")).toHaveText("Marius · English");
+  await expect(line(page).locator(".meta")).toHaveText("Ready · Marius · English");
 
   // A message is read without its narration's asterisks, a sentence at a time, the narration in the
   // account's voice and the speech in its character's, until it is stopped.

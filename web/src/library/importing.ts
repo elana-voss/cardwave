@@ -11,15 +11,19 @@
 // list is read anew on the screen made last for its kind (`lists`), at most every `LIST_EVERY` and once at the import's
 // end; a file dragged or dropped anywhere else in the window is refused, as the window would show it in the app's place.
 // A folder of cards' import, which the server runs, is followed in the same panel (`followFolderImport`); an import of
-// files that runs keeps the panel until it is done.
+// files that runs keeps the panel until it is done. After a batch of cards, `askHtml` asks once whether to remove the
+// HTML some hold (a folder's import does not ask).
 import { getCardFolderImport } from "../api/client";
 import { setOff } from "../off";
 import type { FolderImport } from "../api/generated/FolderImport";
 import type { ImportNote } from "../api/generated/ImportNote";
 import { announce, closeButton, el, fileField, hasFiles, reason, toast } from "../dom";
+import { formDialog } from "../dialogs";
+import { comma } from "../format";
 import { icon, type IconName } from "../icons";
 import { onLanguage, wording } from "../language/language";
 import { failureWords } from "../language/errors";
+import { fitText } from "../text-fit";
 
 /** A lorebook an imported card brings, which can be had in the library too. */
 interface Offer {
@@ -37,6 +41,8 @@ export interface Came {
   open?: string;
   /** What its line says under its name where the import notes nothing ("24 entries · 18 on"). */
   said?: string;
+  /** Removes the HTML of what came: set where it holds some, which the import asks about once for all it brought. */
+  removeHtml?: () => Promise<void>;
 }
 
 /** What the import says of a flaw of the file it took, in the page's language. */
@@ -170,12 +176,12 @@ function line(name: string) {
   const called = el("span", { className: "import-name medium" }, name);
   const said = el("span", { className: "meta" });
   const slot = el("span", { className: "import-slot flex f-none" });
-  const node = el("div", { className: "import-line item item-line g-10" }, mark, el("div", { className: "item-text" }, called, said), slot);
+  const node = el("div", { className: "import-line item item-line g-10" }, mark, fitText(el("div", { className: "item-text" }, called, said)), slot);
   /** Cuts what is said where the line ends, with the button that shows it in full. */
   const whole = (label: string) => {
     const button = el("button", { type: "button", className: "btn btn-quiet btn-fit", ariaExpanded: "false" }, label);
-    button.onclick = () => (button.ariaExpanded = String(!said.classList.toggle("ellipsis")));
-    said.classList.add("ellipsis");
+    button.onclick = () => (button.ariaExpanded = String(said.toggleAttribute("data-shown")));
+    fitText(said, { lines: 1, whole: "button" }).removeAttribute("data-shown");
     slot.replaceChildren(button);
   };
   return { node, mark, called, said, slot, whole };
@@ -244,6 +250,46 @@ function entryOf(kind: Kind, file: File, add: Entry["add"]): Entry {
   return entry;
 }
 
+/** The entries whose HTML was asked about already: an import asks once for what it brought, not again at each of its ends. */
+const asked = new WeakSet<Entry>();
+
+/**
+ * Asks once whether to remove the HTML of the `holding` entries, which have not been asked about; "Keep" leaves it.
+ * Answers when the question is closed. Every removal is tried; where some fail, the question names those cards and
+ * the first reason and stays, to try again (only for them) or keep.
+ */
+async function askHtml(holding: Entry[]): Promise<void> {
+  const fresh = holding.filter((entry) => !asked.has(entry));
+  if (!fresh.length) return;
+  fresh.forEach((entry) => asked.add(entry));
+  let pending = fresh;
+  await new Promise<void>((closed) => {
+    const box = formDialog(
+      document.body,
+      wording("importing-html-title"),
+      [el("p", null, wording("importing-html-cards", { count: fresh.length })), el("p", { className: "hint" }, wording("importing-html-kept"))],
+      async () => {
+        const failed: Entry[] = [];
+        let first = "";
+        for (const entry of pending) {
+          try {
+            await entry.came?.removeHtml?.();
+          } catch (error) {
+            failed.push(entry);
+            first ||= reason(error);
+          }
+        }
+        pending = failed;
+        if (failed.length) throw new Error(wording("importing-html-failed", { cards: failed.map((entry) => entry.came?.title ?? entry.file.name).join(comma()), reason: first }));
+        box.close();
+      },
+      wording("importing-html-remove"),
+      wording("importing-html-keep"),
+    );
+    box.addEventListener("close", () => closed());
+  });
+}
+
 /** Imports the files that wait, one after the other, and says what the import came to. */
 async function run(): Promise<void> {
   if (running) return tell();
@@ -278,6 +324,7 @@ async function run(): Promise<void> {
   }
   list();
   running = false;
+  await askHtml(entries.filter((entry) => entry.state === "done" && entry.came?.removeHtml));
   const [only] = entries;
   // One file alone, with no more to say of it than the notice holds, has the notice alone.
   if (entries.length === 1 && plain(only)) {

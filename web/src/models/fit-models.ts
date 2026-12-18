@@ -21,6 +21,7 @@ import { kindOf } from "./kinds";
 import { modelCount } from "./provider-form";
 import { wording } from "../language/language";
 import { failureWords } from "../language/errors";
+import { fitText } from "../text-fit";
 
 /** What the box's lines need of the page. */
 export interface FitPage {
@@ -89,7 +90,7 @@ export function fitLines(page: FitPage, fit: FitView, own: EntryView, kinds: Pic
 }
 
 function line(page: FitPage, model: FitModel, used: string[], sized: boolean): HTMLElement {
-  const text = el("div", { className: "item-text" }, el("span", { className: "item-label" }, model.name), el("span", { className: "meta" }, fitSays(model, used, sized)));
+  const text = fitText(el("div", { className: "item-text" }, el("span", { className: "item-label" }, model.name), el("span", { className: "meta" }, fitSays(model, used, sized))));
   const node = el("div", { className: "item item-sub fit-model" }, text);
   node.dataset.file = model.file;
   if (model.state === "downloading") {

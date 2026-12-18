@@ -11,7 +11,7 @@ import { NOW, picture, railChats, SIZES, stopClock, THEMES } from "../pictures";
 // first step with a key that is recognised. The database is this spec's own: a provider with a key, and in
 // the Trash a card with its two chats, a chat of two cards, a persona that three chats have and a lorebook.
 //
-// The pictures are `settings`, `search` (the dialog of the search model, not downloaded; the voice's page is
+// The pictures are `settings` (the search dialog is first run's step 2 now, not Settings'; the voice's page is
 // spec 48's), `profile`, `advanced`,
 // `trash`, `password` (the dialog that switches one on), `start` (the start screen, which the spec has shown by
 // answering `GET /api/lock` itself), `server` (Account › Server, whose address and accounts the spec answers
@@ -117,18 +117,6 @@ for (const [width, height] of SIZES) {
         await expect(page.getByText("picture-model")).toBeVisible();
         await expect(page.getByText("Not set up")).toHaveCount(4);
         await picture(page, named("settings"));
-      });
-
-      test("the dialog of the search model, before it is downloaded", async ({ page }) => {
-        await page.addInitScript(() => localStorage.setItem("rail", "narrow"));
-        await page.goto("/#/settings");
-        // The account has a provider: the line opens the picker, whose "This computer" opens the dialog.
-        await page.getByRole("button", { name: "Set up search" }).click();
-        await page.getByRole("dialog", { name: "Search model" }).getByRole("option", { name: /^bge-m3/ }).click();
-        await page.getByRole("button", { name: "Use this model" }).click();
-        await expect(page.getByRole("dialog", { name: "Search" }).getByText("Not downloaded")).toBeVisible();
-        await expect(page.getByRole("button", { name: "Download" })).toBeFocused();
-        await picture(page, named("search"));
       });
 
       test("the profile: the account's letter and name, the group Account, and the account's menu open", async ({ page }) => {

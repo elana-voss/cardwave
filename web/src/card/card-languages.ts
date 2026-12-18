@@ -50,7 +50,7 @@ export function languageBar(c: Card): HTMLElement | null {
   return el(
     "div",
     { className: "flex f-col ai-e g-4 mode-bar" },
-    el("div", { className: "flex ai-c g-8" }, el("span", { className: "meta" }, wording("settings-language")), segmented(wording("settings-language"), all.map((one): [string, string] => [one.code, languageName(one.code, one.name)]), now, pick)),
+    el("div", { className: "flex ai-c g-8" }, el("span", { className: "meta" }, wording("settings-language")), segmented(wording("settings-language"), all.map((one): [string, string] => [one.code, languageName(one.code, one.name)]), now, pick, true)),
   );
 }
 

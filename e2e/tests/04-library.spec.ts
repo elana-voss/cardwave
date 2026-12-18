@@ -173,12 +173,15 @@ test("a card's title in the list opens its page, with its tags, facts and texts"
   await page.goto("/#/library");
   await page.getByRole("link", { name: "Nell Quay", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`#/library/${ids.nell}$`));
-  await expect(page.getByRole("heading", { name: "Nell Quay", level: 1 })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Nell Quay");
   await expect(page.locator("#rail [aria-current]")).toHaveText(["Characters"]);
 
   const side = page.locator(".side");
   // One tag to a line, then what the card says of itself; the facts of its character are spec 39's.
-  expect(await side.locator("div:not(.facts) p").allInnerTexts()).toEqual(["quayside\nkeeper", "Plays Nell Quay\nby Erin"]);
+  expect(await side.locator(".tag-item textarea").evaluateAll((all) => all.map((one) => (one as HTMLTextAreaElement).value))).toEqual(["quayside", "keeper"]);
+  // Its creator is a plain box beside; its character's name in the chat is a text of its own.
+  await expect(side.getByRole("textbox", { name: "Creator", exact: true })).toHaveValue("Erin");
+  await expect(page.getByRole("textbox", { name: "Name in the chat", exact: true })).toHaveValue("Nell Quay");
 
   // The page's head is the path alone, without tabs: the rail has the library's sections.
   const path = page.getByRole("navigation", { name: "Where you are" });
@@ -188,22 +191,22 @@ test("a card's title in the list opens its page, with its tags, facts and texts"
   const [bar, right] = [(await page.locator(".pbar").boundingBox())!, (await path.boundingBox())!];
   expect(right.x).toBeCloseTo(bar.x, 0);
   // The page's one name is the card's.
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(["Nell Quay"]);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   // A title too long for the path is cut there: the head stays one line, and the page as wide as it was.
   await path.locator("span").evaluate((node) => (node.textContent = "A title that goes on and on. ".repeat(12)));
   const cut = (await path.boundingBox())!;
   expect(cut.height).toBeLessThan(30);
   expect(await page.locator(".main").evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
 
-  // The texts rendered, their macros read as the names, "Guest" without a persona.
-  await expect(part(page, "First message").locator(".md")).toHaveText("Hello Guest, I am Nell Quay.");
-  await expect(part(page, "Description")).toContainText("Line 1 of what Nell Quay is like.");
-  await expect(part(page, "Personality").locator(".md")).toHaveText("Dry, patient.");
-  await expect(part(page, "Example dialogue")).toContainText("Guest: Tea?\nNell Quay: Black.");
-  // An empty line starts a new paragraph.
-  await expect(part(page, "Creator notes").locator(".md p")).toHaveText(["Best with short replies.", "Keep the lamp in the story."]);
+  // The texts are plain boxes holding their words as written, macros too.
+  const box = (name: string) => part(page, name).locator(".tb-body textarea");
+  await expect(box("First message")).toHaveValue("Hello {{user}}, I am {{char}}.");
+  await expect(box("Description")).toHaveValue(/Line 1 of what/);
+  await expect(box("Personality")).toHaveValue("Dry, patient.");
+  await expect(box("Example dialogue")).toHaveValue(/\{\{user\}\}: Tea\?\n\{\{char\}\}: Black\./);
+  await expect(box("Creator notes")).toHaveValue("Best with short replies.\n\nKeep the lamp in the story.");
   // A text the card lacks asks for its words.
-  await expect(part(page, "Scenario").locator(".tb-body")).toHaveText("Empty · where and when the chat begins");
+  await expect(box("Scenario")).toHaveAttribute("placeholder", "Empty · where and when the chat begins");
   await expect(page.getByRole("heading", { name: "Chats", exact: true })).toHaveCount(0);
 
   // The path leads back to the characters, whose page is called so.

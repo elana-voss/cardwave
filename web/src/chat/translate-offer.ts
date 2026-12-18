@@ -31,7 +31,7 @@ export interface Offer {
 }
 
 export function translateOffer(s: Screen): Offer {
-  const node = el("div", { className: "banner chat-wrap", role: "status", hidden: true });
+  const node = el("div", { className: "banner chat-wrap translate-offer", role: "status", hidden: true });
   let offer: TranslationOffer | null = null;
   let into: Language | null = null;
   let from: Language | null = null;

@@ -13,6 +13,7 @@ import type { Settings } from "../api/generated/Settings";
 import { el, failure, item, reason } from "../dom";
 import { count, describes } from "../edit-form";
 import { setFieldOff } from "../off";
+import { fitField, fitText, setText } from "../text-fit";
 
 /** A line whose field is saved on leaving it. */
 export type SavedLine = {
@@ -21,10 +22,8 @@ export type SavedLine = {
   save(): void;
 };
 
-export type TextLine = SavedLine & {
-  /** Grows the field to its text, once it shows. */
-  grow(): void;
-};
+/** A text's line: its field grows and shrinks with its words (text-fit.ts). */
+export type TextLine = SavedLine;
 
 /**
  * The line; `of` is its text in the settings, `to` the change that keeps it; `notice` says why it was not kept.
@@ -35,20 +34,14 @@ export function textLine(
   to: (text: string) => ChangeSettings,
   notice: HTMLElement,
 ): TextLine {
-  const field = el("textarea", { className: "field on-box w100 bb", ariaLabel: words.label, rows: 2, placeholder: words.placeholder ?? "" });
-  const grow = () =>
-    void requestAnimationFrame(() => {
-      field.style.height = "auto";
-      field.style.height = `${field.scrollHeight}px`;
-    });
-  field.oninput = grow;
+  const field = el("textarea", { className: "field on-box w100 bb", ariaLabel: words.label, placeholder: words.placeholder ?? "" });
   const node = el(
     "div",
     { className: "item text-line f-col ai-st g-10" },
-    el("div", { className: "item-text" }, el("span", { className: "item-label" }, words.label), el("span", { className: "meta" }, words.says)),
-    field,
+    fitText(el("div", { className: "item-text" }, el("span", { className: "item-label" }, words.label), el("span", { className: "meta" }, words.says))),
+    fitField(field),
   );
-  return { node, grow, ...saved(field, of, to, notice, grow) };
+  return { node, ...saved(field, of, to, notice) };
 }
 
 /** A whole number's line, its field taking one within `least` to `most`; the rest as `textLine`. */
@@ -64,16 +57,15 @@ export function wholeLine(
   // The red line with the range, under the line, shown only while the number is wrong.
   const node = item(words.label, words.says, field);
   node.append(describes(el("p", { className: "hint item-wrong", hidden: true }), field));
-  return { node, ...saved(field, of, to, notice, () => {}) };
+  return { node, ...saved(field, of, to, notice) };
 }
 
-/** Saves `field` on leaving it and reads it from the settings; `shown` runs after a reading fills it. */
+/** Saves `field` on leaving it and reads it from the settings. */
 function saved(
   field: HTMLTextAreaElement | HTMLInputElement,
   of: (settings: Settings) => string,
   to: (text: string) => ChangeSettings,
   notice: HTMLElement,
-  shown: () => void,
 ): Omit<SavedLine, "node"> {
   setFieldOff(field, true);
   let kept = "";
@@ -93,7 +85,7 @@ function saved(
       saves += 1;
       try {
         kept = held(await changeSettings(to(text)));
-        if (field.value === text) field.value = kept;
+        if (field.value === text) setText(field, kept);
       } catch (error) {
         failed = failure(reason(error));
         notice.append(failed);
@@ -108,9 +100,8 @@ function saved(
       if (at !== saves) return;
       const typed = field.value !== kept;
       kept = held(settings);
-      if (!typed) field.value = kept;
+      if (!typed) setText(field, kept);
       setFieldOff(field, false);
-      shown();
     };
   };
   return { reading, save };

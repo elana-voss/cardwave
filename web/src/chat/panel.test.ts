@@ -1,12 +1,12 @@
 // The side panel's number fields take digits alone (`wholeNumber`); Reply length's step (`replyStep`); whether Reply length is used, and why not (`replyLengthNote`). What the side panel's "Used in this reply" says of a reply besides its lorebook entries: the memories it
-// was given (cut at 80) and its tool calls; "Memorized from this reply" beneath, each part left out with nothing; how it looks is the browser tests'.
+// was given (cut after two lines, text-fit.ts) and its tool calls; "Memorized from this reply" beneath, each part left out with nothing; how it looks is the browser tests'.
 import { expect, onTestFinished, test } from "vitest";
 import type { MessageView } from "../api/generated/MessageView";
 import { reply } from "./message-fixtures";
 import type { ChatLorebook } from "../api/generated/ChatLorebook";
 import type { ChatView } from "../api/generated/ChatView";
 import { bookSays, chatPanel, type PanelActions, replySteps, replyLengthNote, replyStep, wholeNumber } from "./panel";
-import { cut, usedFacts, usedReply } from "./used-groups";
+import { usedFacts, usedReply } from "./used-groups";
 import { useLanguage } from "../language/language";
 
 
@@ -76,10 +76,10 @@ test("the memories a reply was given are lines of Used in, what it saved a part 
   const parts = () => [...panel.node.querySelectorAll<HTMLElement>(".panel-part")].filter((one) => !one.hidden).map((one) => [...one.querySelectorAll(".panel-label, .item")].map((line) => line.textContent));
   panel.show({ ...shown, view: view([given, reply({ id: 2 })]), chosen: 1 });
   expect(parts().slice(-2)).toEqual([
-    ["Used in this reply", "Memories", "The user has a dog called Max.", cut(long), "Tools used", "Dice · 1d6: 4"],
+    ["Used in this reply", "Memories", "The user has a dog called Max.", long, "Tools used", "Dice · 1d6: 4"],
     ["Memorized from this reply", "Max is a beagle."],
   ]);
-  expect(cut(long)).toBe(`${long.slice(0, 80)}…`);
+  expect([...panel.node.querySelectorAll(".used-line .fit-clamp")].map((one) => one.textContent)).toEqual(["The user has a dog called Max.", long]);
   expect(panel.node.querySelector(".used-groups button")).toBeNull();
   // The newest reply, which was given and saved nothing: neither part.
   panel.show({ ...shown, view: view([given, reply({ id: 2 })]), chosen: null });

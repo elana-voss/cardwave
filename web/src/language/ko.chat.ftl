@@ -383,6 +383,10 @@ format-seconds = { $seconds }초
 ## downloaded (models/downloaded.ts)
 
 downloaded-set-up = 설정
+downloaded-not-set-up = 설정 안 됨 · 다운로드 { $size }
+downloaded-ready = 준비됨 · { $name }
+downloaded-remove = 제거
+downloaded-remove-ask = 이 컴퓨터에서 { $name }을(를) 제거할까요? 다시 설정하면 다시 다운로드돼요.
 downloaded-text = { $toLowerCase } { $action }
 downloaded-local = 이 컴퓨터에서 실행
 
@@ -423,6 +427,7 @@ kinds-this-computer = 이 컴퓨터의 프로그램
 kinds-asking-the-provider = 제공자에게 묻는 중…
 kinds-own-on-this-computer = { $own } · 이 컴퓨터에 있음
 kinds-none-of-the-kind = 이 일을 할 수 있는 모델을 가진 제공자가 없습니다.
+kinds-not-offered-now = 지금은 제공되지 않음
 
 ## language-line (models/language-line.ts, settings/app-language.ts)
 
@@ -453,7 +458,7 @@ provider-form-test-failed-own = 테스트 실패: { $failed }. 다른 모델을 
 search-setup-not-downloaded = 다운로드 안 됨
 search-setup-ready = 준비됨
 search-setup-on-this-computer-download = { $name } · 이 컴퓨터에서 실행 · { $bytes } 다운로드
-search-setup-the-librarys-search-then = 그러면 라이브러리 검색이 단어뿐 아니라 내용으로도 캐릭터를 찾아요.
+search-setup-the-librarys-search-then = 그러면 라이브러리 검색이 정확히 같은 단어뿐 아니라 내용으로도 캐릭터를 찾아요.
 search-setup-reading-left = { " " }· 읽는 중, { $left }개 남음
 search-setup-reading-left-2 = 읽는 중 · { $left }개 남음
 
@@ -558,8 +563,6 @@ memories-so = 결과: { $end }
 
 ## dictation-setup (voice/dictation-setup.ts)
 
-dictation-setup-on-this-computers-graphics = { $name } · 이 컴퓨터의 그래픽 카드에서 실행 · { $bytes }
-dictation-setup-the-microphone-beside-the = 그러면 메시지 칸 옆의 마이크가 한국어, 영어 등 여러 언어로 말한 내용을 받아 적어요. 말한 내용은 이 컴퓨터에만 남아요.
 
 ## make-voice (voice/make-voice.ts)
 

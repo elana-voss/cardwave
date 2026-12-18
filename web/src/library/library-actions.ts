@@ -110,12 +110,16 @@ function doneTo(title: string, done: Done): string {
 /** Makes a change to an item called `title` and says what was `done`, with the way `back`. */
 type Put = (flags: Flags, back: Flags, done: Done) => Promise<unknown>;
 
-/** Makes the [`Put`] of an item: `change` makes a change and shows the screen anew. */
-export function undoable(title: string, run: Run, change: (flags: Flags) => Promise<void>): Put {
+/**
+ * Makes the [`Put`] of an item: `change` makes a change and shows the screen anew, answering `true` where it left
+ * the page for another (the item in view moved to the Trash): then the notice and its Undo go along to that page, as
+ * views/character.ts's Delete does, and only then.
+ */
+export function undoable(title: string, run: Run, change: (flags: Flags) => Promise<boolean | void>): Put {
   return (flags, back, done) =>
     run(async () => {
-      await change(flags);
-      announce(doneTo(title, done), () => change(back));
+      const left = (await change(flags)) === true;
+      announce(doneTo(title, done), async () => void (await change(back)), left);
     });
 }
 

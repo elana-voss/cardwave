@@ -1,6 +1,7 @@
 // A card's poster, the picture of a tile in the view Posters: its picture cropped, with its title and tagline set in
 // its design (poster-designs.ts), by the colour and crop rules on the picture's pixels (poster-colours.ts) and the
-// title and face rules (poster-layout.ts). How it looks is ../app/posters.css, whose head names what is set here.
+// title and face rules (poster-layout.ts). How it looks is ../app/posters.css, whose head names what is set here; how its
+// lines wrap, text-fit.ts (the title's laid-out lines and the measure one line, the tagline balanced).
 // Painted once the picture and the design's fonts are in, and anew when its width changes; until then its words stay
 // hidden. A paint starts from the same state whatever came before it. Traps: a width is measured inside the poster,
 // where the design's letter spacing holds, by `offsetWidth`, which a design's transform does not change; a poster
@@ -12,8 +13,9 @@ import { isArt } from "../art";
 import { el } from "../dom";
 import { DESIGNS, type DesignName } from "./poster-designs";
 import { centreCrop, colours, CROP_SAMPLE, type Crop, cropOf, flips, hex, NO_PICTURE, type Reading, readCrop, SAMPLE } from "./poster-colours";
-import { type Band, cutTagline, FACE_PAD, freeBands, keepOffFaces, layoutTitle, type Placing, spacingFor } from "./poster-layout";
+import { type Band, cutTagline, FACE_PAD, freeBands, keepOffFaces, layoutTitle, type Placing, spacingFor, type TitleBox } from "./poster-layout";
 import { cardTitle } from "../card-title";
+import { fitText } from "../text-fit";
 
 const ARTICLE = /^(the|a|an)\s+(.+)$/i;
 const MOST_TAGLINE_LINES = 3;
@@ -74,18 +76,104 @@ const sizes = new ResizeObserver((entries) => {
   }
 });
 
-/** The poster of `card`, which shows `shows`, in the design `name`. */
-export function poster(card: CardSummary, shows: Poster, name: DesignName): HTMLElement {
+/** A poster's elements, made once and laid out anew at each paint. */
+interface Built {
+  node: HTMLElement;
+  picture: HTMLImageElement;
+  scrims: { top: HTMLElement; foot: HTMLElement; mid: HTMLElement };
+  top: HTMLElement;
+  foot: HTMLElement;
+  title: HTMLElement;
+  tagline: HTMLElement;
+  parts: { title: HTMLElement; tagline: HTMLElement };
+}
+
+/** The elements of `card`'s poster in the design `name`, its words not yet set. */
+function build(card: CardSummary, name: DesignName): Built {
   const design = DESIGNS[name];
   const scrim = (where: string) => el("span", { className: `poster-scrim poster-scrim-${where}` });
   const scrims = { top: scrim("top"), foot: scrim("foot"), mid: scrim("mid") };
   const top = el("span", { className: "poster-zone poster-top" });
   const foot = el("span", { className: "poster-zone poster-foot" });
   const title = el("span", { className: "poster-title" });
-  const tagline = el("span", { className: "poster-tagline" });
-  const parts = { title, tagline };
+  const tagline = fitText(el("span", { className: "poster-tagline" }), { balance: true });
   const picture = el("img", { src: cardThumbnailUrl(card.version_id, "tile"), alt: "", loading: "lazy" });
   const node = el("span", { className: `poster poster-${name}${design.left ? " poster-left" : ""}` }, picture, scrims.top, scrims.foot, scrims.mid, top, foot);
+  return { node, picture, scrims, top, foot, title, tagline, parts: { title, tagline } };
+}
+
+/** Sets `titleWords` in `title` in the lines that fit `box`, at most `highest` pixels high, with the article of `words` above. */
+function setTitle(title: HTMLElement, words: RegExpMatchArray | null, titleWords: string, widthOf: (line: string) => number, box: TitleBox, highest?: number): void {
+  const { size, lines } = layoutTitle(titleWords, widthOf, box, highest);
+  title.style.fontSize = `${size}px`;
+  title.replaceChildren(...lines.map((line) => fitText(el("span", { className: "poster-line" }, line), { unbroken: true })));
+  if (words) {
+    const article = el("span", { className: "poster-article" }, words[1]);
+    article.style.fontSize = `${Math.max(ARTICLE_SMALLEST, ARTICLE_SIZE * size)}px`;
+    title.prepend(article);
+  }
+}
+
+/** The poster's colours, by the end its title stands at, or those of no picture. */
+function colourPoster(b: Built, found: PictureRead | null, design: (typeof DESIGNS)[DesignName], height: number): void {
+  const zone = b.title.parentElement as HTMLElement;
+  const end = zone.offsetTop + zone.offsetHeight / 2 < height / 2 ? "top" : "foot";
+  const colour = found ? colours(found.reading, end, design) : NO_PICTURE;
+  b.node.style.setProperty("--dk", colour.fade.join(" "));
+  b.node.style.setProperty("--tc", hex(colour.title));
+  b.node.style.setProperty("--gc", hex(colour.tagline));
+  if (!found) b.node.style.setProperty("--ground", hex(colour.fade));
+}
+
+/** The fades behind the words: at the top and foot, or behind words stacked in the middle. */
+function fadePoster({ top, foot, scrims }: Built, height: number): void {
+  const middle = top.style.top !== "";
+  const fade = (scrimOf: HTMLElement, used: boolean, reach: number) => {
+    scrimOf.style.opacity = used ? "1" : "0";
+    scrimOf.style.height = `${Math.min(FADE_MOST * height, reach + FADE_PAST * height)}px`;
+  };
+  fade(scrims.top, top.children.length > 0 && !middle, top.offsetTop + top.offsetHeight);
+  fade(scrims.foot, foot.children.length > 0, height - foot.offsetTop);
+  scrims.mid.style.opacity = middle ? "1" : "0";
+  if (middle) {
+    scrims.mid.style.top = `${Math.max(0, top.offsetTop - MIDDLE_FADE_PAST * height)}px`;
+    scrims.mid.style.height = `${top.offsetHeight + 2 * MIDDLE_FADE_PAST * height}px`;
+  }
+}
+
+/** The face rule's moves, on a poster `tall` by `wide`; `titled` sets the title at most so high. */
+function placing({ top, foot, title, tagline, parts }: Built, design: (typeof DESIGNS)[DesignName], titled: (highest?: number) => void, tall: number, wide: number): Placing {
+  let stacked = top;
+  return {
+    need: () => ({ top: top.children.length ? top.offsetTop + top.offsetHeight : 0, foot: foot.children.length ? tall - foot.offsetTop : 0 }),
+    swap: () => {
+      const upper = [...top.children];
+      top.append(...foot.children);
+      foot.append(...upper);
+    },
+    stack: (band: Band) => {
+      stacked = band.to === tall && band.from !== 0 ? foot : top;
+      if (band.from !== 0 && band.to !== tall) top.style.top = `${band.from + FACE_PAD * tall}px`;
+      stacked.append(...[...design.top, ...design.foot].map((part) => parts[part]));
+    },
+    stackedHeight: () => stacked.offsetHeight,
+    shrinkTitle: (room) => titled(Math.max(0, room - (tagline.offsetHeight + GAP * wide))),
+    dropTagline: (room) => {
+      tagline.remove();
+      titled(room);
+    },
+    titleAtFoot: () => {
+      top.style.top = "";
+      foot.append(title);
+    },
+  };
+}
+
+/** The poster of `card`, which shows `shows`, in the design `name`. */
+export function poster(card: CardSummary, shows: Poster, name: DesignName): HTMLElement {
+  const design = DESIGNS[name];
+  const b = build(card, name);
+  const { node, picture, top, foot, title, tagline, parts } = b;
   const home = design.top.includes("title") ? "top" : "foot";
   const words = design.article ? cardTitle(card.title).trim().match(ARTICLE) : null;
   const titleWords = words ? words[2] : cardTitle(card.title);
@@ -103,7 +191,7 @@ export function poster(card: CardSummary, shows: Poster, name: DesignName): HTML
     foot.append(...(flipped ? design.top : design.foot).map((part) => parts[part]));
     if (design.track) node.style.setProperty("--tr", `${spacingFor(cardTitle(card.title))}em`);
 
-    const measure = el("span", { className: "poster-title poster-measure" });
+    const measure = fitText(el("span", { className: "poster-title poster-measure" }), { unbroken: true });
     node.append(measure);
     const widthOf = (line: string) => {
       measure.textContent = line;
@@ -116,17 +204,8 @@ export function poster(card: CardSummary, shows: Poster, name: DesignName): HTML
       largest: design.largest,
       lineHeight: parseFloat(getComputedStyle(measure).lineHeight) / 100 || 1,
     };
-    const setTitle = (highest?: number) => {
-      const { size, lines } = layoutTitle(titleWords, widthOf, box, highest);
-      title.style.fontSize = `${size}px`;
-      title.replaceChildren(...lines.map((line) => el("span", { className: "poster-line" }, line)));
-      if (words) {
-        const article = el("span", { className: "poster-article" }, words[1]);
-        article.style.fontSize = `${Math.max(ARTICLE_SMALLEST, ARTICLE_SIZE * size)}px`;
-        title.prepend(article);
-      }
-    };
-    setTitle();
+    const titled = (highest?: number) => setTitle(title, words, titleWords, widthOf, box, highest);
+    titled();
     const taglineLine = parseFloat(getComputedStyle(tagline).lineHeight);
     tagline.textContent = cutTagline(shows.tagline, (text) => {
       tagline.textContent = text;
@@ -137,59 +216,13 @@ export function poster(card: CardSummary, shows: Poster, name: DesignName): HTML
     const shown = found?.crop ?? (picture.parentElement ? centreCrop(picture.naturalWidth, picture.naturalHeight) : null);
     if (shown && shows.faces.length) {
       const { boxes, free } = freeBands(shows.faces, shown, { width: picture.naturalWidth, height: picture.naturalHeight }, { width, height });
-      if (boxes) keepOffFaces(free, placing(height, width), height);
+      if (boxes) keepOffFaces(free, placing(b, design, titled, height, width), height);
     }
 
-    const zone = title.parentElement as HTMLElement;
-    const end = zone.offsetTop + zone.offsetHeight / 2 < height / 2 ? "top" : "foot";
-    const colour = found ? colours(found.reading, end, design) : NO_PICTURE;
-    node.style.setProperty("--dk", colour.fade.join(" "));
-    node.style.setProperty("--tc", hex(colour.title));
-    node.style.setProperty("--gc", hex(colour.tagline));
-    if (!found) node.style.setProperty("--ground", hex(colour.fade));
-
-    const middle = top.style.top !== "";
-    const fade = (scrimOf: HTMLElement, used: boolean, reach: number) => {
-      scrimOf.style.opacity = used ? "1" : "0";
-      scrimOf.style.height = `${Math.min(FADE_MOST * height, reach + FADE_PAST * height)}px`;
-    };
-    fade(scrims.top, top.children.length > 0 && !middle, top.offsetTop + top.offsetHeight);
-    fade(scrims.foot, foot.children.length > 0, height - foot.offsetTop);
-    scrims.mid.style.opacity = middle ? "1" : "0";
-    if (middle) {
-      scrims.mid.style.top = `${Math.max(0, top.offsetTop - MIDDLE_FADE_PAST * height)}px`;
-      scrims.mid.style.height = `${top.offsetHeight + 2 * MIDDLE_FADE_PAST * height}px`;
-    }
+    colourPoster(b, found, design, height);
+    fadePoster(b, height);
     measure.remove();
     node.classList.add("poster-drawn");
-
-    /** The face rule's moves, on this poster. */
-    function placing(tall: number, wide: number): Placing {
-      let stacked = top;
-      return {
-        need: () => ({ top: top.children.length ? top.offsetTop + top.offsetHeight : 0, foot: foot.children.length ? tall - foot.offsetTop : 0 }),
-        swap: () => {
-          const upper = [...top.children];
-          top.append(...foot.children);
-          foot.append(...upper);
-        },
-        stack: (band: Band) => {
-          stacked = band.to === tall && band.from !== 0 ? foot : top;
-          if (band.from !== 0 && band.to !== tall) top.style.top = `${band.from + FACE_PAD * tall}px`;
-          stacked.append(...[...design.top, ...design.foot].map((part) => parts[part]));
-        },
-        stackedHeight: () => stacked.offsetHeight,
-        shrinkTitle: (room) => setTitle(Math.max(0, room - (tagline.offsetHeight + GAP * wide))),
-        dropTagline: (room) => {
-          tagline.remove();
-          setTitle(room);
-        },
-        titleAtFoot: () => {
-          top.style.top = "";
-          foot.append(title);
-        },
-      };
-    }
   }
 
   /** The picture has come, or will not. */

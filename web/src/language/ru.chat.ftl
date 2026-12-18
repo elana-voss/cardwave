@@ -383,6 +383,10 @@ format-seconds = { $seconds } с
 ## downloaded (models/downloaded.ts)
 
 downloaded-set-up = Настроить
+downloaded-not-set-up = Не настроено · загрузка { $size }
+downloaded-ready = Готово · { $name }
+downloaded-remove = Удалить
+downloaded-remove-ask = Удалить { $name } с этого компьютера? Если настроить снова, он скачается заново.
 downloaded-text = { $action } { $toLowerCase }
 downloaded-local = На этом компьютере
 
@@ -423,6 +427,7 @@ kinds-this-computer = Программа на этом компьютере
 kinds-asking-the-provider = Запрос к провайдеру…
 kinds-own-on-this-computer = { $own } · на этом компьютере
 kinds-none-of-the-kind = Ни у одного из ваших провайдеров нет модели, которая это умеет.
+kinds-not-offered-now = сейчас не предлагается
 
 ## language-line (models/language-line.ts, settings/app-language.ts)
 
@@ -453,7 +458,7 @@ provider-form-test-failed-own = Проверка не пройдена: { $faile
 search-setup-not-downloaded = Не скачано
 search-setup-ready = Готово
 search-setup-on-this-computer-download = { $name } · на этом компьютере · загрузка { $bytes }
-search-setup-the-librarys-search-then = Тогда поиск по библиотеке находит персонажей по тому, о чём они, а не только по словам.
+search-setup-the-librarys-search-then = Тогда поиск по библиотеке находит персонажей по тому, о чём они, а не только по точным словам.
 search-setup-reading-left = { " " }· чтение, осталось { $left }
 search-setup-reading-left-2 = Чтение · осталось { $left }
 
@@ -570,8 +575,6 @@ memories-so = поэтому { $end }
 
 ## dictation-setup (voice/dictation-setup.ts)
 
-dictation-setup-on-this-computers-graphics = { $name } · на видеокарте этого компьютера · { $bytes }
-dictation-setup-the-microphone-beside-the = Тогда микрофон рядом с полем сообщения будет записывать сказанное, на русском, английском и других языках. Сказанное остаётся на этом компьютере.
 
 ## make-voice (voice/make-voice.ts)
 

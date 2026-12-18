@@ -29,4 +29,9 @@ describe("stylesheets", () => {
     expect(fields.indexOf(".side-panel .select-field")).toBeLessThan(fields.indexOf(".item > .select-field"));
     expect(fields).toMatch(/\.item > \.select-field\s*\{[^}]*width:\s*140px/);
   });
+  test("under reduced motion the waiting circles and dots keep turning: no rule there stops them", () => {
+    const blocks = [...all.matchAll(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g)].map((m) => m[1]);
+    expect(blocks.length).toBeGreaterThan(0);
+    for (const block of blocks) expect(block).not.toMatch(/\.spinner|\.typing|\.activity/);
+  });
 });

@@ -113,8 +113,8 @@ test("A new card", async ({ page }) => {
   await button(page, "More texts").click();
   await expect(page.getByRole("region", { name: "Scenario" })).toBeVisible();
   await allNamed(page);
-  // A text is written where it stands: a click shows its field.
-  await page.getByText("Empty · where and when the chat begins").click();
+  // A text is always its field, written where it stands.
+  await page.getByRole("region", { name: "Scenario" }).getByRole("textbox").click();
   await expect(page.getByRole("region", { name: "Scenario" }).getByRole("textbox")).toBeFocused();
   await allNamed(page);
 });

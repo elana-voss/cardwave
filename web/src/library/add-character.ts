@@ -1,31 +1,30 @@
 // "Add a character": the window in which characters of the library's cards are picked, to join a chat or, as
-// "New chat", to start one with one character or with several, or as "Companion" to pick the companion.
+// "New chat", to start one with one or several characters, or as "Companion" to pick the companion.
 //
-// `addCharacterDialog` is the window, which the "+" of the chat's message field opens, `newChatDialog` the
-// same window as "Create" opens it, called "New chat", and `companionDialog` as the companion's "Change
-// character" opens it. Both are `open`: a search over the library's cards,
-// `.pick-tools` over `.pick-list`, in a `dialog` with the class `adding`; a `Picking` says the window's words.
-// A card holds one character, which a line's button picks (read by `getCard`, as the list does not have its ID);
-// a card with someone in the chat is read for it beforehand (`firsts`), as one from before may have had several.
-// In "New chat" a line has "+" before "Chat": "Chat" starts a chat with that
-// character at once, "+" takes it for a chat of several (`taken`, in the order taken), and from then on every
-// line has "Add" and the window's foot (`.pick-foot`) shows who is taken, each a pill that takes it out again,
-// and "Start chat"; the first taken is the one the chat is called after and greets. Taking draws the lines anew
-// from the cards read last (`draw`), which a search reads again (`load`). Under its search "New chat" says who the
-// user is in the chat, "as [persona]" with "Change" (`personaLine`).
-// A pick is told with the card's newest version, which has the character picked. A chat that does not start says
-// why in the window, which stays open with what was taken; a failure of a card's line begins with the card's title.
+// `addCharacterDialog` is the window the "+" of the chat's message field opens, `newChatDialog` the same window
+// as "Create" opens it, `companionDialog` as the companion's "Change character" opens it. All are `open`: a
+// search over the library's cards, `.pick-tools` over `.pick-list`, in a `dialog` of the class `adding`.
+// A card holds one character, which a line's button picks (read by `getCard`, as the list lacks its ID); a card
+// with someone in the chat is read for it beforehand (`firsts`), as one from before may have had several.
+// In "New chat" a line has "+" before "Chat": "Chat" starts a chat with that character at once, "+" takes it for
+// a chat of several (`taken`, in order), and then every line has "Add" and the foot (`.pick-foot`) shows who is
+// taken, each a pill that takes it out, and "Start chat"; the first taken names the chat and greets. Taking draws
+// the lines anew from the cards read last (`draw`); a search reads again (`load`). Under its search "New chat"
+// says who the user is, "as [persona]" with "Change" (`personaLine`).
+// A pick is told with the card's newest version. A chat that does not start says why in the window, which stays
+// open with what was taken; a failure of a card's line begins with the card's title.
 import { getCard, listCards, listPersonas } from "../api/client";
 import type { Persona } from "../api/generated/Persona";
 import type { CardSummary } from "../api/generated/CardSummary";
 import { el, latest, oneAtATime, searchField } from "../dom";
-import { dialog, menuOn, type MenuItem } from "../dialogs";
+import { dialog, fixedList, menuOn, type MenuItem } from "../dialogs";
 import { icon } from "../icons";
 import { cover } from "./library-actions";
 import { readList, type Asked, type Way } from "./list-screen";
 import { wording } from "../language/language";
 import { cardTitle } from "../card-title";
 import { comma } from "../format";
+import { fitText } from "../text-fit";
 
 /** What the list says when the library has no card. */
 const noCards = () => (wording("add-character-the-library-has-no"));
@@ -143,19 +142,19 @@ function cardLine(card: CardSummary, side: HTMLElement | string): HTMLElement {
     "li",
     { className: "row card-row item g-14 item-dlg" },
     cover(card.version_id, "cover-sm"),
-    el(
+    fitText(el(
       "div",
       { className: "row-text item-text" },
       el(
         "div",
         { className: "row-head flex ai-b g-8 wrap" },
-        el("span", { className: "row-title ttl" }, cardTitle(card.title)),
+        fitText(el("span", { className: "row-title ttl" }, cardTitle(card.title)), { lines: 1 }),
         names !== "" && names !== card.title && el("span", { className: "meta" }, wording("library-as", { names })),
         card.archived && el("span", { className: "meta" }, wording("add-character-archived")),
       ),
       // Its logline, one grey line, so that characters of like names are told apart.
-      card.excerpt && el("span", { className: "meta ellipsis" }, card.excerpt),
-    ),
+      card.excerpt && fitText(el("span", { className: "meta" }, card.excerpt), { lines: 1 }),
+    )),
     typeof side === "string" ? el("span", { className: "meta spent" }, side) : side,
   );
 }
@@ -168,7 +167,7 @@ function cardLine(card: CardSummary, side: HTMLElement | string): HTMLElement {
 function open(home: HTMLElement, as: Picking, cast: Member[], take?: (pick: CharacterPick) => void, start?: (picks: CharacterPick[]) => Promise<void>, line?: HTMLElement): HTMLDialogElement {
   const asked: Asked = { q: "", show: "all" };
   const notice = el("div", { className: "note" });
-  const list = el("ul", { className: "pick-list rows-plain" });
+  const list = fixedList(el("ul", { className: "pick-list rows-plain" }));
   const attempt = oneAtATime(notice);
   /** Taken for a chat of several, in the order taken. */
   const taken: CharacterPick[] = [];

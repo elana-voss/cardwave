@@ -15,8 +15,8 @@ mod types;
 mod view;
 
 pub use types::*;
-use view::{changed, messages_changed, told_chat, view, viewed};
-pub(in crate::api) use view::{name_itself, tell_activity};
+use view::{changed, messages_changed, view, viewed};
+pub(in crate::api) use view::{name_itself, tell_activity, told_chat};
 
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;

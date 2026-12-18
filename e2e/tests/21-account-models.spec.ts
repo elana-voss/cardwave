@@ -83,7 +83,7 @@ test("the settings begin with the chat model that is stored, and “Change” st
   await change(page).click();
   await expect(search(page)).toBeFocused();
   await expect(picker(page).locator(".kind-group")).toHaveText([HERE]);
-  await expect.poll(() => offered(page)).toEqual(["Reef-1", "tide-1", "tide-2"]);
+  await expect.poll(() => offered(page)).toEqual(["tide-1", "Reef-1", "tide-2"]); // the model in use first, the rest by name (fix 13b)
   expect(api.listed.slice(listed)).toContainEqual({ path: "/v1/models", key: `Bearer ${KEY}` });
   await expect(model(page, "tide-1")).toHaveAttribute("aria-selected", "true");
   // What is typed narrows the list; a line taken, "Use this model" stores it at once and tests it.
@@ -166,7 +166,7 @@ test("the background model's line says the chat model does that work until one i
   expect((await stored(request)).worker_model).toBeNull();
 });
 
-test("the lines Search and Voice open the picker of their kind too, whose “This computer” leads to the download, and a voice at a provider is chosen on the page Voices", async ({ page, request }) => {
+test("the lines Search and Voice open the picker of their kind too, whose “This computer” starts the download in the line, and a voice at a provider is chosen on the page Voices", async ({ page, request }) => {
   api.models(["tide-1", "tide-2"]);
   await store(request);
   await open(page);
@@ -178,13 +178,12 @@ test("the lines Search and Voice open the picker of their kind too, whose “Thi
   await model(page, "tide-2", "Search model").click();
   await use(page).click();
   await expect(says(page, "Search")).toHaveText(`tide-2 · ${HERE}`);
-  // Taken back to this computer, the download's dialog opens.
+  // Taken back to this computer, the download starts in the line, with no dialog.
   await button(page, "Change search").click();
   await picker(page, "Search model").getByRole("option", { name: /^bge-m3/ }).click();
   await use(page).click();
-  await expect(page.getByRole("dialog", { name: "Search" })).toBeVisible();
-  await page.getByRole("dialog", { name: "Search" }).getByRole("button", { name: "Close" }).click();
-  await expect(says(page, "Search")).toHaveText("Not set up");
+  await expect(says(page, "Search")).toHaveText(/^(Downloading \d+%|Ready · .+)$/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 
   // A provider's voice model leads to the page Voices, which lists that provider's voices; the stand-in lists none.
   await button(page, "Set up voice").click();

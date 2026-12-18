@@ -1,15 +1,16 @@
-// The menus and the windows over the page: `menu`, `menuOn`, `opener` (a button given a new one ends the old's listeners), `keepOpen` (a menu made anew while open), `contextMenu` and `menuAt` (one at a point), a line of one a
-// `MenuItem`, with `step` and `within` for the arrow keys and the window's edge; `dialog`, `formDialog` with "Save"
+// The menus and the windows over the page, closed on a press outside by the one rule `pressedOutside` (also the search panel and the two narrow-window sheets, each on what it lies over): `menu`, `menuOn`, `opener` (a button given a new one ends the old's listeners), `keepOpen` (a menu made anew while open), `contextMenu` and `menuAt` (one at a point, closed by `closeMenus` on a change of screen), `withoutBrowserMenu` (no browser menu on a right-click but in a text field), a line of one a
+// `MenuItem` (its label fitted by text-fit.ts: two lines, then "…"), with `step` and `within` for the arrow keys and the window's edge; `dialog`, `formDialog` with "Save"
 // or the word it is given, `folderDialog`, `sheet`, and `askFirst`, the question in a line's place (`askUnder`: under a list's line;
 // `menuDeleting`: a line's "…" whose last line asks so).
 //
 // Traps: a menu that would be cut off places itself in the window (`float`) and closes when the window changes
 // its size or what its button stands in scrolls it out of view (a scroll that keeps it in view takes the menu along); every other menu is kept inside the window as it opens and as the
-// window changes its size (`fit`); a dialog stands in its screen and goes with it.
+// window changes its size (`fitMenu`, `keepFitted`, also the view menu's); a dialog stands in its screen and goes with it.
 import { icon, type IconName } from "./icons";
-import { type Child, closeButton, el, noticeBox, oneAtATime } from "./dom";
+import { type Child, closeButton, el, noticeBox, oneAtATime, writtenIn } from "./dom";
 import { wording } from "./language/language";
 import { isOff } from "./off";
+import { fitText } from "./text-fit";
 
 /**
  * Moves the focus through `all` as an arrow key does: `down` to the next,
@@ -69,7 +70,7 @@ export function showLine(line: HTMLButtonElement, item: MenuItem): void {
   const sub = item.off ?? item.sub;
   let under = line.querySelector<HTMLElement>(".sub");
   if (sub && !under) {
-    under = el("span", { className: "sub" });
+    under = fitText(el("span", { className: "sub" }), { lines: 2 });
     line.replaceChildren(el("span", { className: "l1" }, ...Array.from(line.childNodes)), under);
     // The line's name is its label; the grey line under it describes it.
     line.ariaLabel = item.label;
@@ -89,7 +90,7 @@ export function showLine(line: HTMLButtonElement, item: MenuItem): void {
  * reads anew which lines cannot be picked (`off`), as that may have changed
  * since the menu was made, and puts the focus on the first line that can.
  */
-function menuItems(items: MenuItem[], shut: (back: boolean) => void): { list: HTMLElement; keys(event: KeyboardEvent): void; first(): void } {
+function menuItems(given: MenuItem[] | (() => MenuItem[]), shut: (back: boolean) => void): { list: HTMLElement; keys(event: KeyboardEvent): void; first(): void } {
   const pick = (item: MenuItem) => {
     // A line that cannot be picked leaves the menu as it is.
     if (item.off) return;
@@ -98,20 +99,33 @@ function menuItems(items: MenuItem[], shut: (back: boolean) => void): { list: HT
     shut(true);
     item.action();
   };
-  const lines = items.map((item) => {
-    const choice = item.chosen !== undefined;
-    const mark = item.chosen ? icon("check", 16) : item.picture ? el("img", { className: "menu-picture ico", width: 16, height: 16, src: item.picture, alt: "" }) : item.shape && icon(item.shape, 16);
-    const line = el(
-      "button",
-      { type: "button", className: [item.danger && "danger", item.narrow && "narrow-only"].filter(Boolean).join(" "), role: choice ? "menuitemradio" : "menuitem", onclick: () => pick(item) },
-      item.label,
-      mark,
-    );
-    if (choice) line.ariaChecked = String(item.chosen);
-    if (item.lang) line.lang = item.lang;
-    return line;
-  });
-  const rules = items.map((item, at) => ((item.group !== undefined || item.apart) && at > 0 ? el("hr") : null));
+  // Lines given as what makes them are made anew as the menu opens (`first`), of what holds then.
+  let items: MenuItem[] = [];
+  let lines: HTMLButtonElement[] = [];
+  let rules: (HTMLHRElement | null)[] = [];
+  const list = el("div", { className: "pop", role: "menu" });
+  const build = () => {
+    items = typeof given === "function" ? given() : given;
+    lines = items.map((item) => {
+      const choice = item.chosen !== undefined;
+      const mark = item.chosen ? icon("check", 16) : item.picture ? el("img", { className: "menu-picture ico", width: 16, height: 16, src: item.picture, alt: "" }) : item.shape && icon(item.shape, 16);
+      const line = el(
+        "button",
+        { type: "button", className: [item.danger && "danger", item.narrow && "narrow-only"].filter(Boolean).join(" "), role: choice ? "menuitemradio" : "menuitem", onclick: () => pick(item) },
+        // Through the module as every text: a name in the label (a character's) wraps, breaks a spaceless word and
+        // is cut by "…" after two lines, as the grey line under it, never pushing the drawing out of the menu.
+        fitText(el("span", null, item.label), { lines: 2 }),
+        mark,
+      );
+      if (choice) line.ariaChecked = String(item.chosen);
+      if (item.lang) line.lang = item.lang;
+      return line;
+    });
+    rules = items.map((item, at) => ((item.group !== undefined || item.apart) && at > 0 ? el("hr") : null));
+    const parted = items.flatMap((item, at) => [rules[at], item.group !== undefined && el("div", { className: item.groupNarrow ? "menu-group sec narrow-only" : "menu-group sec", role: "presentation" }, item.group), lines[at]]);
+    list.replaceChildren(...parted.filter((part): part is HTMLButtonElement | HTMLDivElement | HTMLHRElement => !!part));
+  };
+  build();
   // Greyed by `aria-disabled`, not by `disabled`: a press on a disabled button takes the focus out of the menu, which Escape would no longer close.
   // A rule stands only under a line that is there: lines hidden above it would leave it at the menu's top.
   const offs = () =>
@@ -122,8 +136,6 @@ function menuItems(items: MenuItem[], shut: (back: boolean) => void): { list: HT
       if (rule) rule.hidden = items.slice(0, at).every((item) => item.hidden);
     });
   offs();
-  const parted = items.flatMap((item, at) => [rules[at], item.group !== undefined && el("div", { className: item.groupNarrow ? "menu-group sec narrow-only" : "menu-group sec", role: "presentation" }, item.group), lines[at]]);
-  const list = el("div", { className: "pop", role: "menu" }, ...parted);
   /** The lines to pick from that the window shows: one of a narrow window alone is not there in a wide one. */
   const shown = () => lines.filter((line) => !isOff(line) && line.getClientRects().length > 0);
   const keys = (event: KeyboardEvent) => {
@@ -141,6 +153,7 @@ function menuItems(items: MenuItem[], shut: (back: boolean) => void): { list: HT
     list,
     keys,
     first: () => {
+      if (typeof given === "function") build();
       offs();
       shown()[0]?.focus();
     },
@@ -171,6 +184,15 @@ export function keepOpen(button: HTMLButtonElement): (again?: HTMLButtonElement)
 }
 
 /**
+ * The app's one rule for closing what is open: until `signal` ends, a press
+ * on `on` (the whole document when none) outside every node `inside` names
+ * (read at each press) calls `away`.
+ */
+export function pressedOutside(inside: () => Node[], away: () => void, signal: AbortSignal, on: Node = document): void {
+  on.addEventListener("pointerdown", (down) => !inside().some((node) => node.contains(down.target as Node)) && away(), { signal });
+}
+
+/**
  * A `button` with what it opens under it, `panel`: a press on the button
  * opens and closes it, and a press beside the two closes it. `opened` is told
  * each time it has opened.
@@ -182,9 +204,6 @@ export function opener(
 ): { node: HTMLElement; open(now: boolean): void } {
   closers.get(button)?.();
   const node = el("div", { className: "menu" }, button, panel);
-  const outside = (event: Event) => {
-    if (!node.contains(event.target as Node)) open(false);
-  };
   /** Ends what listens while it is open, so a closed one leaves nothing behind. */
   let listening: AbortController | null = null;
   function open(now: boolean): void {
@@ -192,7 +211,7 @@ export function opener(
     button.ariaExpanded = String(now);
     listening?.abort();
     listening = now ? new AbortController() : null;
-    if (listening) document.addEventListener("pointerdown", outside, { signal: listening.signal });
+    if (listening) pressedOutside(() => [node], () => open(false), listening.signal);
   }
   // A button given a new opener (its menus made anew) ends what the old one listens to.
   closers.set(button, () => {
@@ -219,26 +238,18 @@ const MENU_GAP = 6;
  * scrolls it out of view; a scroll that keeps it in view takes the menu along. A menu that stands in its page
  * has the page move as far as shows all of it.
  */
-export function menuOn(button: HTMLButtonElement, items: MenuItem[], float: boolean | "end" = false): HTMLElement {
+export function menuOn(button: HTMLButtonElement, items: MenuItem[] | (() => MenuItem[]), float: boolean | "end" = false): HTMLElement {
   button.ariaHasPopup = "menu";
   const { list, keys, first } = menuItems(items, (back) => {
     open(false);
     if (back) button.focus();
   });
   const { node, open } = opener(button, list, (shut) => {
-    if (!float) {
-      fit(list, true);
-      // It stays open as the window changes its size: kept inside it, the page moved to show it again.
-      const refit = () => {
-        fit(list, true);
-        list.scrollIntoView({ block: "nearest" });
-      };
-      window.addEventListener("resize", refit, { signal: shut });
-    }
+    if (!float) keepFitted(list, shut);
     if (float) {
       const follow = () => {
         const at = button.getBoundingClientRect();
-        place(list, float === "end" ? at.right - list.getBoundingClientRect().width : at.left, at.bottom + MENU_GAP);
+        place(list, float === "end" ? at.right - list.getBoundingClientRect().width : at.left, at.bottom + MENU_GAP, at.top - MENU_GAP);
       };
       follow();
       window.addEventListener("resize", () => open(false), { signal: shut });
@@ -268,7 +279,7 @@ const menuButton = (label: string, shape: IconName = "more", size?: number) =>
   el("button", { type: "button", className: "quiet icon btn btn-quiet btn-icon", ariaLabel: label }, icon(shape, size));
 
 /** A button named `label` that opens a list of actions under it: a "more" button, unless it is given another `shape` and `size`. */
-export function menu(label: string, items: MenuItem[], shape: IconName = "more", size?: number): HTMLElement {
+export function menu(label: string, items: MenuItem[] | (() => MenuItem[]), shape: IconName = "more", size?: number): HTMLElement {
   return menuOn(menuButton(label, shape, size), items);
 }
 
@@ -293,6 +304,15 @@ export function menuDeleting(label: string, items: MenuItem[], deleting: Deletin
 }
 
 /**
+ * Gives the list of a dialog the one fixed height (`.dlg-list`, app.css) all list dialogs share, so the window
+ * keeps the height it opens at whatever a search leaves in the list; the list scrolls within it.
+ */
+export function fixedList<T extends HTMLElement>(list: T): T {
+  list.classList.add("dlg-list");
+  return list;
+}
+
+/**
  * Opens a window over the page, named `title`: its name and the × that closes
  * it, over `content`. Escape closes it too, and so does a click beside it; the
  * focus then goes back to where it was. It stands in `home`, the screen it
@@ -311,12 +331,12 @@ export function dialog(home: HTMLElement, title: string, ...content: Child[]): H
 /**
  * Opens a [`dialog`] that is a form to save (`dialog.form-dialog > .form`):
  * `fields`, why it was not saved, and "Save" (or what `action` calls it) and
- * "Cancel". "Save" runs `save`, one at a time, which closes the dialog itself
+ * "Cancel" (or what `back` calls it). "Save" runs `save`, one at a time, which closes the dialog itself
  * once it has saved.
  */
-export function formDialog(home: HTMLElement, title: string, fields: Child[], save: () => Promise<void>, action = wording("common-save")): HTMLDialogElement {
+export function formDialog(home: HTMLElement, title: string, fields: Child[], save: () => Promise<void>, action = wording("common-save"), back = wording("common-cancel")): HTMLDialogElement {
   const failed = noticeBox();
-  const cancel = el("button", { type: "button", className: "btn btn-secondary" }, wording("common-cancel"));
+  const cancel = el("button", { type: "button", className: "btn btn-secondary" }, back);
   const buttons = [el("button", { type: "submit", className: "primary btn btn-primary" }, action), cancel];
   const form = el("form", { className: "dlg-body" }, ...fields, failed, el("div", { className: "flex g-8" }, ...buttons));
   const box = dialog(home, title, form);
@@ -424,7 +444,7 @@ export const within = (at: number, size: number, room: number) => Math.max(MENU_
  * Keeps a menu inside the window: never higher than the window, its lines scrolling in it (a long list, as the
  * languages); one `under` its button, which stands from its button's right edge, moved in from the window's left.
  */
-function fit(list: HTMLElement, under: boolean): void {
+export function fitMenu(list: HTMLElement, under: boolean): void {
   // Only one too high scrolls: scrolling clips what stands past the lines, as the focus ring of the first.
   list.style.maxHeight = "";
   list.style.overflowY = "";
@@ -440,6 +460,19 @@ function fit(list: HTMLElement, under: boolean): void {
   if (left < MENU_EDGE) list.style.right = `${left - MENU_EDGE}px`;
 }
 
+/**
+ * Fits a menu `under` its button as it opens (`fitMenu`), and again each time the window changes its size while it
+ * stays open, until `shut`: kept inside the window, the page moved to show it again.
+ */
+export function keepFitted(list: HTMLElement, shut: AbortSignal): void {
+  fitMenu(list, true);
+  const refit = () => {
+    fitMenu(list, true);
+    list.scrollIntoView({ block: "nearest" });
+  };
+  window.addEventListener("resize", refit, { signal: shut });
+}
+
 /** Whether any of `node` shows inside `area`, the window where it is null. */
 function inView(node: HTMLElement, area: DOMRect | null): boolean {
   const at = node.getBoundingClientRect();
@@ -447,12 +480,14 @@ function inView(node: HTMLElement, area: DOMRect | null): boolean {
   return at.bottom > top && at.top < bottom && at.right > left && at.left < right;
 }
 
-/** Puts a menu that stands in the window by itself where its corner is at `left` and `top`, or as near as leaves all of it inside the window. */
-function place(list: HTMLElement, left: number, top: number): void {
-  fit(list, false);
+/** Puts a menu that stands in the window by itself where its corner is at `left` and `top` (or its bottom edge at `above`, where `top` has no room), or as near as leaves all of it inside the window. */
+function place(list: HTMLElement, left: number, top: number, above?: number): void {
+  fitMenu(list, false);
   const { width, height } = list.getBoundingClientRect();
+  // A button too near the window's bottom for the menu under it has the menu above it, where that has room: kept inside the window it would cover its button.
+  const up = above !== undefined && top + height > innerHeight - MENU_EDGE && above - height >= MENU_EDGE;
   list.style.left = `${within(left, width, innerWidth)}px`;
-  list.style.top = `${within(top, height, innerHeight)}px`;
+  list.style.top = `${within(up ? above - height : top, height, innerHeight)}px`;
 }
 
 /**
@@ -469,18 +504,39 @@ export function contextMenu(node: HTMLElement, items: () => MenuItem[]): void {
 }
 
 /**
+ * Takes the browser's own menu (links, "More tools") away from a right-click anywhere on `doc`, except in a text
+ * field, which keeps the system's menu for cut, copy and paste. A menu of the app's (`contextMenu`) has been opened
+ * by then, and stays. Ends with `signal`.
+ */
+export function withoutBrowserMenu(doc: Document = document, signal?: AbortSignal): void {
+  doc.addEventListener("contextmenu", (event) => !writtenIn(event.target) && event.preventDefault(), { signal });
+}
+
+/** How to close each menu at a point that is open (`menuAt`). */
+const atPoint = new Set<() => void>();
+
+/** The screen changed (main.ts `drawn`: also back, forward and a tab switch, which fire no hashchange): every menu
+ *  at a point closes, its lines acting on the screen left. */
+export function closeMenus(): void {
+  for (const close of [...atPoint]) close();
+}
+
+/**
  * Opens `items` as a menu standing in the window by itself, its corner at `left` and `top` or as near as leaves
  * all of it inside the window, opened from `node` (where Escape, Tab and a line picked give the focus back); a
  * menu the pointer opened (`byPointer`) shows no focus ring on its first line. A click elsewhere, a scroll or a
- * change of screen closes it, which the signal it gives tells.
+ * change of screen (a hashchange, `closeMenus`) closes it, which the signal it gives tells.
  */
 export function menuAt(node: HTMLElement, items: MenuItem[], left: number, top: number, byPointer: boolean): AbortSignal {
   const open = new AbortController();
   const shut = (back: boolean) => {
     open.abort();
+    atPoint.delete(away);
     list.remove();
     if (back) node.focus();
   };
+  const away = () => shut(false);
+  atPoint.add(away);
   const { list, keys, first } = menuItems(items, () => shut(true));
   list.onkeydown = (down) => {
     list.classList.remove("by-pointer");
@@ -491,11 +547,8 @@ export function menuAt(node: HTMLElement, items: MenuItem[], left: number, top: 
   place(list, left, top);
   first();
 
-  const outside = (down: Event) => {
-    if (!list.contains(down.target as Node)) shut(false);
-  };
-  document.addEventListener("pointerdown", outside, { signal: open.signal });
-  document.addEventListener("scroll", () => shut(false), { signal: open.signal, capture: true });
-  window.addEventListener("hashchange", () => shut(false), { signal: open.signal });
+  pressedOutside(() => [list], away, open.signal);
+  document.addEventListener("scroll", away, { signal: open.signal, capture: true });
+  window.addEventListener("hashchange", away, { signal: open.signal });
   return open.signal;
 }

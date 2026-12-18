@@ -105,9 +105,11 @@
   color: var(--danger);
 }
 /* Between a phone and a wide window: a library row's hover actions lie over the end of its words instead of keeping
-   their 136 px, and a line of two buttons puts them under its words (from 600 px down app/narrow.css does too). */
+   their 136 px, as a layer over them (`z-index`), and a line of two buttons puts them under its words (from 600 px
+   down app/narrow.css does too). */
 @media (max-width: 1100px) {
   .card-row .reveal {
+    z-index: 1;
     position: absolute;
     right: 100%;
     top: 50%;

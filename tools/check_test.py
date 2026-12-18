@@ -41,28 +41,28 @@ def copied(folder: Path) -> Path:
 
 def test_a_crate_change_runs_the_whole_workspace_and_the_browser_tests():
     c = chosen("crates/cw-core/src/lib.rs")
-    assert c["server-tests"] == "cargo test --workspace --no-fail-fast", c
+    assert c["server-tests"] == "cargo nextest run --workspace --no-fail-fast", c
     assert c["browser-tests"].endswith("npm test"), c
     assert "audit" not in c, c
 
 
 def test_a_changed_test_program_alone_runs_only_that_program():
     c = chosen("crates/cw-chat/tests/memory_port.rs", "crates/cw-key/tests/no_secret_service.rs")
-    assert c["server-tests"] == "cargo test --workspace --no-fail-fast --test memory_port --test no_secret_service", c
+    assert c["server-tests"] == "cargo nextest run --workspace --no-fail-fast --test memory_port --test no_secret_service", c
     assert "clippy" in c and "browser-tests" not in c and "audit" not in c, c
 
 
 def test_a_module_of_a_folder_program_runs_that_program_and_common_runs_all():
     c = chosen("server/tests/server/api.rs", "server/tests/server/accounts.rs", "server/tests/anthropic/main.rs",
                "server/tests/logs.rs")
-    assert c["server-tests"] == "cargo test --workspace --no-fail-fast --test server --test anthropic --test logs", c
+    assert c["server-tests"] == "cargo nextest run --workspace --no-fail-fast --test server --test anthropic --test logs", c
     c = chosen("server/tests/server/api.rs", "server/tests/common/mod.rs")
-    assert c["server-tests"] == "cargo test --workspace --no-fail-fast", c
+    assert c["server-tests"] == "cargo nextest run --workspace --no-fail-fast", c
 
 
 def test_a_deleted_test_program_runs_the_whole_workspace():
     c = chosen("server/tests/no_such_program.rs")
-    assert c["server-tests"] == "cargo test --workspace --no-fail-fast", c
+    assert c["server-tests"] == "cargo nextest run --workspace --no-fail-fast", c
 
 
 def test_the_audit_runs_when_the_dependencies_changed():
@@ -83,7 +83,7 @@ def test_browser_specs_alone_run_only_those():
 
 def test_all_runs_everything():
     c = chosen("web/src/account.test.ts", ALL="1")
-    assert c["server-tests"] == "cargo test --workspace --no-fail-fast" and "audit" in c, c
+    assert c["server-tests"] == "cargo nextest run --workspace --no-fail-fast" and "audit" in c, c
     assert c["ui-tests"] == "npm test" and c["browser-tests"].endswith("npm test"), c
 
 

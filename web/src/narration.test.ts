@@ -20,7 +20,7 @@ test("a text is shown as its paragraphs, narration in italics, and reads back as
 test("each mark as its element, speech in a span with its quotation marks, quotation blocks in a blockquote", () => {
   const holder = document.createElement("div");
   holder.append(...narrated('*a* **b** "c" <u>d</u> `e`\n> *f*\ng'));
-  expect(holder.innerHTML).toBe('<p><em>a</em> <strong>b</strong> <span class="speech">"c"</span> <u>d</u> <code>e</code></p>\n<blockquote><p><em>f</em></p></blockquote>\n<p>g</p>');
+  expect(holder.innerHTML).toBe('<p class="fit fit-keep" data-paragraph="0"><em>a</em> <strong>b</strong> <span class="speech">"c"</span> <u>d</u> <code>e</code></p>\n<blockquote data-paragraph="0"><p class="fit fit-keep"><em>f</em></p></blockquote>\n<p class="fit fit-keep" data-paragraph="0">g</p>');
 });
 
 test("narration does not reach from one paragraph into the next", () => {
@@ -40,6 +40,17 @@ test("a text without words shows nothing", () => {
   expect(narrated("")).toEqual([]);
   expect(narrated("\n\n")).toEqual([]);
   expect(narrated(" \n \n ", true)).toEqual([]);
+});
+
+test("a line's end is followed by a span.para for the chat's half-line gap, and a paragraph after an empty line is marked", () => {
+  const holder = document.createElement("div");
+  holder.append(...narrated("one\n*two\nthree*\n\nfour"));
+  const [first, second] = holder.querySelectorAll("p");
+  expect(first.querySelectorAll(".para")).toHaveLength(2);
+  expect(first.querySelectorAll("em > .para")).toHaveLength(1);
+  expect(first.classList.contains("after-blank")).toBe(false);
+  expect(second.classList.contains("after-blank")).toBe(true);
+  expect(holder.textContent).toBe("one\ntwo\nthree\n\nfour");
 });
 
 test("a paragraph without words is left out, and one before it stays ended", () => {
@@ -114,9 +125,9 @@ test("while pictures from the web are off, one from another address is held back
 test("a quotation block without words is left out, and the block before it is the one being written", () => {
   const holder = document.createElement("div");
   holder.append(...narrated("one\n\n>"));
-  expect(holder.innerHTML).toBe("<p>one</p>");
+  expect(holder.innerHTML).toBe('<p class="fit fit-keep" data-paragraph="0">one</p>');
   holder.replaceChildren(...narrated("*one\n>", true));
-  expect(holder.innerHTML).toBe("<p><em>one</em></p>");
+  expect(holder.innerHTML).toBe('<p class="fit fit-keep" data-paragraph="0"><em>one</em></p>');
 });
 
 test("a press on the warning of a picture held back inside a link does not open the link's site", () => {

@@ -552,7 +552,7 @@ mod tests {
     /// The routes that take `Owner` which a program may still call: each
     /// answers this computer's account and changes neither who is served nor
     /// what is asked first.
-    const OWNER_OPEN: [&str; 18] = [
+    const OWNER_OPEN: [&str; 19] = [
         // What the user reads in Settings, changing nothing.
         "get_network",
         "get_mcp_settings",
@@ -570,6 +570,7 @@ mod tests {
         "delete_search",
         "delete_search_download",
         "post_search_download",
+        "delete_voice",
         "delete_voice_download",
         "post_voice_download",
         "delete_voice_languages_id",

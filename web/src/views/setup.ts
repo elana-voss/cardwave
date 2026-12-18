@@ -14,6 +14,7 @@
 import { wording } from "../language/language";
 import { account } from "../account";
 import { el, newest, noticeBox, oneAtATime, type View } from "../dom";
+import { fitText } from "../text-fit";
 import logo from "../logo.png";
 import { modelTest, models } from "../models/provider-form";
 import { cardsStep } from "../setup/cards-step";
@@ -27,7 +28,7 @@ import { thisComputerLine } from "../setup/this-computer";
 
 /** `back` is the address the app opens at after first run: the screen the user came from. */
 export function setupView(back: string): View {
-  const head = { where: el("span", { className: "meta setup-where" }), title: el("h1", { className: "card-title-narrow" }), about: el("p", { className: "m0 c-grey" }) };
+  const head = { where: fitText(el("span", { className: "meta setup-where" }), { lines: 2 }), title: el("h1", { className: "card-title-narrow" }), about: el("p", { className: "m0 c-grey" }) };
   const first = keyStep(
     (next) => toModels(s, next),
     () => show(s),
@@ -113,17 +114,21 @@ export function setupView(back: string): View {
       () => false,
     ),
   );
+  return { node, ...downloadsWatch(s) };
+}
+
+/** The view's answers to the server's events: the search model's and the voice's states read anew. */
+function downloadsWatch(s: Setup): Pick<View, "onEvent" | "onConnected"> {
   return {
-    node: node,
     onEvent: (event) => {
-      if (event.type === "search") choice.search.read();
-      if (event.type === "voice") choice.voice.read();
-      if ((event.type === "search" || event.type === "voice") && s.step === 4) third.read();
+      if (event.type === "search") s.choice.search.read();
+      if (event.type === "voice") s.choice.voice.read();
+      if ((event.type === "search" || event.type === "voice") && s.step === 4) s.third.read();
     },
     onConnected: () => {
-      choice.search.read();
-      choice.voice.read();
-      if (s.step === 4) third.read();
+      s.choice.search.read();
+      s.choice.voice.read();
+      if (s.step === 4) s.third.read();
     },
   };
 }

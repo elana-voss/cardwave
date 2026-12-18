@@ -1,7 +1,8 @@
 // The title bar, `#titlebar` (boards "Tabs · the tab bar" and "Tabs · all tabs"; docs/design.md "Tabs and
 // search"): 36 px over the page, in the desktop app and in a browser; styles.css takes it away in a browser at
 // 600 px and leaves the desktop app's window there its name and buttons alone. In it: the app's small name, which
-// styles.css shows while the rail is folded; the tabs (tabs.ts), as many as `fit` lets show, the tab in view
+// styles.css shows while the rail is folded; the back and forward arrows (the tab's own pages, tabs.ts `travel`; none in
+// a window of one page); the tabs (tabs.ts), as many as `fit` lets show, the tab in view
 // always among them (it moves to the last place shown); "+"; the empty room, at least `ROOM_LEAST`, which moves
 // the desktop window and maximizes it on a double-click; the chevron's menu "All tabs"; the eye, the view menu
 // (view-menu.ts); the magnifier (search-panel.ts); the desktop window's
@@ -15,6 +16,7 @@
 import { pictureOr } from "../art";
 import { el } from "../dom";
 import { opener, step } from "../dialogs";
+import { setOff } from "../off";
 import { desktop, inDesktop } from "../desktop";
 import { icon, type IconName } from "../icons";
 import logo from "../logo.png";
@@ -22,6 +24,7 @@ import { searchButton } from "./search-panel";
 import { viewButton } from "./view-menu";
 import { fit, type Tab, type Tabs } from "./tabs";
 import { onLanguage, wording } from "../language/language";
+import { fitText } from "../text-fit";
 
 /** The least of the empty room beside "+", in pixels, and how far a tab is moved before it is dragged. */
 const ROOM_LEAST = 48;
@@ -93,7 +96,7 @@ function allTabs(tabs: Tabs): { node: HTMLElement; redraw(): void; close(): void
   const draw = () =>
     list.replaceChildren(
       ...tabs.list.map((t) => {
-        const line = el("div", { className: "tl", role: "menuitem", ariaCurrent: String(t === tabs.now()), tabIndex: -1, title: t.title }, round(t), el("span", { className: "tt" }, t.title), closer(tabs, t));
+        const line = el("div", { className: "tl", role: "menuitem", ariaCurrent: String(t === tabs.now()), tabIndex: -1, title: t.title }, round(t), fitText(el("span", { className: "tt" }, t.title), { lines: 1 }), closer(tabs, t));
         line.onclick = () => {
           all.open(false);
           tabs.show(t);
@@ -158,6 +161,20 @@ function draggable(node: HTMLElement, click: () => void, place: (x: number) => v
   };
 }
 
+/** The back and forward arrows of the title bar, and `arrowed`, which dims the one with no page to go to. */
+function navArrows(tabs: Tabs) {
+  const back = quiet(wording("nav-back"), wording("nav-back"), "left");
+  const forward = quiet(wording("nav-forward"), wording("nav-forward"), "right");
+  back.onclick = () => void tabs.travel(-1);
+  forward.onclick = () => void tabs.travel(1);
+  const arrows = el("div", { className: "nav-arrows" }, back, forward);
+  const arrowed = () => {
+    setOff(back, tabs.can(-1) ? null : wording("nav-back-none"));
+    setOff(forward, tabs.can(1) ? null : wording("nav-forward-none"));
+  };
+  return { arrows, back, forward, arrowed };
+}
+
 /** Makes the title bar for `tabs`; `alone` for a window of one page. */
 export function makeTitleBar(tabs: Tabs, alone = false): TitleBar {
   const bar = document.querySelector<HTMLElement>("#titlebar")!;
@@ -174,7 +191,8 @@ export function makeTitleBar(tabs: Tabs, alone = false): TitleBar {
   const view = viewButton("btn btn-quiet btn-icon btn-sm btn-bar", () => tabs.now().view);
   const search = searchButton("btn btn-quiet btn-icon btn-sm btn-bar");
   const buttons = desktopped ? windowButtons() : null;
-  bar.replaceChildren(name, strip, plus, el("div", { className: "tab-drag" }), el("div", { className: "wtabs" }, all.node, view, search), buttons ?? "");
+  const { arrows, back, forward, arrowed } = navArrows(tabs);
+  bar.replaceChildren(name, ...(alone ? [] : [arrows]), strip, plus, el("div", { className: "tab-drag" }), el("div", { className: "wtabs" }, all.node, view, search), buttons ?? "");
   bar.classList.toggle("alone", alone);
   bar.hidden = false;
   if (desktopped) {
@@ -187,7 +205,7 @@ export function makeTitleBar(tabs: Tabs, alone = false): TitleBar {
   /** A tab in the bar, `width` wide: a click shows it, a middle-click closes it, and it is dragged to another place. */
   function tabNode(t: Tab, width: number): HTMLElement {
     const now = t === tabs.now();
-    const node = el("div", { className: "wtab", role: "tab", ariaSelected: String(now), tabIndex: 0, title: t.title }, round(t), el("span", { className: "tt" }, t.title), closer(tabs, t));
+    const node = el("div", { className: "wtab", role: "tab", ariaSelected: String(now), tabIndex: 0, title: t.title }, round(t), fitText(el("span", { className: "tt" }, t.title), { lines: 1 }), closer(tabs, t));
     node.style.width = `${width}px`;
     clickedByKeys(node);
     node.onmousedown = (event) => event.button === 1 && event.preventDefault();
@@ -231,8 +249,15 @@ export function makeTitleBar(tabs: Tabs, alone = false): TitleBar {
     all.redraw();
   }
 
+  tabs.watch(arrowed);
+  arrowed();
   tabs.watch(draw);
   onLanguage(() => {
+    setOff(back, null);
+    setOff(forward, null);
+    back.ariaLabel = back.title = wording("nav-back");
+    forward.ariaLabel = forward.title = wording("nav-forward");
+    arrowed();
     called.textContent = wording("app-name");
     strip.ariaLabel = wording("tabs");
     plus.ariaLabel = wording("tab-new");

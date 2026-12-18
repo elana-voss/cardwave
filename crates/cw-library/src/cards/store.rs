@@ -214,6 +214,7 @@ fn store(
         title,
         warnings,
         lorebooks: lorebooks::brought(&document),
+        html: cw_ccv4::edit::html::holds(&document),
     })
 }
 

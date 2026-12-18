@@ -17,11 +17,13 @@ let api: FakeProvider;
 let mira = 0;
 
 const entryField = (page: Page, name: string) => page.locator(".entry-form").getByLabel(name, { exact: true });
-const content = (page: Page) => page.getByRole("region", { name: "Content" }).locator(".tb-body");
+const content = (page: Page) => page.getByRole("region", { name: "Content" }).locator(".tb-body textarea");
 
 /** Names the new entry open in the editor, gives it one keyword and its words. */
 async function writeEntry(page: Page, name: string, keyword: string, words: string): Promise<void> {
   const named = page.locator(".entry-form .edit-head h2").getByRole("textbox", { name: "Entry name" });
+  // The column of the entry in view is drawn anew for the new one a moment after the press: its box is the one asking for a name.
+  await expect(named).toHaveAttribute("placeholder", "Name the entry");
   await named.fill(name);
   await named.press("Enter");
   await expect(toastText(page)).toHaveText("Entry added.");
@@ -35,7 +37,7 @@ async function setContent(page: Page, words: string): Promise<void> {
   await content(page).click();
   await page.getByRole("textbox", { name: "Content" }).fill(words);
   await page.getByRole("textbox", { name: "Content" }).press("Escape");
-  await expect(content(page)).toHaveText(words);
+  await expect(content(page)).toHaveValue(words);
 }
 
 test.beforeAll(async ({ request }) => {

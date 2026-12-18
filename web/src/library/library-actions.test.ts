@@ -1,10 +1,11 @@
 // Tested here: a card's picture in a list line stands as a plain grey box where the card has no art (`cover`); a line of the
-// Character page's own comes first under the rule of its menu (`cardItems`).
+// Character page's own comes first under the rule of its menu (`cardItems`); a Delete's notice goes along to the
+// page its change left for, and only then (`undoable`).
 import { expect, test } from "vitest";
-import { el } from "../dom";
+import { clearNotice, el, toast } from "../dom";
 import { useLanguage } from "../language/language";
 import type { CardSummary } from "../api/generated/CardSummary";
-import { cardItems, cover } from "./library-actions";
+import { cardItems, cover, undoable } from "./library-actions";
 
 test("a card without a picture shows a plain box in its list line, the size of a picture, not an empty gap", () => {
   const line = el("li");
@@ -27,4 +28,17 @@ test("the Character page's own line is the first of the group under the rule, wh
     ["Archive", false],
     ["Move to Trash", true],
   ]);
+});
+
+test("a Delete's notice and its Undo go along to the page its change left for, and only then", async () => {
+  useLanguage("en");
+  const run = async (action: () => Promise<void>) => action();
+  document.body.append(el("div", { id: "toast" }));
+  for (const left of [true, false]) {
+    await undoable("Mira", run, async () => left)({ trashed: true }, { trashed: false }, "trashed");
+    // The change of page its change made.
+    clearNotice();
+    expect(toast().textContent).toBe(left ? "“Mira” moved to Trash.Undo" : "");
+    clearNotice();
+  }
 });

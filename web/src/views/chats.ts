@@ -7,9 +7,8 @@
 // (`picture`), and a card without art has the chat's drawing in a grey box there. The page has the class
 // `chats`, which has the library's rules for a toolbar and a narrow row in styles.css. While nothing exists, no
 // chat and no card, the page is the fresh start (create.ts) under its bar, without the search or Sort; a new chat is begun from Create. A
-// chat started, changed, written in or put in the Trash in another window has the list read anew. A wide
-// window's line shows, while pointed at, a bin before its menu, which moves the chat to the Trash as the menu's
-// Delete does, with Undo in the notice. A line's activity mark stands left of its date; ../chat/activity.ts sets
+// chat started, changed, written in or put in the Trash in another window has the list read anew. Delete, in the
+// line's menu, moves the chat to the Trash, with Undo in the notice. A line's activity mark stands left of its date; ../chat/activity.ts sets
 // it in place at each change of the chat's activity, as a list drawn anew would close a row's open menu and lose
 // the focus. "Select", before Sort, picks several chats to archive or move to the Trash (../library/picking.ts): a line
 // has a box then, and leads nowhere. Only the chats in and near the view are drawn (../windowed.ts).
@@ -31,6 +30,7 @@ import { wording } from "../language/language";
 import { windowed } from "../windowed";
 import { cardTitle } from "../card-title";
 import { comma } from "../format";
+import { fitText } from "../text-fit";
 
 /** What the list was last asked for. Kept while the app runs, so coming back shows the same list. */
 const asked: { q: string; show: Show; sort: ChatSort } = { q: "", show: "all", sort: "last_written" };
@@ -73,7 +73,7 @@ function chatLine(chat: ChatSummary, parts: LineParts): HTMLElement {
     "li",
     { className: "item row item-roomy ai-s rel card-row" },
     chat.names.length ? picture(chat.cards[0]?.version_id) : el("span", { className: "icover cover" }, icon("robot")),
-    el(
+    fitText(el(
       "div",
       { className: "item-text item-text-spaced" },
       el(
@@ -85,8 +85,8 @@ function chatLine(chat: ChatSummary, parts: LineParts): HTMLElement {
         chat.archived && el("span", { className: "meta" }, wording("add-character-archived")),
       ),
       both && el("span", { className: "meta narrow-only" }, both),
-      chat.excerpt && el("p", { className: "excerpt two-lines" }, chat.excerpt),
-    ),
+      chat.excerpt && fitText(el("p", { className: "excerpt" }, chat.excerpt), { lines: 2 }),
+    )),
     el("div", { className: "flex ai-c g-4 f-none rel" }, reveal, marked, when, star, go),
   );
 }
@@ -152,9 +152,8 @@ export function chatsView(open: (address: string) => View | null): View {
     const both = [withThem, fromThem].filter(Boolean).join(" · ");
     const remove = deleteLine(put);
     const items = (): MenuItem[] => [archiveLine(chat.archived, put), exportChatLine(chat.id, wording("library-actions-quoted", { name: title }), act), remove];
-    const bin = el("button", { type: "button", className: "btn btn-quiet btn-icon", ariaLabel: wording("card-box-move-to-trash"), title: wording("card-box-move-to-trash"), onclick: () => remove.action() }, icon("trash", 18));
     // Without an address while picking, it leads nowhere and is no tab stop.
-    const link = el("a", { className: "row-title ttl ink-link row-link", ...(!many && { href: `#/chats/${chat.id}` }) }, title);
+    const link = fitText(el("a", { className: "row-title ttl ink-link row-link", ...(!many && { href: `#/chats/${chat.id}` }) }, title), { lines: 1 });
     // The chat's menu, on a right-click too: a narrow window's row has no "…".
     if (!many) contextMenu(link, items);
     // A favourite's star is only a mark while picking, another's keeps its place unseen (library.css).
@@ -167,7 +166,7 @@ export function chatsView(open: (address: string) => View | null): View {
       withThem,
       fromThem,
       both,
-      reveal: !many && el("div", { className: "reveal flex g-4 wide-only" }, bin, menu(wording("common-more"), items())),
+      reveal: !many && el("div", { className: "reveal flex g-4 wide-only" }, menu(wording("common-more"), items())),
       marked,
       when,
       star,

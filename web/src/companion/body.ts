@@ -347,10 +347,11 @@ export function shaking(samples: Sample[], now: number): boolean {
   return turns >= TURNS;
 }
 
-/** The hand's speed over its last tenth of a second, in pixels a second: what a release throws the body with. */
+/** The hand's speed over its last tenth of a second, in pixels a second (the last two moves where none came within it): what a release throws the body with. */
 export function throwOf(samples: Sample[]): { vx: number; vy: number } {
   const last = samples[samples.length - 1];
-  const first = samples.find((sample) => sample.at >= (last?.at ?? 0) - 100);
+  // Where the page is slow and no move came in the tenth before the last, the move before it counts.
+  const first = samples.find((sample) => sample.at >= (last?.at ?? 0) - 100 && sample !== last) ?? samples[samples.length - 2];
   if (!last || !first || last.at === first.at) return { vx: 0, vy: 0 };
   const seconds = (last.at - first.at) / 1000;
   return { vx: (last.x - first.x) / seconds, vy: (last.y - first.y) / seconds };

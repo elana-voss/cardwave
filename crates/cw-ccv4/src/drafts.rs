@@ -9,7 +9,7 @@
 //! back into its card): words the history already ends in get no draft again.
 //!
 //! Beyond the spec, a draft says what made it in `made`: "imported", "edited",
-//! "restored", "translated" or the AI tool's key (`made_by`). An imported pin's
+//! "restored", "translated", "html-removed" or the AI tool's key (`made_by`). An imported pin's
 //! text is edited in the pinned draft (edit.rs; [`record`] says how). A new
 //! revision goes into [`FILE`], one a card brought stays where it stands (an
 //! ID is in one file only). [`list`] is a text's "Earlier drafts".
@@ -33,12 +33,14 @@ pub const IMPORTED: &str = "imported";
 pub const EDITED: &str = "edited";
 pub const RESTORED: &str = "restored";
 pub const TRANSLATED: &str = "translated";
+/// The HTML of an imported card removed (`edit::html`), at the user's word on import.
+pub const HTML_REMOVED: &str = "html-removed";
 
 /// Whether an edit's drafts may be made by `made`: the user, an earlier draft
 /// gone back to, or an AI tool, by its key ([`AiTool`]; Translate… as
 /// [`TRANSLATED`]).
 pub fn made_by(made: &str) -> bool {
-    [EDITED, RESTORED, TRANSLATED].contains(&made)
+    [EDITED, RESTORED, TRANSLATED, HTML_REMOVED].contains(&made)
         || serde_json::from_value::<AiTool>(made.into()).is_ok()
 }
 
@@ -84,7 +86,7 @@ pub struct TextDrafts {
 }
 
 /// Every text block of a card as it reads (pins applied), by its reference.
-fn texts(document: &Document) -> BTreeMap<String, &Table> {
+pub(crate) fn texts(document: &Document) -> BTreeMap<String, &Table> {
     let mut texts = BTreeMap::new();
     for (kind, elements) in &document.root {
         if kind == "revision" || kind == "session" || kind == "user-state" {

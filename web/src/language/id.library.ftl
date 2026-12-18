@@ -99,8 +99,8 @@ card-texts-greeting-deleted-earlier-versions = Pesan pertama dihapus. Versi sebe
 card-texts-first-message = Pesan pertama
 card-texts-delete-this-greeting = Hapus pesan pertama ini
 card-texts-start-with-this-greeting = Mulai chat dengan pesan ini
-card-texts-talkativeness = Seberapa sering bicara di chat grup
-card-texts-talkativeness-in-percent-from = Seberapa sering bicara di chat grup, dalam persen, dari 0 sampai 100
+card-texts-talkativeness = Keaktifan bicara
+card-texts-talkativeness-in-percent-from = Keaktifan bicara, dalam persen, dari 0 sampai 100
 card-texts-creator-notes = Catatan pembuat
 
 ## card-tools (card/card-tools.ts)
@@ -144,6 +144,15 @@ card-folder-use = Pakai folder ini
 ## importing (library/importing.ts)
 
 importing-imported = Diimpor
+importing-html-title = Hapus HTML?
+importing-html-cards = { $count ->
+    [1] Satu kartu yang kamu impor berisi HTML.
+   *[other] { $count } kartu yang kamu impor berisi HTML.
+}
+importing-html-kept = Menghapusnya membuang tag dan komentar serta mempertahankan kata-katanya. Versi kartu yang lebih lama tetap menyimpan HTML.
+importing-html-remove = Hapus HTML
+importing-html-keep = Pertahankan
+importing-html-failed = HTML tidak dapat dihapus dari: { $cards }. { $reason }
 importing-importing-cards = Mengimpor kartu
 
 ## library-actions (library/library-actions.ts)
@@ -238,14 +247,18 @@ lorebook-entry-more-settings = Pengaturan lain
 
 character-showcase = Etalase
 character-details = Rincian
-character-about = Tentang
-character-by = oleh{ " " }
 character-facts = Fakta
-character-tags-separated-by-commas = Tag, dipisahkan koma
-character-add-tags = Tambah tag
+character-fields = Kolom
+character-show-fields = Tampilkan kolom
+character-hide-fields = Sembunyikan kolom
+character-tag = Tag
+character-remove-tag = Hapus tag {$tag}
+character-add-tag = Tambah tag
+character-tags-more = +{ $count } lagi
 character-new-chat-needs = Tulis nama dan pesan pertama untuk memulai chat
 character-saved = Tersimpan
 character-name-in-the-chat = Nama di chat
+character-name-line = Nama di chat: { $name }
 character-name = karakter dalam judul
 character-creator = Pembuat
 character-add-creator = Tambah pembuat
@@ -478,9 +491,7 @@ character-rating-sfw = Untuk semua
 character-rating-suggestive = Sugestif
 character-rating-nsfw = Untuk dewasa
 character-rating-nsfw-extreme = Untuk dewasa, ekstrem
-character-as = Memerankan { $name }
 character-by-2 = oleh { $creator }
-character-as-2 = Memerankan{ " " }
 character-tokens = { $count ->
    *[other] { $shown } token
 }
@@ -489,7 +500,7 @@ character-tokens = { $count ->
 
 card-page-scenario = Skenario
 card-page-instructions-for-the-ai = Instruksi untuk AI
-card-page-instructions-after-the-chat = Instruksi setelah pesan terbaru
+card-page-instructions-after-the-chat = Instruksi penutup
 card-page-the-description = siapa karakter ini: penampilan, masa lalu, keadaan
 card-page-the-personality = cara karakter berpikir, bicara, dan bertindak
 card-page-the-scenario = di mana dan kapan chat dimulai
@@ -545,6 +556,7 @@ card-text-what-should-change = Apa yang sebaiknya diubah?
 card-text-edited-by-you = Diedit olehmu
 card-text-restored = Dipulihkan
 card-text-translated = Diterjemahkan
+card-text-html-removed = HTML dihapus
 
 ## card-texts (card/card-texts.ts)
 
@@ -679,7 +691,7 @@ prompts-couldnt-load = Prompt kamu tidak dapat dimuat.
 prompts-search = Cari prompt
 prompts-name-or-entry = Nama atau entri
 prompts-prefer-prompt = Utamakan instruksi kartu untuk AI
-prompts-prefer-instructions = Utamakan instruksi kartu setelah pesan terbaru
+prompts-prefer-instructions = Utamakan instruksi penutup kartu
 prompts-prefer-hint = Jika kartu memilikinya, itu menggantikan milik prompt
 prompts-came = { $count ->
    *[other] { $count } entri · { $on } aktif
@@ -696,7 +708,6 @@ prompt-new-entry = Entri baru
 prompt-find-entry = Cari entri
 prompt-no-entry-found = Tidak ada entri yang cocok
 prompt-head-entry = Entri, sesuai urutan AI membacanya
-prompt-head-on = Aktif
 prompt-on = Aktif
 prompt-off = Nonaktif
 prompt-drag = Seret untuk memindahkan
@@ -705,11 +716,12 @@ prompt-default-line = Default tidak bisa diubah. Duplikat untuk membuat milikmu 
 prompt-name = Nama prompt
 prompt-rename = Ganti nama
 prompt-gone = Prompt ini sudah tidak ada.
+prompt-entry-gone = Entri ini dihapus di tempat lain, jadi perubahanmu tidak disimpan.
 prompt-entry-name = Nama entri
 prompt-entry-menu = Menu entri
 prompt-delete-entry = Hapus entri
 prompt-main = Instruksi untuk AI
-prompt-post-history = Instruksi setelah pesan terbaru
+prompt-post-history = Instruksi penutup
 prompt-special-about = Setiap prompt memilikinya; bisa dikosongkan dan dinonaktifkan, tidak dihapus.
 prompt-role-system = Sistem
 prompt-role-user = Kamu
@@ -726,9 +738,9 @@ prompt-empty = Kosong · AI tidak diberi apa pun di sini
 prompt-empty-special = Kosong · AI tidak diberi apa pun di sini, kecuali kartu punya instruksi sendiri
 prompt-card-may-replace = Kartu boleh menggantikan ini
 prompt-may-replace-main = Instruksi kartu sendiri untuk AI menggantikan teks ini, selama “Utamakan instruksi kartu untuk AI” aktif
-prompt-may-replace-post = Instruksi kartu sendiri setelah pesan terbaru menggantikan teks ini, selama “Utamakan instruksi kartu setelah pesan terbaru” aktif
+prompt-may-replace-post = Instruksi penutup kartu sendiri menggantikan teks ini, selama “Utamakan instruksi penutup kartu” aktif
 prompt-off-main = Nonaktif untuk setiap prompt: “Utamakan instruksi kartu untuk AI” nonaktif
-prompt-off-post = Nonaktif untuk setiap prompt: “Utamakan instruksi kartu setelah pesan terbaru” nonaktif
+prompt-off-post = Nonaktif untuk setiap prompt: “Utamakan instruksi penutup kartu” nonaktif
 prompt-from-card = Dari kartu
 prompt-from-persona = Dari persona kamu
 prompt-from-lorebooks = Dari lorebook

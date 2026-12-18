@@ -1,5 +1,5 @@
 // What is written how: a moment (`ago`, `daysLeft`, `day`, `dayMonth`, `dayAt`, `moment`, `dateTime`, `clock`, a day `DAY_MS`), a number
-// (`count`, `decimal`), a file's size (`bytes`), a folder's long path cut in the middle (`folderShort`), the comma in a row of names (`comma`), names joined with "and" (`names`), the first sign of a name (`initialOf`), a first letter in upper case (`capital`), and a code name as words
+// (`count`, `decimal`), a file's size (`bytes`), the comma in a row of names (`comma`), names joined with "and" (`names`), the first sign of a name (`initialOf`), a first letter in upper case (`capital`), and a code name as words
 // (`spoken`). Every date and number the UI shows is written here, in the language in use (`written`): English in the
 // forms the boards draw, each its own ("12 Oct", "Oct 12, 2026, 9:10 PM"), never the computer's.
 import { capital, language, wording } from "./language/language";
@@ -92,16 +92,6 @@ export const clock = (at: number) => new Date(at).toLocaleTimeString(written("en
 /** When a coding task began, as its board writes it: "Jan 1, 2026, 12:00 PM". */
 export const dateTime = (at: number) =>
   new Date(at).toLocaleString(written("en-US"), { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
-
-/** A folder's path with its start and its own name and the middle cut ("C:\\Users\\…\\Documents"), where it has more than four parts. */
-export function folderShort(path: string): string {
-  // A start of separators ("/", a share's "\\\\") is kept whole; one at the end is no part.
-  const lead = /^[\\/]*/.exec(path)![0];
-  const parts = path.slice(lead.length).split(/[\\/]+/).filter(Boolean);
-  if (parts.length + (lead ? 1 : 0) <= 4) return path;
-  const sign = path.includes("\\") ? "\\" : "/";
-  return lead + [...parts.slice(0, lead ? 1 : 2), "…", parts[parts.length - 1]].join(sign);
-}
 
 /** A reason or failure put inside a sentence of the app's ("The test failed: { $failed }. Check …"): its own full stop dropped, an ellipsis kept. */
 export const clause = (text: string) => text.replace(/(?<!\.)\.\s*$/, "");

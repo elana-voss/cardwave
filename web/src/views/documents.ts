@@ -19,6 +19,7 @@ import { emptyLine, pageTitle } from "../library/list-screen";
 import { wording } from "../language/language";
 import { cardTitle } from "../card-title";
 import { documentKind } from "../library/library-actions";
+import { fitText } from "../text-fit";
 
 /** What the list was last searched for. Kept while the app runs. */
 const asked = { q: "" };
@@ -124,7 +125,7 @@ export function documentsView(): View {
       "li",
       { className: "item row item-roomy ai-s document-row" },
       el("span", { className: "icover icover-sq" }, icon("document")),
-      el("div", { className: "item-text item-text-spaced" }, el("span", { className: "medium" }, shownName(document.name)), el("span", { className: "meta" }, ...about(document, owner))),
+      fitText(el("div", { className: "item-text item-text-spaced" }, fitText(el("span", { className: "medium" }, shownName(document.name)), { lines: 1 }), fitText(el("span", { className: "meta" }, ...about(document, owner)), { lines: 1 }))),
       el("div", { className: "reveal flex" }, menu(wording("common-more"), [{ label: wording("common-delete"), shape: "trash", danger: true, action: () => void remove() }])),
     );
   }

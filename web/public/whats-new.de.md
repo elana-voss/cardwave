@@ -1,3 +1,17 @@
+# 0.5.1
+
+Korrekturen für Fehler, die nach 0.5.0 gefunden wurden.
+
+- „App-Design“ und „Farben der Chatnachrichten“ im Menü Ansicht bleiben auch in einem schmalen Fenster ganz sichtbar.
+- Führen Zurück oder Vorwärts zu einer Karte, einem Lorebook oder einem Chat, den ein anderer Tab zeigt, wechselt Cardwave zu diesem Tab.
+- Ein Rechtsklick-Menü schließt sich, wenn du zurück oder vorwärts gehst oder den Tab wechselst.
+- Wird der offene Chat in der Seitenleiste oder ein Lorebook in seinem Editor gelöscht, bleibt der Hinweis „in den Papierkorb verschoben“ mit seinem Rückgängig.
+- Prompts, die in einem anderen Fenster geändert, hinzugefügt oder gelöscht werden, erscheinen sofort; ein gelöschter und mit Rückgängig zurückgeholter Eintrag eines Prompts behält seine früheren Versionen.
+- Fügt ein anderes Fenster einer Karte einen Teil hinzu oder entfernt einen, wirken „Aus [Sprache] übersetzen“ und die Werkzeuge für die ganze Karte auf den richtigen Text.
+- Ein Modell-Download, der ganz am Ende abbrach, beginnt nicht mehr von vorn.
+- Beim Entfernen einer Stimme kann das Vorlesen nicht mehr mittendrin beginnen; lässt sich eine Datei nicht entfernen, sagt Cardwave es, und noch einmal Entfernen schließt es ab.
+- Listen von Namen verwenden die Trennzeichen deiner Sprache.
+
 # 0.5.0
 
 SillyTavern-Presets lassen sich als Prompts importieren, die Karte einer Figur in einer anderen Sprache lässt sich beim Öffnen eines Chats übersetzen, und gemeinsam erstellte Charaktere folgen mehr Schreibregeln.

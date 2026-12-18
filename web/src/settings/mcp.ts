@@ -16,6 +16,7 @@ import { watchAccounts } from "./accounts";
 import { announce, copyText, el, failure, group, item, noticeBox, oneAtATime, reason, selectField, switchBox } from "../dom";
 import { formDialog } from "../dialogs";
 import { LABELS } from "../setting-labels";
+import { fitText } from "../text-fit";
 
 /** The MCP server's address on a page opened at `at`; `null` where it was not opened on this computer. */
 export function mcpAddress(at: { hostname: string; origin: string }): string | null {
@@ -75,7 +76,7 @@ export function mcpGroup(home: () => HTMLElement): { node: HTMLElement; left(): 
       ask();
     };
     const says = wording("mcp-about");
-    const lines: HTMLElement[] = [el("label", { className: "item" }, el("span", { className: "item-text" }, el("span", { className: "item-label" }, label), el("span", { className: "meta" }, says)), toggle)];
+    const lines: HTMLElement[] = [el("label", { className: "item" }, fitText(el("span", { className: "item-text" }, el("span", { className: "item-label" }, label), el("span", { className: "meta" }, says))), toggle)];
     if (settings.on) {
       const address = mcpAddress(location);
       if (address) {

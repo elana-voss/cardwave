@@ -3,13 +3,15 @@
 // with its rate and pressure (lost, won with none ready, two drawn at Total chaos), a fired node's effects and the
 // changes not applied, the block or none, the director not due, failed (an unreadable answer's reason), played
 // again or ran with what of its answer was mended, refused or dropped; every selector's words and an unknown code
-// shown as it came. How it looks is the browser tests'.
-import { expect, test } from "vitest";
+// shown as it came; its lists of names joined by the language's comma. How it looks is the browser tests'.
+import { afterEach, expect, test } from "vitest";
 import type { Shown } from "../../api/generated/Shown";
 import type { TurnRecord } from "../../api/generated/TurnRecord";
 import type { KeptAnswer } from "../../api/generated/KeptAnswer";
-import { wording } from "../../language/language";
+import { useLanguage, wording } from "../../language/language";
 import { nodeLine, nodesView } from "./view";
+
+afterEach(() => useLanguage("en"));
 
 const record: TurnRecord = {
   turn: 3,
@@ -230,4 +232,13 @@ test("each reason an answer could not be read for is told in words, an unknown c
     "Why it could not be read: its object is not valid JSON",
     "Why it could not be read: some_new_code",
   ]);
+});
+
+test("every list of names in the view is joined by the language's own comma", () => {
+  useLanguage("ja", "format-comma = 、");
+  const second = { likelihood: 0.5, rate: 0.5, pressure: 0, won: true, ready: ["knock", "rain"], drawn: "knock" };
+  const fired = [...record.fired, { ...record.fired[0]!, name: "knock" }];
+  const all = lines({ record: { second, fired, follow_ups: ["a", "b"], pushed_out: ["c", "d"] } });
+  const text = [...all["Turn 3"]!, ...all["Characters"]!, ...all["That turn"]!].join("\n");
+  for (const joined of ["Mira、you", "fear -0.46、joy 0.2", "knock、rain", "storm (event)、knock (event)", "a、b", "c、d"]) expect(text).toContain(joined);
 });

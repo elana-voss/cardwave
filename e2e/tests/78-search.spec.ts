@@ -4,7 +4,7 @@ import { picture, SIZES, stopClock, THEMES } from "../pictures";
 
 // Search Cardwave (board "Tabs · search"): Ctrl+K or the magnifier opens the panel, which searches as typed and
 // shows the hits by group; a click opens a hit in the tab in view, Ctrl+Enter and "Open in a new tab" in a new
-// one; a lorebook's entry opens the lorebook on it, a setting its page scrolled to it, a message its chat scrolled to it; Escape closes, and it
+// one; a lorebook's entry opens the lorebook on it, a setting its page scrolled to it, a message its chat scrolled to it; Escape and a press outside it and its magnifier close, and it
 // opens again with its words. The file's server has no search model, so the words alone find. The settings'
 // labels are web/src/setting-labels.ts's, which the pages draw from; the voices' names are the server's.
 
@@ -124,6 +124,28 @@ test("a voice is found by its name, as the server lists it", async ({ page }) =>
   await hit(page, "Alba").click();
   await expect(page).toHaveURL(/#\/settings\/voices$/);
   await expect(page.locator(".found .item-label")).toHaveText("Alba");
+});
+
+test("a press on the panel, its field or a hit keeps it open; its magnifier and a press elsewhere close it", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 700 });
+  await page.goto("/#/chats");
+  const magnifier = page.locator("#titlebar .search-button");
+  await magnifier.click();
+  await field(page).fill("mira");
+  await expect(hit(page, "North Light")).toBeVisible();
+  for (const target of [field(page), hit(page, "North Light"), panel(page)]) await target.dispatchEvent("pointerdown");
+  await expect(panel(page)).toBeVisible();
+  await magnifier.click();
+  await expect(panel(page)).toBeHidden();
+  await magnifier.click();
+  await expect(panel(page)).toBeVisible();
+  await page.locator("#view").dispatchEvent("pointerdown");
+  await expect(panel(page)).toBeHidden();
+  // Closed, a press opens nothing, and it opens again on asking.
+  await page.locator("#view").dispatchEvent("pointerdown");
+  await expect(panel(page)).toBeHidden();
+  await magnifier.click();
+  await expect(field(page)).toHaveValue("mira");
 });
 
 for (const [width, height] of SIZES) {

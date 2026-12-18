@@ -383,6 +383,10 @@ format-seconds = { $seconds } s
 ## downloaded (models/downloaded.ts)
 
 downloaded-set-up = Configurar
+downloaded-not-set-up = Não configurado · download de { $size }
+downloaded-ready = Pronto · { $name }
+downloaded-remove = Remover
+downloaded-remove-ask = Remover { $name } deste computador? Configurar de novo baixa tudo outra vez.
 downloaded-text = { $action } { $toLowerCase }
 downloaded-local = Neste computador
 
@@ -423,6 +427,7 @@ kinds-this-computer = Um programa neste computador
 kinds-asking-the-provider = Consultando o provedor…
 kinds-own-on-this-computer = { $own } · neste computador
 kinds-none-of-the-kind = Nenhum dos seus provedores tem um modelo que faça isso.
+kinds-not-offered-now = não oferecido agora
 
 ## language-line (models/language-line.ts, settings/app-language.ts)
 
@@ -453,7 +458,7 @@ provider-form-test-failed-own = O teste falhou: { $failed }. Escolha outro model
 search-setup-not-downloaded = Não baixado
 search-setup-ready = Disponível
 search-setup-on-this-computer-download = { $name } · neste computador · download de { $bytes }
-search-setup-the-librarys-search-then = A pesquisa da biblioteca passa então a encontrar personagens pelo assunto deles, não só pelas palavras.
+search-setup-the-librarys-search-then = A pesquisa da biblioteca passa então a encontrar personagens pelo assunto deles, não só pelas palavras exatas.
 search-setup-reading-left = { " " }· lendo, faltam { $left }
 search-setup-reading-left-2 = Lendo · faltam { $left }
 
@@ -566,8 +571,6 @@ memories-so = então { $end }
 
 ## dictation-setup (voice/dictation-setup.ts)
 
-dictation-setup-on-this-computers-graphics = { $name } · na placa de vídeo deste computador · { $bytes }
-dictation-setup-the-microphone-beside-the = O microfone ao lado do campo de mensagem passa a escrever o que você diz, em português, inglês e outros idiomas. O que você diz fica neste computador.
 
 ## make-voice (voice/make-voice.ts)
 

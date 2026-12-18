@@ -1,9 +1,14 @@
-// Prompts (prompt presets): the list, their names alone (a card's and a chat's choice), one prompt, a new one, a change, a copy, a deletion, the import of SillyTavern presets,
+// Prompts (prompt presets): the list, their names alone (a card's and a chat's choice), one prompt, a new one, its
+// changes by entry (rename, an entry changed, added, deleted, put back, moved; the server's whole PUT is the API's alone), a copy, a deletion, the import of SillyTavern presets,
 // the prompt given to a card and a chat's choice: a part of client.ts. Imported by ../client.ts alone.
 // Traps: Default has no ID and an empty name (the page words it); its copy goes by its own route with that word.
 // The import's route takes files in one JSON body (the server reads no multipart); the app sends one file per
 // request, each answered on its own (../../prompts/prompt-actions.ts).
+import type { ChangePromptEntry } from "../generated/ChangePromptEntry";
 import type { Chat } from "../generated/Chat";
+import type { MovedPromptEntry } from "../generated/MovedPromptEntry";
+import type { NewPromptEntry } from "../generated/NewPromptEntry";
+import type { RestoredPromptEntry } from "../generated/RestoredPromptEntry";
 import type { ChosenPromptPreset } from "../generated/ChosenPromptPreset";
 import type { ImportedPreset } from "../generated/ImportedPreset";
 import type { PresetFile } from "../generated/PresetFile";
@@ -22,9 +27,23 @@ export const promptNames = () => request<PromptName[]>("GET", "/api/prompt-prese
 export const getPrompt = (id: number | null) => request<PromptPreset>("GET", `/api/prompt-presets/${id ?? "default"}`);
 /** A new prompt holding Default's entries; 409 where the name is taken. */
 export const newPrompt = (name: string) => request<PromptPreset>("POST", "/api/prompt-presets", { name });
-/** Stores the prompt's name and entries, as its editor holds them; `made` what made the changed texts ("restored"). */
-export const changePrompt = (id: number, name: string, entries: PromptEntry[], made?: string) =>
-  request<PromptPreset>("PUT", `/api/prompt-presets/${id}`, { name, entries, made });
+/** Renames the prompt; 400 `taken` where another has the name. Each entry call below answers the prompt as stored,
+ * changing the one entry (by its ID) against the entries as they are, so another window's changes stay. */
+export const renamePrompt = (id: number, name: string) => request<PromptPreset>("PATCH", `/api/prompt-presets/${id}`, { name });
+/** Has the entry `entry.id` hold `entry` (its kind kept); `made` what made a changed text ("restored"). */
+export const changePromptEntry = (id: number, entry: PromptEntry, made?: string) =>
+  request<PromptPreset>("PATCH", `/api/prompt-presets/${id}/entries/${entry.id}`, { entry, made } satisfies ChangePromptEntry);
+/** A new text entry named `name` after the entry `after` (its ID; none: at the end). */
+export const addPromptEntry = (id: number, name: string, after?: number) =>
+  request<PromptPreset>("POST", `/api/prompt-presets/${id}/entries`, { name, after } satisfies NewPromptEntry);
+/** Deletes the text entry `entry` (its ID). */
+export const deletePromptEntry = (id: number, entry: number) => request<PromptPreset>("DELETE", `/api/prompt-presets/${id}/entries/${entry}`);
+/** Puts a deleted text entry back at the place `at` (Undo), under its ID where that is free. */
+export const restorePromptEntry = (id: number, entry: PromptEntry, at: number) =>
+  request<PromptPreset>("POST", `/api/prompt-presets/${id}/entries/restore`, { entry, at } satisfies RestoredPromptEntry);
+/** Moves the entry `entry` (its ID) to the place `to`. */
+export const movePromptEntry = (id: number, entry: number, to: number) =>
+  request<PromptPreset>("POST", `/api/prompt-presets/${id}/entries/${entry}/move`, { to } satisfies MovedPromptEntry);
 /** The earlier texts of the prompt's entry `entry` (its ID), the newest first. */
 export const promptEntryDrafts = (id: number, entry: number) =>
   request<TextDrafts>("GET", `/api/prompt-presets/${id}/drafts?entry=${entry}`);

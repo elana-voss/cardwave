@@ -1,3 +1,5 @@
+// The Prompts list (./prompts.ts) on a stand-in `listPrompts` and `getSettings`: a line's words, the search, the
+// import's refusals, the two settings' switches, and the list read anew on the event `prompt`.
 import { expect, test, vi } from "vitest";
 import type { PromptPreset } from "../api/generated/PromptPreset";
 import { promptAddress, refusalWords } from "../prompts/prompt-actions";
@@ -48,4 +50,20 @@ test("the two switches over the list say why when the settings cannot be read, a
   release({ prefer_card_prompt: false, prefer_card_instructions: false });
   await new Promise((done) => setTimeout(done));
   expect(first!.checked).toBe(true);
+});
+
+test("another window's change of a prompt, or of a card or the Trash (its cards), is read on its event", async () => {
+  fake.settings.mockResolvedValue({ prefer_card_prompt: true, prefer_card_instructions: true });
+  fake.list.mockResolvedValue([preset({ id: null, name: "" }), preset({})]);
+  const view = promptsView();
+  await vi.waitFor(() => expect(view.node.textContent).toContain("Noir"));
+  fake.list.mockResolvedValue([preset({ id: null, name: "" }), preset({ name: "Pulp" })]);
+  view.onEvent?.({ type: "prompt", id: 3 });
+  await vi.waitFor(() => expect(view.node.textContent).toContain("Pulp"));
+  fake.list.mockResolvedValue([preset({ id: null, name: "" }), preset({ name: "Pulp", cards: 3 })]);
+  view.onEvent?.({ type: "card", id: 5 });
+  await vi.waitFor(() => expect(view.node.textContent).toContain("used by 3 cards"));
+  fake.list.mockResolvedValue([preset({ id: null, name: "" }), preset({ name: "Pulp", cards: 1 })]);
+  view.onEvent?.({ type: "trash" });
+  await vi.waitFor(() => expect(view.node.textContent).toContain("used by 1 card"));
 });

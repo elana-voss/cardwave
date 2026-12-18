@@ -1,9 +1,12 @@
 // The UI's words for the server's error answers (errors.ts): from the code and its details, never the server's sentence.
 import { afterEach, expect, it } from "vitest";
 import { errorWords, failureWords } from "./errors";
-import { useLanguage } from "./language";
+import { useLanguage, wording } from "./language";
 
 afterEach(() => useLanguage("en"));
+
+/** Every language's files, by their paths. */
+const FILES = import.meta.glob<string>("./*.ftl", { query: "?raw", import: "default", eager: true });
 
 it("words an error by its code and details, not by the server's sentence", () => {
   expect(errorWords(400, { code: "lorebook_trashed", error: "the server's own words", details: { name: "Harbour" } })).toBe("The lorebook “Harbour” is in the Trash; restore it to use it.");
@@ -50,4 +53,12 @@ it("says a refused key as refused, not as a provider that did not answer", () =>
 it("says what ComfyUI said as it said it", () => {
   const said = { code: "not_possible", error: "x", details: { what: "comfyui_said", said: "out of memory" } } as const;
   expect(failureWords(said)).toBe("ComfyUI said: out of memory");
+});
+
+it("names talkativeness in its out-of-range error as the card page names the field, in every language", () => {
+  for (const code of ["en", "de", "es", "hi", "id", "ja", "ko", "pt-BR", "ru", "vi", "zh-Hans", "zh-Hant"]) {
+    useLanguage(code, Object.entries(FILES).filter(([path]) => path.slice(2).split(".")[0] === code).map(([, text]) => text).join("\n"));
+    const said = errorWords(400, { code: "out_of_range", error: "x", details: { what: "talkativeness" } }).toLowerCase();
+    expect(said, code).toContain(wording("card-texts-talkativeness").toLowerCase());
+  }
 });

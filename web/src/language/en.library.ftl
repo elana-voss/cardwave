@@ -99,8 +99,8 @@ card-texts-greeting-deleted-earlier-versions = First message deleted. Its earlie
 card-texts-first-message = First message
 card-texts-delete-this-greeting = Delete this first message
 card-texts-start-with-this-greeting = Start a chat with this message
-card-texts-talkativeness = How often they speak in a group chat
-card-texts-talkativeness-in-percent-from = How often they speak in a group chat, in percent, from 0 to 100
+card-texts-talkativeness = Talkativeness
+card-texts-talkativeness-in-percent-from = Talkativeness, in percent, from 0 to 100
 card-texts-creator-notes = Creator notes
 
 ## card-tools (card/card-tools.ts)
@@ -144,6 +144,15 @@ card-folder-use = Use this folder
 ## importing (library/importing.ts)
 
 importing-imported = Imported
+importing-html-title = Remove HTML?
+importing-html-cards = { $count ->
+    [one] A card you imported holds HTML.
+   *[other] { $count } of the cards you imported hold HTML.
+}
+importing-html-kept = Removing it takes out the tags and comments and keeps their words. The card's earlier version keeps the HTML.
+importing-html-remove = Remove HTML
+importing-html-keep = Keep
+importing-html-failed = The HTML could not be removed from: { $cards }. { $reason }
 importing-importing-cards = Importing cards
 
 ## library-actions (library/library-actions.ts)
@@ -238,14 +247,18 @@ lorebook-entry-more-settings = More settings
 
 character-showcase = Showcase
 character-details = Details
-character-about = About
-character-by = by{ " " }
 character-facts = Facts
-character-tags-separated-by-commas = Tags, separated by commas
-character-add-tags = Add tags
+character-fields = Fields
+character-show-fields = Show fields
+character-hide-fields = Hide fields
+character-tag = Tag
+character-remove-tag = Remove tag {$tag}
+character-add-tag = Add tag
+character-tags-more = +{ $count } more
 character-new-chat-needs = Write a name and a first message to start a chat
 character-saved = Saved
 character-name-in-the-chat = Name in the chat
+character-name-line = Name in the chat: { $name }
 character-name = the title character
 character-creator = Creator
 character-add-creator = Add creator
@@ -484,9 +497,7 @@ character-rating-sfw = For everyone
 character-rating-suggestive = Suggestive
 character-rating-nsfw = For adults
 character-rating-nsfw-extreme = For adults, extreme
-character-as = Plays { $name }
 character-by-2 = by { $creator }
-character-as-2 = Plays{ " " }
 character-tokens = { $count ->
     [one] { $shown } token
    *[other] { $shown } tokens
@@ -496,7 +507,7 @@ character-tokens = { $count ->
 
 card-page-scenario = Scenario
 card-page-instructions-for-the-ai = Instructions for the AI
-card-page-instructions-after-the-chat = Instructions after the latest messages
+card-page-instructions-after-the-chat = Closing instructions
 card-page-the-description = who the character is: looks, past, situation
 card-page-the-personality = how the character thinks, talks and acts
 card-page-the-scenario = where and when the chat begins
@@ -553,6 +564,7 @@ card-text-what-should-change = What should change?
 card-text-edited-by-you = Edited by you
 card-text-restored = Restored
 card-text-translated = Translated
+card-text-html-removed = HTML removed
 
 ## card-texts (card/card-texts.ts)
 
@@ -697,7 +709,7 @@ prompts-couldnt-load = Couldn't load your prompts.
 prompts-search = Search prompts
 prompts-name-or-entry = Name or entry
 prompts-prefer-prompt = Prefer the card's instructions for the AI
-prompts-prefer-instructions = Prefer the card's instructions after the latest messages
+prompts-prefer-instructions = Prefer the card's closing instructions
 prompts-prefer-hint = Where a card has them, they take the place of the prompt's
 prompts-came = { $count ->
     [one] 1 entry
@@ -715,7 +727,6 @@ prompt-new-entry = New entry
 prompt-find-entry = Find an entry
 prompt-no-entry-found = No entry matches
 prompt-head-entry = Entry, in the order the AI reads them
-prompt-head-on = On
 prompt-on = On
 prompt-off = Off
 prompt-drag = Drag to move
@@ -724,11 +735,12 @@ prompt-default-line = Default can't be changed. Duplicate it to make your own.
 prompt-name = Prompt's name
 prompt-rename = Rename
 prompt-gone = This prompt no longer exists.
+prompt-entry-gone = This entry was deleted elsewhere, so your change to it was not saved.
 prompt-entry-name = Entry name
 prompt-entry-menu = Entry menu
 prompt-delete-entry = Delete entry
 prompt-main = Instructions for the AI
-prompt-post-history = Instructions after the latest messages
+prompt-post-history = Closing instructions
 prompt-special-about = Every prompt has it; it can be emptied and switched off, not deleted.
 prompt-role-system = System
 prompt-role-user = You
@@ -745,9 +757,9 @@ prompt-empty = Empty · the AI is told nothing here
 prompt-empty-special = Empty · the AI is told nothing here, unless the card has instructions of its own
 prompt-card-may-replace = Card may replace this
 prompt-may-replace-main = A card's own instructions for the AI take this text's place, while “Prefer the card's instructions for the AI” is on
-prompt-may-replace-post = A card's own instructions after the latest messages take this text's place, while “Prefer the card's instructions after the latest messages” is on
+prompt-may-replace-post = A card's own closing instructions take this text's place, while “Prefer the card's closing instructions” is on
 prompt-off-main = Off for every prompt: “Prefer the card's instructions for the AI” is off
-prompt-off-post = Off for every prompt: “Prefer the card's instructions after the latest messages” is off
+prompt-off-post = Off for every prompt: “Prefer the card's closing instructions” is off
 prompt-from-card = From the card
 prompt-from-persona = From your persona
 prompt-from-lorebooks = From the lorebooks

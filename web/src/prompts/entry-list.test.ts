@@ -4,7 +4,7 @@ import type { PromptEntry } from "../api/generated/PromptEntry";
 import { entryList } from "./entry-list";
 import type { PromptEditor } from "./prompt-editor";
 
-const entry = (name: string) => ({ id: 0, name, on: true, role: "system", order: 0, kind: "text", text: "", depth: null }) as unknown as PromptEntry;
+const entry = (name: string, at: number) => ({ id: at + 10, name, on: true, role: "system", order: 0, kind: "text", text: "", depth: null }) as unknown as PromptEntry;
 
 test("Alt+Down with the search hiding the next entry moves past the next one shown", async () => {
   const move = vi.fn();
@@ -19,9 +19,9 @@ test("Alt+Down with the search hiding the next entry moves past the next one sho
   const [cat, cow] = [...list.panel.querySelectorAll<HTMLElement>(".entry-line")];
   const press = (line: HTMLElement, key: string) => line.dispatchEvent(new KeyboardEvent("keydown", { key, altKey: true, bubbles: true, cancelable: true }));
   press(cat!, "ArrowDown");
-  expect(move).toHaveBeenLastCalledWith(0, 2);
+  expect(move).toHaveBeenLastCalledWith(10, 2);
   press(cow!, "ArrowUp");
-  expect(move).toHaveBeenLastCalledWith(2, 0);
+  expect(move).toHaveBeenLastCalledWith(12, 0);
   move.mockClear();
   // No neighbour shown beyond the ends: nothing moves.
   press(cat!, "ArrowUp");

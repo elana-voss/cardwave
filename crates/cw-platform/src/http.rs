@@ -304,6 +304,23 @@ pub fn stand_in_address(at: &str, address: &str) -> String {
     format!("{at}/{unschemed}")
 }
 
+/// How long a `Retry-After` header's `value` asks to wait, counted from `now`: whole seconds, or an HTTP date
+/// (`Wed, 21 Oct 2015 07:28:00 GMT`; one past is no wait). Anything else is none.
+pub fn retry_after(value: &str, now: chrono::DateTime<chrono::Utc>) -> Option<Duration> {
+    let value = value.trim();
+    if let Ok(seconds) = value.parse::<u64>() {
+        return Some(Duration::from_secs(seconds));
+    }
+    let date = chrono::DateTime::parse_from_rfc2822(value).ok()?;
+    Some((date.to_utc() - now).to_std().unwrap_or(Duration::ZERO))
+}
+
+/// How long the `Retry-After` of `headers` asks to wait, from now (`retry_after`); none where it is missing or unreadable.
+pub fn retry_after_of(headers: &header::HeaderMap) -> Option<Duration> {
+    let value = headers.get(header::RETRY_AFTER)?.to_str().ok()?;
+    retry_after(value, chrono::Utc::now())
+}
+
 /// Looks names up past a `Lookup`.
 struct Checked(Lookup);
 
@@ -326,6 +343,24 @@ mod tests {
     use std::io::{Read, Write};
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[test]
+    fn retry_after_reads_seconds_or_a_date_and_nothing_else() {
+        let now = chrono::DateTime::parse_from_rfc2822("Wed, 21 Oct 2015 07:28:00 GMT")
+            .unwrap()
+            .to_utc();
+        let at = |value| retry_after(value, now);
+        assert_eq!(at("30"), Some(Duration::from_secs(30)));
+        assert_eq!(at(" 5 "), Some(Duration::from_secs(5)));
+        assert_eq!(
+            at("Wed, 21 Oct 2015 07:29:10 GMT"),
+            Some(Duration::from_secs(70))
+        );
+        assert_eq!(at("Wed, 21 Oct 2015 07:00:00 GMT"), Some(Duration::ZERO));
+        for none in ["", "soon", "-3", "1.5", "30s"] {
+            assert_eq!(at(none), None, "{none}");
+        }
+    }
 
     /// A server keeping each connection open, counting the connections it took.
     fn counting() -> (String, Arc<AtomicUsize>) {

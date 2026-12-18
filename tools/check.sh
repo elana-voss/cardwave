@@ -4,16 +4,16 @@
 # (sh tools/check.sh layers; tools/precommit.sh before each commit). Run from anywhere in Git Bash. What runs follows
 # the changed files (CHANGED): the uncommitted work, plus `git diff --name-only $SINCE` with SINCE=<commit>, less
 # Linux-only code (LINUX_ONLY: tools/wsl.sh covers it); ALL=1 runs all but the desktop window's tests. Always: `layers`,
-# tools/sentences.py, `crates` (tools/deps.py: the order, WRAPS, versions only in the root's Cargo.toml), web_layers.py,
-# legacy.py, rules.py, run_tests.py (every tools/*_test.py), `lengths` (tools/lengths.py: a changed function over 100
-# lines, head over 15, from git). `guide` (tools/card_guide.py check, html) when it or the guide changed, where the
-# guide is (no saved copies: "skipped" said, if wanted). fmt, server-tests (only the changed PROGRAMS where only they changed),
-# clippy when SERVER_PATHS changed, audit when a Cargo file did; ui-types, stylesheet, ui-tests, browser-tests when
-# UI_PATHS did, less TEST_PATHS (UI_TESTS alone: only those; a dry run: tools/check_test.py). Desktop window tests (on
-# the owner's screen): only DESKTOP=1 or named. Run-throughs: RUN_THROUGHS=1 or RUN_THROUGH_PATHS changed; SEEN never.
-# Strawberry Perl goes first on PATH for SQLCipher's OpenSSL; `fmt` only checks. Time limits (tools/limited.sh): 1800 s
-# server-tests, clippy, browser-tests, 900 s audit, run-throughs, desktop-tests, 300 s the rest; CHECK_LIMIT=<s> sets
-# one for all; past it "timed out after N s" with the tests running over 60 s, its programs under target\ stopped.
+# tools/sentences.py, `crates` (tools/deps.py), web_layers.py, legacy.py, rules.py, run_tests.py (tools/*_test.py), text_fit_sites.py,
+# `lengths` (tools/lengths.py: a function over 100 lines, a head over 15, from git), `guide` (tools/card_guide.py check)
+# when it or the guide changed. fmt, server-tests (cargo nextest, `.config/nextest.toml`; only the changed PROGRAMS where
+# only they changed), clippy when SERVER_PATHS changed, audit when a Cargo file did; ui-types, stylesheet, ui-tests,
+# browser-tests when UI_PATHS did, less TEST_PATHS (UI_TESTS alone: only those; a dry run: tools/check_test.py).
+# Desktop window tests (on the owner's screen): only DESKTOP=1 or named. Run-throughs: RUN_THROUGHS=1 or
+# RUN_THROUGH_PATHS changed; SEEN never; `long-sweep`, today's seed, with the browser tests. Strawberry Perl goes first on PATH for SQLCipher's OpenSSL; `fmt` only checks. Time limits
+# (tools/limited.sh): 1800 s server-tests, clippy, browser-tests, 900 s audit, run-throughs, desktop-tests, 300 s the
+# rest; CHECK_LIMIT=<s> sets one for all; past it "timed out after N s" names the tests running over 60 s and stops the
+# programs under target\ and cargo-nextest.
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # env.sh names where this machine has the build's tools; a clone without it sets the readme's variables.
 [ ! -f "$ROOT/tools/env.sh" ] || . "$ROOT/tools/env.sh"
@@ -57,7 +57,7 @@ check() {
     failed="$failed $name"
     echo "== $name failed"
     case $name in
-      server-tests | clippy) grep -E 'FAILED|panicked|^error|failures:|^test .*FAILED|^\s+--> ' "$LOG" | tail -n 40 ;;
+      server-tests | clippy) grep -E 'FAILED|FAIL \[|TIMEOUT|panicked|^error|failures:|^test .*FAILED|^\s+--> ' "$LOG" | tail -n 40 ;;
       *) grep -vE "^\s+ok |^test .* \.\.\. ok$|^\s*$|^\s+(Compiling|Checking|Running|Finished|Fresh|Downloaded)" "$LOG" | tail -n 40 ;;
     esac
   fi
@@ -72,7 +72,7 @@ named() {
 # limit_of NAME: the check's time limit in seconds.
 limit_of() {
   case $1 in
-    server-tests | clippy | browser-tests) echo 1800 ;;
+    server-tests | clippy | browser-tests | long-sweep) echo 1800 ;;
     audit | run-throughs | desktop-tests) echo 900 ;;
     *) echo 300 ;;
   esac
@@ -109,7 +109,7 @@ stylesheet() {
 
 layers() {
   found=$( {
-    git ls-files --cached --others --exclude-standard docs | grep -vxE 'docs/(cardwave-rewrite|product|for-the-owner|design|design-history|worklog|card-writing-guide|nodes-spec)\.md|docs/screenshots/[a-z-]+\.png|docs/similar-apps/.+|docs/tickets/([0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9-]+|TEMPLATE|INDEX|INDEX-closed)\.md'
+    git ls-files --cached --others --exclude-standard docs | grep -vxE 'docs/(cardwave-rewrite|product|for-the-owner|design|design-history|worklog|card-writing-guide|nodes-spec)\.md|docs/screenshots/[a-z-]+\.(png|mp4)|docs/similar-apps/.+|docs/tickets/([0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9-]+|TEMPLATE|INDEX|INDEX-closed)\.md'
     grep -rnE '\bdb\.[a-z_]+\(|\.db\(\)\.[a-z_]+\(' server/src/api
     grep -rlPz '(anyhow!|bail!|\.context)\(\s*"|ensure!\([^;]*?,\s*"[^"]*"\s*,?\s*\);' server/src/api
     grep -rlPz '\bkeyed\([^;]*?\.send\(\)' crates --include=*.rs
@@ -147,6 +147,7 @@ check sentences . python tools/sentences.py
 check tools-tests . python tools/run_tests.py
 check crates . python tools/deps.py --check
 check webimports . python tools/web_layers.py
+check textfit . python tools/text_fit_sites.py
 check legacy . python tools/legacy.py
 # The rule files' budgets and plain lines; the public tree (tools/clean_repo.py) has neither the lint nor the files.
 [ ! -f tools/rules.py ] || check rules . python tools/rules.py
@@ -174,10 +175,10 @@ if wants "$SERVER_PATHS"; then
   # A change of test programs alone runs those programs: tests/<name>.rs or a module of the folder program
   # tests/<name>/ is `--test <name>`; one in tests/common/, shared by all, runs all.
   if only "$SERVER_PATHS" "$PROGRAMS" && ! picked '/tests/common/' >/dev/null; then
-    check server-tests . cargo test --workspace --no-fail-fast $(picked "$PROGRAMS" \
+    check server-tests . cargo nextest run --workspace --no-fail-fast $(picked "$PROGRAMS" \
       | sed -E 's#^.*/tests/([^/]+)(/[^/]+)?\.rs$#--test \1#' | awk '!seen[$0]++')
   else
-    check server-tests . cargo test --workspace --no-fail-fast
+    check server-tests . cargo nextest run --workspace --no-fail-fast
   fi
   check clippy . cargo clippy --workspace --all-targets -- -D warnings
   if [ -n "$WANTED" ] || [ "$ALL" = 1 ] || printf '%s\n' "$CHANGED" | grep -qE '(^|/)Cargo\.(toml|lock)$'; then
@@ -199,6 +200,12 @@ if wants "$UI_PATHS" "$TEST_PATHS"; then
     check ui-tests web npm test
     check browser-tests e2e env -u SEEN RUN_THROUGHS=0 npm test
   fi
+  # The long sweep at today's seed beside its fixed ones (98-sweep-long-<area>-<seed>, in browser-tests): a seed
+  # that fails joins them as a spec file of its own.
+  seed=$(date +%Y%m%d)
+  # The seed is named only where the check runs (not in precommit.sh's named checks).
+  ! named long-sweep || echo "long-sweep: SWEEP_SEED=$seed"
+  check long-sweep e2e env -u SEEN SWEEP_SEED="$seed" npm test -- 98-sweep-long-chats-248 98-sweep-long-library-248 98-sweep-long-settings-248
 else
   echo "(UI types, stylesheet, UI and browser tests skipped: nothing they cover changed)"
 fi

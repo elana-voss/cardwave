@@ -19,6 +19,7 @@ import { addCharacterDialog } from "../library/add-character";
 import { forWork } from "../card/modes";
 import { startDialog } from "./coding";
 import { announce, el, sendOrStop } from "../dom";
+import { fitText, setText } from "../text-fit";
 import { menuOn, showLine, type MenuItem } from "../dialogs";
 import { icon } from "../icons";
 import { dictateButton } from "./dictate";
@@ -130,7 +131,7 @@ export function composer(s: Screen): Composer {
   // What was typed and not sent comes back, unless something is typed meanwhile.
   void kept(fieldOf(s)).then((text) => {
     if (text && !s.input.value) {
-      s.input.value = text;
+      setText(s.input, text);
       offer(s, c);
     }
   });
@@ -243,7 +244,7 @@ function drawWaiting(s: Screen, c: Composer): void {
           await removeAttachment(attached.id);
           s.attached = s.attached.filter((other) => other.id !== attached.id);
         });
-      const remove = el("button", { type: "button", className: "remove btn btn-secondary btn-icon", ariaLabel: wording("mcp-remove"), title: wording("add-character-remove", { name: attached.name }) }, icon("close", 12));
+      const remove = el("button", { type: "button", className: "remove btn btn-secondary btn-icon btn-xs", ariaLabel: wording("mcp-remove"), title: wording("add-character-remove", { name: attached.name }) }, icon("close", 12));
       remove.onclick = off;
       return el("div", { className: "waiting-tile" }, attachmentNode(attached, true), remove);
     }),
@@ -282,7 +283,7 @@ function drawReplier(s: Screen, c: Composer): void {
     const by = orderChoices().find(({ order }) => order === chat.turn_order)!;
     const says = picked ? wording("composer-replies", { name: picked.name }) : by.line;
     // A long name is cut in the pill, which is no wider than the field under it.
-    const pill = el("button", { type: "button", className: "btn btn-quiet btn-fit fs-small c-grey", ariaLabel: wording("composer-who-replies", { says }), title: picked ? wording("composer-writes-every-reply", { name: picked.name }) : by.means }, el("span", null, says), icon("down", 14));
+    const pill = el("button", { type: "button", className: "btn btn-quiet btn-fit fs-small c-grey", ariaLabel: wording("composer-who-replies", { says }), title: picked ? wording("composer-writes-every-reply", { name: picked.name }) : by.means }, fitText(el("span", null, says), { control: true }), icon("down", 14));
     const orders: MenuItem[] = orderChoices().map(({ order, line }, at) => ({
       label: line,
       group: at === 0 ? wording("composer-who-replies-group") : undefined,
@@ -347,7 +348,7 @@ function send(s: Screen): void {
       throw error;
     }
     s.branchAt = null;
-    s.input.value = afterSending(s.input.value, field);
+    setText(s.input, afterSending(s.input.value, field));
     // A quote taken meanwhile waits for the next message.
     if (s.quote?.from === quote?.from && s.quote?.words === quote?.words) s.quote = null;
     typed(s);
@@ -367,11 +368,11 @@ async function write(s: Screen, c: Composer, improve: boolean): Promise<void> {
   if (improve && !before.trim()) return;
   const done = await drafted(s, improve, false, async (signal) => {
     const { content } = await draft(s.chatId, improve ? { improve: before } : before.trim() ? { direction: before } : {}, signal);
-    s.input.value = content;
+    setText(s.input, content);
     typed(s);
     if (before.trim()) {
       announce(improve ? wording("composer-message-improved") : wording("composer-message-written-for-you"), async () => {
-        s.input.value = before;
+        setText(s.input, before);
         typed(s);
         offer(s, c);
       });
@@ -392,7 +393,7 @@ async function picture(s: Screen): Promise<void> {
   await drafted(s, false, true, async (signal, mine) => {
     await makePicture(s.chatId, { ...(words.trim() && { words }), ...(speaker !== null && { speaker_id: speaker }) }, signal);
     if (s.input.value === words) {
-      s.input.value = "";
+      setText(s.input, "");
       typed(s);
     }
     // Cleared before `load` draws, which would show Stop for a frame otherwise.

@@ -370,7 +370,7 @@ fn card_edit(
 
 /// The card's files as the edit leaves them, read and checked; `None` where
 /// nothing changed (`apply`).
-fn finish(
+pub(super) fn finish(
     mut card: Card<'_>,
     files: &[(String, String)],
     title: Option<&str>,

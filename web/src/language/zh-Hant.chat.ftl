@@ -383,6 +383,10 @@ format-seconds = { $seconds } 秒
 ## downloaded (models/downloaded.ts)
 
 downloaded-set-up = 設定
+downloaded-not-set-up = 未設定 · 下載 { $size }
+downloaded-ready = 就緒 · { $name }
+downloaded-remove = 移除
+downloaded-remove-ask = 要從這部電腦移除 { $name } 嗎？再次設定會重新下載。
 downloaded-text = { $action }{ $toLowerCase }
 downloaded-local = 在這台電腦上
 
@@ -423,6 +427,7 @@ kinds-this-computer = 這台電腦上的程式
 kinds-asking-the-provider = 正在詢問供應商……
 kinds-own-on-this-computer = { $own } · 在這台電腦上
 kinds-none-of-the-kind = 你的供應商都沒有能做這件事的模型。
+kinds-not-offered-now = 目前未提供
 
 ## language-line (models/language-line.ts, settings/app-language.ts)
 
@@ -453,7 +458,7 @@ provider-form-test-failed-own = 測試失敗：{ $failed }。請選擇其他模�
 search-setup-not-downloaded = 未下載
 search-setup-ready = 就緒
 search-setup-on-this-computer-download = { $name } · 在這台電腦上 · 下載 { $bytes }
-search-setup-the-librarys-search-then = 之後，資料庫的搜尋就能依角色的內容找到角色，不只是比對字詞。
+search-setup-the-librarys-search-then = 之後，資料庫的搜尋就能依角色的內容找到角色，不只是比對確切的字詞。
 search-setup-reading-left = { " " }· 正在讀取，剩下 { $left } 個
 search-setup-reading-left-2 = 正在讀取 · 剩下 { $left } 個
 
@@ -558,8 +563,6 @@ memories-so = 所以{ $end }
 
 ## dictation-setup (voice/dictation-setup.ts)
 
-dictation-setup-on-this-computers-graphics = { $name } · 在這台電腦的顯示卡上 · { $bytes }
-dictation-setup-the-microphone-beside-the = 之後，訊息框旁的麥克風會把你說的話寫下來，支援中文、英文等多種語言。你說的話只留在這台電腦上。
 
 ## make-voice (voice/make-voice.ts)
 

@@ -48,6 +48,7 @@ WRAPS = {
     "windows-sys": ["cw-platform", "cw-sandbox"],  # the tools' sandbox has its own
     "libc": ["cw-platform", "cw-sandbox"],  # cw-sandbox: the tools' sandbox on Linux
     "windows": ["cw-platform", "cw-faces", "cardwave-desktop"],  # cw-platform: the firewall; the desktop app: its notifications' setting (notify.rs)
+    "html-escape": ["cw-ccv4"],  # card HTML's entities (edit/html.rs)
     "sys-locale": ["cw-core"],
     "whatlang": ["cw-core"],
     "whisper-rs": ["cw-whisper"],

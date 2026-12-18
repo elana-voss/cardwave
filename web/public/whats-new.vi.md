@@ -1,3 +1,17 @@
+# 0.5.1
+
+Sửa các lỗi tìm thấy sau 0.5.0.
+
+- "Giao diện ứng dụng" và "Màu tin nhắn trò chuyện" trong menu Hiển thị nằm gọn trong cửa sổ hẹp.
+- Khi lùi lại hoặc tiến tới một thẻ, lorebook hay chat mà tab khác đang hiện, Cardwave chuyển sang tab đó.
+- Menu chuột phải đóng lại khi bạn lùi lại, tiến tới hoặc đổi tab.
+- Khi xóa chat đang mở từ thanh bên, hoặc một lorebook trong trình chỉnh sửa của nó, thông báo "Đã chuyển vào Thùng rác" và nút Hoàn tác vẫn còn.
+- Prompt được sửa, thêm hoặc xóa ở cửa sổ khác hiện ra ngay; một mục prompt bị xóa rồi lấy lại bằng Hoàn tác vẫn giữ các phiên bản cũ.
+- Sau khi cửa sổ khác thêm hoặc bỏ một phần của thẻ, "Dịch từ [ngôn ngữ]" và các công cụ cho cả thẻ làm việc trên đúng đoạn văn bản.
+- Tải mô hình bị ngắt ngay ở cuối không còn tải lại từ đầu.
+- Khi gỡ bỏ một giọng, việc đọc to không còn có thể bắt đầu giữa chừng; nếu một tệp không gỡ được, Cardwave sẽ báo, và nhấn Gỡ bỏ lần nữa sẽ hoàn tất.
+- Danh sách tên dùng dấu phân cách của ngôn ngữ bạn.
+
 # 0.5.0
 
 Preset của SillyTavern có thể được nhập thành prompt, thẻ của nhân vật bằng ngôn ngữ khác có thể được dịch khi mở chat, và nhân vật tạo cùng nhau theo bộ quy tắc viết dài hơn.

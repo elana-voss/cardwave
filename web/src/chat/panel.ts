@@ -42,6 +42,7 @@ import { wording } from "../language/language";
 import { comma } from "../format";
 import { avatar } from "./pictures";
 import { promptPart } from "./prompt-part";
+import { fitText } from "../text-fit";
 
 /**
  * The character a chat began with and is called after: the one that joined first, whose ID is the lowest, whatever
@@ -84,7 +85,7 @@ let switches = 0;
 const toggle = (on: boolean, off = false) => setFieldOff(switchBox({ checked: on }), off);
 /** An entry of a lorebook in a line: what is said of it, and under that its name. */
 const entryText = (about: string, lore: Lore) =>
-  el("span", { className: "item-text" }, el("span", { className: "meta" }, about), el("span", { className: "entry-name fs-small lh-snug" }, lore.name));
+  fitText(el("span", { className: "item-text" }, el("span", { className: "meta" }, about), fitText(el("span", { className: "entry-name fs-small lh-snug" }, lore.name))));
 export function chatPanel(actions: PanelActions): ChatPanel {
   const persona = personaPart(actions);
   const personal = personalPart(actions);
@@ -153,7 +154,7 @@ function personalRows(actions: PanelActions, rows: HTMLElement, open: { tools: b
   const tools = el(
     "button",
     { type: "button", className: "item item-side w100 plain-button", ariaExpanded: String(open.tools) },
-    el("span", { className: "item-text" }, el("span", { className: "item-label" }, wording("tools-title")), el("span", { className: "meta" }, on.map((tool) => toolNames()[tool]).join(comma()) || wording("css-none"))),
+    fitText(el("span", { className: "item-text" }, el("span", { className: "item-label" }, wording("tools-title")), el("span", { className: "meta" }, on.map((tool) => toolNames()[tool]).join(comma()) || wording("css-none")))),
   );
   setOff(tools, locked ? wording("panel-in-trash-locked") : null);
   tools.dataset.key = "tools";
@@ -169,7 +170,7 @@ function personalRows(actions: PanelActions, rows: HTMLElement, open: { tools: b
       control.checked = checked;
       void actions.changePersonality(change(!checked));
     };
-    return el("div", { className: `item item-side${key.startsWith("tool-") ? " sub-item" : ""}` }, el("label", { className: "item-text", htmlFor: control.id }, name), control);
+    return el("div", { className: `item item-side${key.startsWith("tool-") ? " sub-item" : ""}` }, fitText(el("label", { className: "item-text", htmlFor: control.id }, name)), control);
   };
   const toolOff = (tool: Tool) => (allowed: boolean) => ({ tools_off: allowed ? off.filter((one) => one !== tool) : [...off, tool] });
   return [
@@ -213,7 +214,7 @@ function castRow(actions: PanelActions, cast: HTMLElement, after: HTMLElement, o
   };
   const out = !one.written && !kept && removeButton(wording("panel-remove-from-this-chat-2", { name: one.name }), () => void leave());
   if (out) out.classList.add("leave");
-  return el("div", { className: "item item-side-act row g-8" }, avatar(one), el("span", { className: "item-text" }, one.name), out, !kept && orderMenu(actions, cast, one, at, count));
+  return el("div", { className: "item item-side-act row g-8" }, avatar(one), fitText(el("span", { className: "item-text" }, one.name)), out, !kept && orderMenu(actions, cast, one, at, count));
 }
 
 /**
@@ -303,7 +304,7 @@ export function replyStep(tokens: number): number {
  */
 function lengthSlider(onStep: (tokens: number) => void) {
   const length = el("input", { id: "chat-reply-length", type: "range", min: "0", max: String(replySteps().length - 1), step: "1" });
-  const stepSays = el("span", { className: "step-says fs-small nowrap" });
+  const stepSays = fitText(el("span", { className: "step-says fs-small" }), { lines: 1 });
   // The track, blue up to the knob, and a dot per step, under the slider, whose own track is clear.
   const dots = replySteps().map(() => el("span", { className: "dot" }));
   const slider = el("div", { className: "steps" }, el("span", { className: "trk" }), el("span", { className: "fil" }), el("div", { className: "steps-row" }, ...dots), length);
@@ -322,7 +323,7 @@ function lengthSlider(onStep: (tokens: number) => void) {
   // The words follow the knob while it moves.
   length.oninput = () => atStep(replySteps()[Number(length.value)][1]);
   length.onchange = () => onStep(replySteps()[Number(length.value)][1]);
-  const node = el("div", { className: "item item-stack reply-steps" }, el("div", { className: "steps-head flex jc-sb g-8" }, el("label", { className: "item-text", htmlFor: length.id }, el("span", { className: "item-label" }, wording("panel-reply-length")), lengthNote), stepSays), slider, ends);
+  const node = el("div", { className: "item item-stack reply-steps" }, el("div", { className: "steps-head flex jc-sb g-8" }, fitText(el("label", { className: "item-text", htmlFor: length.id }, el("span", { className: "item-label" }, wording("panel-reply-length")), lengthNote)), stepSays), slider, ends);
   return {
     node,
     atStep,
@@ -397,7 +398,7 @@ function replyPart(actions: PanelActions): Part {
     noted();
   };
   const line = (control: HTMLInputElement, label: string, says: string | HTMLElement) =>
-    el("div", { className: "item item-side" }, el("label", { className: "item-text", htmlFor: control.id }, el("span", { className: "item-label" }, label), typeof says === "string" ? el("span", { className: "meta" }, says) : says), control);
+    el("div", { className: "item item-side" }, fitText(el("label", { className: "item-text", htmlFor: control.id }, el("span", { className: "item-label" }, label), typeof says === "string" ? el("span", { className: "meta" }, says) : says)), control);
   const codeLine = line(code, toolNames().code, wording("panel-small-tools-then-kept"));
   const ofSeveral = [line(pause, wording("panel-pause-between-replies"), wording("panel-seconds-when-they-reply")), line(replies, wording("panel-replies-in-a-row"), wording("panel-by-themselves-then-they"))];
   const node = part(
@@ -497,7 +498,7 @@ function lorebookRows(actions: PanelActions, book: ChatLorebook, locked: boolean
     return el("div", { className: "item item-side-act entry" }, entryText(wording("panel-left-out"), lore), back);
   };
   const { why, own } = bookSays(book);
-  const name = el("label", { className: "item-text", htmlFor: on.id }, book.trashed && el("span", { className: "meta" }, wording("panel-in-trash-2")), book.name, why && " ", why && el("span", { className: "meta" }, why));
+  const name = fitText(el("label", { className: "item-text", htmlFor: on.id }, book.trashed && el("span", { className: "meta" }, wording("panel-in-trash-2")), book.name, why && " ", why && el("span", { className: "meta" }, why)));
   const letGo = own !== null && !locked && removeButton(wording("panel-remove-lorebook-from-this", { name: book.name }), () => void actions.removeLorebook(own));
   // A line ending in a switch, as the panel's others: its switch stands as far in as theirs.
   return [el("div", { className: "item item-side row g-8" }, name, letGo, on), ...book.removed.map(leftOut)];
@@ -569,7 +570,7 @@ function portraitPart(): Part {
     if (last) picture(last);
     else framed();
   };
-  const line = el("div", { className: "group" }, el("label", { className: "item item-side" }, el("span", { className: "item-text" }, el("span", { className: "item-label" }, wording("panel-show-portrait")), el("span", { className: "meta" }, wording("panel-portrait-beside"))), showPortrait));
+  const line = el("div", { className: "group" }, el("label", { className: "item item-side" }, fitText(el("span", { className: "item-text" }, el("span", { className: "item-label" }, wording("panel-show-portrait")), el("span", { className: "meta" }, wording("panel-portrait-beside")))), showPortrait));
   return {
     node: part(line, portrait, noPortrait),
     show({ view }) {

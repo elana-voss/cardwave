@@ -11,8 +11,8 @@
 //! items of a changed list are lost. The three serve the lorebook's editor too
 //! (`lore.rs`). A talkativeness is written into the character only once it is
 //! changed; a text may only be in modes the card has, and no modes is no key.
-//! Parts: `card` (the files open for an edit), `apply`, `first` ([`first_only`]);
-//! other languages are `super::languages` (`of` shows one by its code).
+//! Parts: `card` (the files open for an edit), `apply`, `first` ([`first_only`]),
+//! `html` (HTML removed from an imported card); other languages: `super::languages`.
 
 use std::collections::HashSet;
 
@@ -28,6 +28,7 @@ use crate::{Document, is_placeholder, plain, same_mode, split_reference, strings
 mod apply;
 mod card;
 mod first;
+pub mod html;
 
 pub use apply::*;
 use card::*;

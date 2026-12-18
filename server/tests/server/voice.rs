@@ -118,6 +118,25 @@ async fn the_voice_is_downloaded_when_asked_and_a_download_cancelled_leaves_noth
 }
 
 #[tokio::test]
+async fn a_removal_while_the_voice_downloads_stops_it_and_leaves_nothing() {
+    let stand_in = Embedder::start().await;
+    let server = start_voicing(Setup::stand_in(stand_in.file())).await;
+    stand_in.hold();
+    let (_, state) = server.post("/api/voice/download", json!({})).await;
+    assert_eq!(state["state"], "downloading");
+    let (status, state) = server.call(Method::DELETE, "/api/voice", None).await;
+    assert_eq!(status, 200, "{state}");
+    // The download is over when the answer comes: nothing runs and no half-written file is left.
+    assert_eq!(state["state"], "absent", "{state}");
+    assert_eq!(state["failure"], Value::Null, "{state}");
+    let folder = voice::folder(&server.options().data_dir);
+    let left: Vec<_> = std::fs::read_dir(folder.join("english-test"))
+        .map(|files| files.flatten().map(|file| file.file_name()).collect())
+        .unwrap_or_default();
+    assert!(left.is_empty(), "{left:?}");
+}
+
+#[tokio::test]
 async fn a_text_is_read_aloud_once_the_voice_is_there_in_the_voice_asked_for() {
     let stand_in = Embedder::start().await;
     let server = start_voicing(Setup::stand_in(stand_in.file())).await;
@@ -163,6 +182,72 @@ async fn a_text_is_read_aloud_once_the_voice_is_there_in_the_voice_asked_for() {
         .patch("/api/settings", json!({ "voice": "cosette" }))
         .await;
     assert_eq!(status, 400);
+}
+
+#[tokio::test]
+async fn the_voice_is_removed_with_its_languages_and_reads_nothing_until_set_up_again() {
+    let stand_in = Embedder::start().await;
+    let server = start_voicing(Setup::stand_in(stand_in.file())).await;
+    ready(&server).await;
+    server.post("/api/voice/languages/german", json!({})).await;
+    until(&server, |state| {
+        language(state, "german")["state"] == "ready"
+    })
+    .await;
+    // A reading loads the model; the removal lets go of it first.
+    assert_eq!(speak(&server, json!({ "text": "one" })).await.0, 200);
+    let folder = voice::folder(&server.options().data_dir);
+    assert!(folder.join("german-test").exists());
+
+    let (status, state) = server.call(Method::DELETE, "/api/voice", None).await;
+    assert_eq!(status, 200, "{state}");
+    assert_eq!(state["state"], "absent");
+    assert_eq!(language(&state, "german")["state"], "absent");
+    assert!(!folder.join("german-test").exists());
+    let (status, refused) = speak(&server, json!({ "text": "one" })).await;
+    assert_eq!(status, 400, "{}", String::from_utf8_lossy(&refused));
+
+    // Removed again, nothing is left to remove and it is no failure; set up again, it reads.
+    let (status, _) = server.call(Method::DELETE, "/api/voice", None).await;
+    assert_eq!(status, 200);
+    ready(&server).await;
+    assert_eq!(speak(&server, json!({ "text": "one" })).await.0, 200);
+}
+
+/// English's files go first, the languages' only when they are gone: a file that will not be deleted stops the
+/// removal there, the failure is told, the languages stay, and Remove pressed again finishes it. The voice stands
+/// half removed (English's model gone, its recording held), so the pages are told it is not ready.
+#[tokio::test]
+async fn a_removal_stopped_by_a_file_that_will_not_go_is_told_and_pressed_again_finishes() {
+    let stand_in = Embedder::start().await;
+    let server = start_voicing(Setup::stand_in_with_recording(stand_in.file())).await;
+    ready(&server).await;
+    server.post("/api/voice/languages/german", json!({})).await;
+    until(&server, |state| {
+        language(state, "german")["state"] == "ready"
+    })
+    .await;
+    let folder = voice::folder(&server.options().data_dir);
+    // A folder where English's recording stood cannot be deleted as a file; the model before it goes.
+    let held = folder.join("english-test/stand-in-recording");
+    std::fs::remove_file(&held).unwrap();
+    std::fs::create_dir(&held).unwrap();
+    let mut socket = server.listen().await;
+
+    let (status, _) = server.call(Method::DELETE, "/api/voice", None).await;
+    assert_ne!(status, 200);
+    assert!(folder.join("german-test").exists());
+    assert!(!folder.join("english-test/stand-in").exists());
+    assert_eq!(event(&mut socket).await["type"], "voice");
+    let (_, state) = server.get("/api/voice").await;
+    assert_ne!(state["state"], "ready", "{state}");
+
+    std::fs::remove_dir(&held).unwrap();
+    let (status, state) = server.call(Method::DELETE, "/api/voice", None).await;
+    assert_eq!(status, 200, "{state}");
+    assert_eq!(state["state"], "absent");
+    assert_eq!(language(&state, "german")["state"], "absent");
+    assert!(!folder.join("german-test").exists());
 }
 
 /// A WAV file of 16-bit PCM of `channels` channels.

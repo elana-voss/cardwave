@@ -3,20 +3,21 @@
 //
 // What is here: `View`, a screen, with what main.ts tells it; `el`; what went wrong (`told`, `reason`, `failure`)
 // and `oneAtATime`, which runs a screen's actions and shows why one failed in `noticeBox`; the readings of a list
-// (`latest`, `newest`); `announce`, the notice at the bottom with "Undo", and `copyText`, which says so; `titled`,
-// which names a screen's tab; `crumbs`, a page's path; the small parts (`headButton`, a page head's button whose words a narrow window cuts, `iconButton`, `lineButton`, `segmented`, `savedChoice`, `searchField`, `suggest`,
-// `selectField`, the app's own select, `typingDots`, `pill`, `closeButton`, `sendOrStop`, a message field's Send drawn as Stop, `item`, `switchLine`, `wholeField`, `tabs`, `changesBar`, `fileField`, `atMost`,
-// `moreOpener`, which shows and hides "More settings" or "Details", and opens for a wrong field), a settings page's `group`; `suggest` with readable names
-// shows each value (a model's ID) only on hover; the window's width (`SMALL`, 600 px or less, `NARROW`, 960 px or less, `WIDE`, 1200 px
-// or more). Escape closes one thing at a time: what takes it calls `preventDefault`, and a listener on the document
-// asks `escapeFree` first.
+// (`latest`, `newest`); `announce`, the notice at the bottom with "Undo", and `copyText`; `titled`, which names a
+// screen's tab; `crumbs`, a page's path; the small parts (`headButton`, `iconButton`, `lineButton`, `segmented`,
+// `savedChoice`, `searchField`, `suggest`, `selectField`, `typingDots`, `pill`, `closeButton`, `sendOrStop`, `item`,
+// `switchLine`, `wholeField`, `tabs`, `changesBar`, `fileField`, `atMost`, `moreOpener`), a settings page's `group`;
+// the window's width (`SMALL`, `NARROW`, `WIDE`); a field written in (`writtenIn`). Every text here that wraps or is cut is placed by text-fit.ts.
 //
-// Traps: `suggest` asks what it offers with what the user typed, so a value put into the field otherwise narrows nothing.
+// Traps: Escape closes one thing at a time: what takes it calls `preventDefault`, and a listener on the document
+// asks `escapeFree` first. `suggest` asks what it offers with what the user typed, so a value put into the field
+// otherwise narrows nothing.
 import type { ServerEvent } from "./api/generated/ServerEvent";
 import { icon, type IconName } from "./icons";
 import { after, type MenuItem, menuOn } from "./dialogs";
 import { wording } from "./language/language";
 import { capital } from "./format";
+import { fitText } from "./text-fit";
 
 /** One screen in the main area. */
 export interface View {
@@ -204,6 +205,19 @@ export const WIDE = matchMedia("(min-width: 1200px)");
 /** A screen worked by touch, where nothing is pointed at: what shows on hover shows there always. */
 export const TOUCH = matchMedia("(hover: none)");
 
+/** Inputs that take no writing: a box to tick, a slider, a colour, a file, a button. */
+const UNWRITTEN = ["button", "checkbox", "color", "file", "image", "radio", "range", "reset", "submit"];
+
+/**
+ * Whether `target` is in a field written in, where a key moves the caret and a right-click keeps the system's menu:
+ * a text field or area, or anything inside an editable text. A select and inputs of `UNWRITTEN` are not.
+ */
+export function writtenIn(target: EventTarget | null): boolean {
+  const field = target instanceof Element ? target.closest("input, textarea, [contenteditable]") : null;
+  if (field instanceof HTMLInputElement) return !UNWRITTEN.includes(field.type);
+  return field instanceof HTMLTextAreaElement || (!!field && field.getAttribute("contenteditable") !== "false");
+}
+
 /** Three dots that rise in turn, `label` for who cannot see them: words are on their way and none have come. */
 export const typingDots = (label: string): HTMLElement => el("span", { className: "typing", role: "status", ariaLabel: label }, el("i"), el("i"), el("i"));
 
@@ -233,28 +247,35 @@ export function searchField(label: string, placeholder: string, asked: { q: stri
  * Buttons side by side as one control named `label`; the pressed one is the
  * choice made. `choose` is told a new choice, and refuses it by answering
  * false, which leaves the one before pressed. An option with an icon shows
- * that, and has its text as its name.
+ * that, and has its text as its name. `userText`: the texts are the user's or a
+ * card's (a card's modes), each cut to one line and "…" (text-fit.ts).
  */
 export function segmented<T>(
   label: string,
   options: [value: T, text: string, shape?: IconName][],
   chosen: T,
   choose: (value: T) => boolean | void,
+  userText = false,
 ): HTMLElement {
   const buttons = options.map(([value, text, shape]) =>
     el(
       "button",
       { type: "button", className: shape ? "icon btn btn-icon" : "btn", onclick: () => press(value), ...(shape && { ariaLabel: text, title: text }) },
-      shape ? icon(shape, 16) : text,
+      shape ? icon(shape, 16) : userText ? fitText(el("span", null, text), { control: true }) : text,
     ),
   );
-  const mark = (now: T) => options.forEach(([value], at) => (buttons[at].ariaPressed = String(value === now)));
+  const group = el("div", { className: "seg seg-auto", role: "group", ariaLabel: label }, ...buttons);
   // A choice that `choose` refuses (it answers false) leaves the one before chosen.
   const press = (value: T) => {
-    if (choose(value) !== false) mark(value);
+    if (choose(value) !== false) markChosen(group, options, value);
   };
-  mark(chosen);
-  return el("div", { className: "seg seg-auto", role: "group", ariaLabel: label }, ...buttons);
+  markChosen(group, options, chosen);
+  return group;
+}
+
+/** Marks `now` as the choice of `group`, a `segmented` of `options`: a choice read anew shown in place. */
+export function markChosen<T>(group: HTMLElement, options: [value: T, ...rest: unknown[]][], now: T): void {
+  options.forEach(([value], at) => ((group.children[at] as HTMLElement).ariaPressed = String(value === now)));
 }
 
 /**
@@ -331,7 +352,7 @@ export function selectField(
   take: (value: string) => void,
   { placeholder = "", wide = false, ...attrs }: { id?: string; ariaLabel?: string; placeholder?: string; wide?: boolean } = {},
 ): Select {
-  const words = el("span", { className: "select-words ellipsis" });
+  const words = fitText(el("span", { className: "select-words" }), { control: true });
   const field = el("button", { type: "button", className: wide ? "field selectbtn selectbtn-wide" : "field selectbtn", ...attrs }, words, icon("down", 16));
   const node = el("div", { className: "select-field" });
   let offered = choices;
@@ -402,8 +423,8 @@ export function selectField(
  * list part of the window, in the flow where its caller puts `list`, and
  * always open while it has lines: the model picker's (docs/design.md).
  * `chosen`, the value in use, is ticked and marked in the list until the arrows
- * mark another. With `label`, a line shows the value's label with the value in
- * grey under it (`.opt.two`).
+ * mark another. With `label`, a line shows the value's label, the value itself
+ * (a model's ID) only on hover.
  */
 export function suggest(input: HTMLInputElement, from: (typed: string) => string[], inside = false, chosen?: string, label?: (value: string) => string): { node: HTMLElement; list: HTMLElement; open(): void; shut(): void; typed(): string } {
   const list = el("div", { id: `${input.name}-offered`, className: "kind-list", role: "listbox", hidden: true });
@@ -432,7 +453,7 @@ export function suggest(input: HTMLInputElement, from: (typed: string) => string
     // The value in use is ticked and marked, so the arrows start from it (design.md, "A choice from a list").
     const lines = offered.map((value, n) => {
       // A readable name tells its value (a model's ID) on hover alone.
-      const line = el("div", { id: `${list.id}-${n}`, className: "opt", role: "option", title: label ? value : "" }, label ? label(value) : value, value === chosen && icon("check", 16));
+      const line = el("div", { id: `${list.id}-${n}`, className: "opt", role: "option", title: label ? value : "" }, fitText(el("span", null, label ? label(value) : value), { lines: 1 }), value === chosen && icon("check", 16));
       line.dataset.value = value;
       return line;
     });
@@ -547,12 +568,12 @@ export function wholeField(value: number | null, least?: number, most?: number):
 }
 /** An item's label and grey line, each a text or the element that shows it. */
 const itemText = (tag: "div" | "span", label: HTMLElement | string, about: HTMLElement | string) =>
-  el(tag, { className: "item-text" }, typeof label === "string" ? el("span", { className: "item-label" }, label) : label, typeof about === "string" ? el("span", { className: "meta" }, about) : about);
+  fitText(el(tag, { className: "item-text" }, typeof label === "string" ? el("span", { className: "item-label" }, label) : label, typeof about === "string" ? el("span", { className: "meta" }, about) : about));
 /** A line of a group: its label and grey line (`itemText`), then its control. */
 export const item = (label: HTMLElement | string, about: HTMLElement | string, control: HTMLElement) => el("div", { className: "item" }, itemText("div", label, about), control);
 /** A switch's line: its name, what it does under it (`about`), the switch at its end; `look` adds classes. */
 export const switchLine = (label: string, about: (string | Node)[], toggle: HTMLElement, look = "") =>
-  el("label", { className: `item item-line g-12${look ? ` ${look}` : ""}` }, el("div", { className: "item-text" }, el("span", { className: "medium" }, label), el("span", { className: "meta" }, ...about)), toggle);
+  el("label", { className: `item item-line g-12${look ? ` ${look}` : ""}` }, fitText(el("div", { className: "item-text" }, el("span", { className: "medium" }, label), el("span", { className: "meta" }, ...about))), toggle);
 /** A setting's grey line: `until` (how it is set while the user has not chosen), or that the user chose it. */
 export const aboutChoice = (chosen: boolean, until: string): string => (chosen ? wording("dom-chosen-by-you") : until);
 /** A line of a group that leads to `href`: its label and grey line (`itemText`), then an arrow. */
@@ -573,11 +594,12 @@ export function tabs(label: string, of: { name: string; href: string; open: bool
 /** The × that closes what lies over the page, its drawing of a `size`. */
 /**
  * A page's path (`.crumbs`): the pages over it, each `[its name, its address]` a link, "/" between, and the page
- * itself, its name in bold, or a node of its own where the page changes it.
+ * itself, its name in bold, or a node of its own where the page changes it. The page's name, and a node holding a
+ * user's or a card's name, is cut to one line by text-fit.ts; the links over it stay whole.
  */
 export function crumbs(...path: (readonly [string, string] | string | Node)[]): HTMLElement {
-  const steps = path.flatMap((step, at) => [at ? "/" : null, typeof step === "string" ? el("b", null, step) : step instanceof Node ? step : el("a", { href: step[1] }, step[0])]);
-  return el("nav", { className: "crumbs", ariaLabel: wording("crumbs") }, ...steps);
+  const steps = path.flatMap((step, at) => [at ? "/" : null, typeof step === "string" ? fitText(el("b", null, step), { lines: 1 }) : step instanceof Node ? step : el("a", { href: step[1] }, step[0])]);
+  return fitText(el("nav", { className: "crumbs", ariaLabel: wording("crumbs") }, ...steps), { lines: 1 });
 }
 
 export const closeButton = (size?: number) => el("button", { type: "button", className: "quiet icon btn btn-quiet btn-icon", ariaLabel: wording("window-close") }, icon("close", size));
@@ -590,9 +612,12 @@ export function sendOrStop(button: HTMLButtonElement, stopping: boolean, size?: 
   button.replaceChildren(icon(stopping ? "stop" : "send", size));
 }
 
-/** A pill: a small grey button that is light blue while it is `pressed`, which says that it is the choice made, or one of them. */
-export function pill(label: string, pressed: boolean, press: () => void): HTMLButtonElement {
-  const one = el("button", { type: "button", className: "pill", ariaPressed: String(pressed), onclick: press }, label);
+/**
+ * A pill: a small grey button that is light blue while it is `pressed`, which says that it is the choice made, or one of
+ * them. `userText`: its label is the user's, a card's or a provider's (a tag, a name), cut to one line and "…".
+ */
+export function pill(label: string, pressed: boolean, press: () => void, userText = false): HTMLButtonElement {
+  const one = el("button", { type: "button", className: "pill", ariaPressed: String(pressed), onclick: press }, userText ? fitText(el("span", null, label), { control: true }) : label);
   // Its words in semibold, unseen, hold the width it has pressed (app.css `.pill[data-label]`): pressing moves no other.
   one.dataset.label = label;
   return one;
@@ -633,11 +658,11 @@ export function moreOpener(label: string, rest: HTMLElement | HTMLElement[], ope
 }
 
 /**
- * A page head's button with words: they stand in `.btn-label`, which a window of 600 px or less cuts at its end with
- * "…" where they are wider than the room left (app/narrow.css); the icon before them stays whole.
+ * A page head's button with words: they stand in `.btn-label`, cut at its end with "…" (text-fit.ts) where they are
+ * wider than the room left; the icon before them stays whole.
  */
 export const headButton = (label: string, className: string, action: () => void, shape?: IconName): HTMLButtonElement =>
-  el("button", { type: "button", className, onclick: action }, shape && icon(shape, 16), el("span", { className: "btn-label" }, label));
+  el("button", { type: "button", className, onclick: action }, shape && icon(shape, 16), fitText(el("span", { className: "btn-label" }, label), { control: true }));
 
 /** A small button that is an icon, with its name for who does not see it and what it says when pointed at. */
 export const iconButton = (label: string, title: string, shape: IconName, action: () => void): HTMLButtonElement =>
@@ -683,7 +708,7 @@ export function announce(text: string, undo?: () => Promise<void>, carry: boolea
   carried = carry;
   if (carry === "stays") kept = () => announce(text, undo, "stays", label);
   const node = toast();
-  node.replaceChildren(el("span", null, text));
+  node.replaceChildren(fitText(el("span", null, text)));
   clearTimeout(fade);
   if (!undo) {
     fade = setTimeout(gone, NOTICE_STAYS);

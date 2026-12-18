@@ -23,6 +23,7 @@ import type { Relationship } from "../api/generated/Relationship";
 import { account } from "../account";
 import { el, failure, group, pill, reason, type View } from "../dom";
 import { pageTitle } from "../library/list-screen";
+import { fitText } from "../text-fit";
 
 /** `true` where the list `L` holds every value of `T`: a value the server adds fails the type check below. */
 type Every<T, L extends readonly T[]> = [Exclude<T, L[number]>] extends [never] ? true : false;
@@ -130,13 +131,13 @@ export function generatorView(): View {
     name: "",
     creator: "",
   };
-  const name = el("input", { type: "text", className: "field f-grow", ariaLabel: wording("common-name"), placeholder: wording("common-name"), maxLength: 100 });
+  const name = el("input", { type: "text", className: "field f-grow minw0", ariaLabel: wording("common-name"), placeholder: wording("common-name"), maxLength: 100 });
   const random = el("button", { type: "button", className: "btn btn-secondary", onclick: () => void (name.value = randomName(picks.gender)) }, wording("gen-random"));
   const sliders = SLIDERS.map(([key, lowWord, highWord]) => {
     const [low, high] = [lowWord(), highWord()];
     const slider = el("input", { type: "range", min: "0", max: "100", value: "50", ariaLabel: wording("gen-slider", { low, high }) });
     slider.addEventListener("input", () => (picks[key] = Number(slider.value)));
-    return el("div", { className: "sl" }, el("span", null, low), slider, el("span", null, high));
+    return el("div", { className: "sl" }, fitText(el("span", null, low)), slider, fitText(el("span", null, high)));
   });
   const fieldset = el(
     "fieldset",

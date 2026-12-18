@@ -18,6 +18,7 @@ import { wording } from "../language/language";
 import { setOff } from "../off";
 import { pictureDialog, savePicture } from "../picture-dialog";
 import { showMessage } from "../reveal";
+import { fitText } from "../text-fit";
 
 /** A row's picture is at least this wide, and this far from the next, in pixels (`.box-pics`). */
 const LEAST = 88;
@@ -88,7 +89,7 @@ function openAll(home: HTMLElement, pictures: ChatPicture[]): void {
       });
     };
     grid.replaceChildren(
-      ...shown.map((one, at) => tile(one, "thumb", () => open(at), el("span", { className: "meta cap" }, el("span", { className: "cap-t" }, chatTitle(one.chat_title)), when(one, "cap-w")))),
+      ...shown.map((one, at) => tile(one, "thumb", () => open(at), fitText(el("span", { className: "meta cap" }, fitText(el("span", { className: "cap-t" }, chatTitle(one.chat_title)), { lines: 1 }), when(one, "cap-w")), { breaks: "keep" }))),
     );
   };
   const choices = chatChoices(pictures);
@@ -109,7 +110,7 @@ interface From {
 /** The dialog "Picture" on the picture `at`, with where it is from and the arrows through `pictures`. */
 export function openPicture(home: HTMLElement, pictures: ChatPicture[], at: number, from?: From): HTMLDialogElement {
   const shown = el("img");
-  const place = el("span", { className: "pic-from" });
+  const place = fitText(el("span", { className: "pic-from" }), { breaks: "keep" });
   const of = el("span", { className: "meta" });
   const arrow = (label: string, shape: IconName, by: number) =>
     el("button", { type: "button", className: "btn btn-quiet btn-icon", ariaLabel: label, title: label, onclick: () => go(by) }, icon(shape));
@@ -137,7 +138,7 @@ export function openPicture(home: HTMLElement, pictures: ChatPicture[], at: numb
     shown.alt = named(picture);
     const link = el("a", { href: `#/chats/${picture.chat_id}` }, chatTitle(picture.chat_title));
     const [before, after] = wording("card-pictures-from", { chat: "\n" }).split("\n");
-    place.replaceChildren(el("span", { className: "pic-chat" }, before, link, after), when(picture, "meta"));
+    place.replaceChildren(fitText(el("span", { className: "pic-chat" }, before, link, after), { lines: 1 }), when(picture, "meta"));
     of.textContent = wording("card-picture-of", { at: count(at + 1), count: count(pictures.length) });
     setOff(newer, at > 0 ? null : wording("off-first-one"));
     setOff(older, at < pictures.length - 1 ? null : wording("off-last-one"));

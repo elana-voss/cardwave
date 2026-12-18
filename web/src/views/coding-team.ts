@@ -18,6 +18,7 @@ import { day } from "../format";
 import { icon } from "../icons";
 import { models } from "../models/provider-form";
 import { LABELS } from "../setting-labels";
+import { fitText } from "../text-fit";
 
 const audits = (): [Audit, string][] => [
   ["end", wording("team-audit-end")],
@@ -74,7 +75,7 @@ export function codingTeamView(): View {
     const change = (title: string, aria: string, current: string, key: "planner_model" | "worker_model" | "auditor_model") =>
       setOff(el("button", { type: "button", className: "btn btn-secondary on-box", ariaLabel: aria, onclick: () => picker.pick(current, title, (id) => save({ [key]: id })) }, wording("team-change")), provider ? null : wording("off-provider-first"));
     const line = (label: string, says: string, ...controls: HTMLElement[]) =>
-      el("div", { className: "item" }, el("div", { className: "item-text" }, el("span", { className: "item-label" }, label), el("span", { className: "meta" }, says)), ...controls);
+      el("div", { className: "item" }, fitText(el("div", { className: "item-text" }, el("span", { className: "item-label" }, label), el("span", { className: "meta" }, says))), ...controls);
     const workerLine = line(LABELS.coding.workers, wording("team-workers-of", { workers: String(workers), model: chosen.worker }), change(wording("team-worker-model"), wording("team-change-worker"), chosen.worker, "worker_model"));
     if (custom) workerLine.lastElementChild!.before(select(wording("team-how-many"), [["1", "1"], ["2", "2"], ["3", "3"]], String(workers), (count) => save({ workers: Number(count) })));
     const auditorSays = audit === "never" ? wording("team-none") : audit === "end" ? wording("team-auditor-tests", { model: chosen.auditor }) : wording("team-auditor-steps", { model: chosen.auditor });
@@ -84,7 +85,7 @@ export function codingTeamView(): View {
       el(
         "a",
         { className: "item ink-link", href: `#/chats/${task.chat_id}/tasks/${task.id}` },
-        el("span", { className: "item-text" }, el("span", { className: "item-label" }, task.goal), el("span", { className: "meta" }, taskSays(task))),
+        fitText(el("span", { className: "item-text" }, el("span", { className: "item-label" }, task.goal), el("span", { className: "meta" }, taskSays(task)))),
         el("span", { className: "c-grey flex" }, icon("right")),
       ),
     );

@@ -47,6 +47,7 @@ import { makeVoiceDialog } from "../voice/make-voice";
 import { type Reader, readAloud, stopReading } from "../voice/voice";
 import { dialogSays, sample, voiceAbout, voiceOf } from "../voice/voice-setup";
 import { LABELS } from "../setting-labels";
+import { fitText } from "../text-fit";
 
 /** What the page knows: the voice's state, the account's settings and characters' voices, and whether it is this computer's account. */
 interface Page {
@@ -121,7 +122,7 @@ function voiceLine(page: Page, voice: VoiceChoice, chosen: string): HTMLElement 
     page.settings = await changeSettings({ voice: voice.id });
     page.draw();
   });
-  const line = el("div", { className: "item item-voice" }, pick, el("div", { className: "item-text" }, el("span", { className: "item-label" }, voice.name), el("span", { className: "meta" }, voiceAbout(voice))), tryButton(page, voice.id, voice.name, { voice: voice.id }));
+  const line = el("div", { className: "item item-voice" }, pick, fitText(el("div", { className: "item-text" }, el("span", { className: "item-label" }, voice.name), el("span", { className: "meta" }, voiceAbout(voice)))), tryButton(page, voice.id, voice.name, { voice: voice.id }));
   if (voice.own) {
     const back = () => page.draw();
     line.append(
@@ -176,7 +177,7 @@ const chosenOf = (page: Page) => (page.model.voices.length ? voiceOf(page.model,
 
 function voicesPart(page: Page): HTMLElement[] {
   const chosen = chosenOf(page);
-  const make = el("button", { type: "button", className: "btn btn-secondary", onclick: () => makeVoiceDialog(page.node, page.model.rate, () => void page.read()) }, icon("mic", 16), wording("voices-make"));
+  const make = el("button", { type: "button", className: "btn btn-secondary", onclick: () => makeVoiceDialog(page.node, page.model.rate, () => void page.read()) }, icon("mic", 16), fitText(el("span", null, wording("voices-make")), { control: true }));
   const failed = page.model.at_provider && page.model.failure;
   const none = item(failed ? wording("voices-provider-failed") : wording("voices-provider-none"), failed ? failure(failureWords(failed)) : el("span", { className: "meta" }, wording("voices-provider-own")), el("span"));
   return [
@@ -221,7 +222,7 @@ async function setForCharacter(page: Page): Promise<void> {
 }
 
 function charactersPart(page: Page): HTMLElement[] {
-  const add = el("button", { type: "button", className: "btn btn-secondary", onclick: () => void page.attempt(() => setForCharacter(page)) }, icon("plus", 16), wording("voices-set-for"));
+  const add = el("button", { type: "button", className: "btn btn-secondary", onclick: () => void page.attempt(() => setForCharacter(page)) }, icon("plus", 16), fitText(el("span", null, wording("voices-set-for")), { control: true }));
   return [el("div", { className: "gh" }, el("h2", null, wording("voices-characters"))), ...(page.characters.length ? [el("div", { className: "group" }, ...page.characters.map((one) => characterLine(page, one)))] : []), el("div", { className: "mt-10" }, add)];
 }
 
@@ -242,7 +243,7 @@ function languageLine(page: Page, language: VoiceLanguage): HTMLElement {
     page.draw();
   });
   const about = el("span", { className: "meta" }, says);
-  const text = el("div", { className: "item-text" }, el("span", { className: "item-label" }, language.name), about);
+  const text = fitText(el("div", { className: "item-text" }, el("span", { className: "item-label" }, language.name), about));
   if (language.state === "downloading") {
     const done = el("div");
     done.style.width = `${percent(language)}%`;

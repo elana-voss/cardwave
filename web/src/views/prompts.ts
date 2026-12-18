@@ -4,8 +4,9 @@
 // import panel of ../library/importing.ts saying each refused file's reason) and New prompt. Over the list, from
 // one prompt besides Default, a box with the two settings "Prefer the card's instructions …". The search shows
 // from SEARCH_FROM prompts and is matched here, by name or an entry's name or text (the server lists them all).
-// Traps: Default has no ID and no name (prompt-actions.ts words it); no server event tells of a prompt changed
-// elsewhere, so the list is read when shown and after each change.
+// Traps: Default has no ID and no name (prompt-actions.ts words it); the list is read when shown, after each
+// change, and on the events `prompt` (a prompt changed in another window or on its page), `card` and `trash`
+// (how many cards use a prompt).
 import { getSettings, listPrompts } from "../api/client";
 import type { PromptPreset } from "../api/generated/PromptPreset";
 import { el, noticeBox, switchLine, type View } from "../dom";
@@ -18,6 +19,7 @@ import { textOf } from "../prompts/entries";
 import { lineFiller, settingSwitch } from "../settings/setting-lines";
 import { wording } from "../language/language";
 import { icon } from "../icons";
+import { fitText } from "../text-fit";
 
 /** From how many prompts, Default counted, the search stands over the list (Claude). */
 export const SEARCH_FROM = 8;
@@ -131,12 +133,12 @@ export function promptsView(): View {
       "li",
       { className: "item row item-roomy ai-c rel" },
       el("span", { className: "icover icover-sq" }, icon("sliders")),
-      el(
+      fitText(el(
         "div",
         { className: "item-text item-text-spaced" },
-        el("a", { className: "row-title ttl ink-link row-link", href: promptAddress(preset.id) }, name),
-        el("span", { className: "meta ellipsis" }, promptLine(preset)),
-      ),
+        fitText(el("a", { className: "row-title ttl ink-link row-link", href: promptAddress(preset.id) }, name), { lines: 1 }),
+        fitText(el("span", { className: "meta" }, promptLine(preset)), { lines: 1 }),
+      )),
       tail,
     );
   }
@@ -156,6 +158,9 @@ export function promptsView(): View {
     node,
     // "Create" leads here for SillyTavern presets to import.
     create: () => file.click(),
+    // A prompt changed in another window, or on its own page: its name, entries on and cards are read anew; so are
+    // they after a card's change or the Trash's, which change how many cards use a prompt (trashed ones left out).
+    onEvent: (event) => void (["prompt", "card", "trash"].includes(event.type) && load()),
     onConnected: () => void load(),
   };
 }

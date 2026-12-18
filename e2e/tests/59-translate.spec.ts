@@ -89,7 +89,7 @@ test("a card is translated beside its texts, undone, then kept as a language of 
   await page.setViewportSize({ width: 1440, height: 900 });
   const card = await make(request, "Protector: translated");
   await page.goto(`/#/library/${card}`);
-  await expect(text(page, "Personality")).toContainText(PERSONALITY);
+  await expect(text(page, "Personality").locator("textarea")).toHaveValue(PERSONALITY);
   await expect(languages(page)).toHaveCount(0);
 
   // Escape closes the dialog a menu's line opened and gives the focus back to the menu's button.
@@ -111,24 +111,24 @@ test("a card is translated beside its texts, undone, then kept as a language of 
   await expect(sides.nth(1).locator("ins")).toHaveText(REPLY);
   await page.getByRole("button", { name: "Undo all" }).click();
   await expect(banner).toHaveCount(0);
-  await expect(text(page, "Personality").locator(".tb-body")).toHaveText(PERSONALITY);
+  await expect(text(page, "Personality").locator(".tb-body textarea")).toHaveValue(PERSONALITY);
 
   // Keep all: the card is in German too, which shows; English is a press away, and the page remembers it.
   await translate(page);
   await page.getByRole("button", { name: "Keep all changes" }).click();
   await expect(languages(page).locator('[aria-pressed="true"]')).toHaveText("German");
-  await expect(text(page, "Personality").locator(".tb-body")).toHaveText(REPLY);
+  await expect(text(page, "Personality").locator(".tb-body textarea")).toHaveValue(REPLY);
   const edit = await (await request.get(`/api/cards/${card}/edit?language=de`)).json();
   expect(edit.characters[0].creator_notes).toMatch(REPLY);
   await languages(page).getByRole("button", { name: "English" }).click();
-  await expect(text(page, "Personality").locator(".tb-body")).toHaveText(PERSONALITY);
+  await expect(text(page, "Personality").locator(".tb-body textarea")).toHaveValue(PERSONALITY);
   await page.reload();
   await expect(languages(page).locator('[aria-pressed="true"]')).toHaveText("English");
-  await expect(text(page, "Personality").locator(".tb-body")).toHaveText(PERSONALITY);
+  await expect(text(page, "Personality").locator(".tb-body textarea")).toHaveValue(PERSONALITY);
 
   // A text in German offers "Translate from English", which sends the English words.
   await languages(page).getByRole("button", { name: "German" }).click();
-  await expect(text(page, "Personality").locator(".tb-body")).toHaveText(REPLY);
+  await expect(text(page, "Personality").locator(".tb-body textarea")).toHaveValue(REPLY);
   await text(page, "Personality").hover();
   await page.getByRole("button", { name: "AI tools for Personality" }).click();
   const asked = page.waitForRequest("**/api/rewrite");
@@ -148,7 +148,7 @@ test("a translation on its way asks the model no more once the card's page is le
     await route.fallback().catch(() => {});
   });
   await page.goto(`/#/library/${card}`);
-  await expect(text(page, "Personality")).toContainText(PERSONALITY);
+  await expect(text(page, "Personality").locator("textarea")).toHaveValue(PERSONALITY);
   await translate(page);
   await expect(page.locator(".reading .banner")).toContainText("Translating into German: 0 of 4 texts");
   // Leaving stops the text being translated, and so the rest.
@@ -168,7 +168,7 @@ test("a text's own AI tool on its way asks the model no more once the card's pag
     await route.fallback().catch(() => {});
   });
   await page.goto(`/#/library/${card}`);
-  await expect(text(page, "Personality")).toContainText(PERSONALITY);
+  await expect(text(page, "Personality").locator("textarea")).toHaveValue(PERSONALITY);
   await text(page, "Personality").hover();
   await page.getByRole("button", { name: "AI tools for Personality", exact: true }).click();
   const stopped = page.waitForEvent("requestfailed", { predicate: (one) => one.url().includes("/api/rewrite"), timeout: 5000 });

@@ -1,9 +1,28 @@
-/* The card page's Details view (board CardDetails; design.md "Character page"): its grid and its text lines
-   (`.cdv-texts .tb`) are the design system's; here only what the app adds. At 960 px and less one column, the
-   picture 200 px. */
+/* What the card page adds to the design system (design.md "Character page"): the Details view's grid and its text
+   lines (`.cdv-texts .tb`, the system's; here only what the app adds; one column and the picture 200 px at 960 px
+   and less, and where the open Fields panel leaves the main column 648 px or less), a text's tools under keyboard focus, the box of a character's pictures from its chats with their dialog,
+   and, at the end, the Fields panel at the page's right (a sheet at 960 px and less). */
 /* The Details view is one column up to 960 px, as `.cols`: the 300 px picture column leaves a text's line no room
    beside the rail. */
 @media (max-width: 960px) {
+  .cdv {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cdv .hero-img {
+    width: 200px;
+  }
+}
+/* Details' title stands in a flex column that lets a line keep its own width (align-items: flex-start): in the room a narrow
+   window or the open Fields panel leaves, it was its fitted box's width and pushed the page sideways. */
+.cdv-title {
+  max-width: 100%;
+}
+.cdv-title h1 {
+  min-width: 0;
+}
+/* The same where the main column is narrow in a wide window, the Fields panel open: the 300 px picture column and the
+   texts beside it need the room the 960 px window gave (the column's inside, 648 px; `.main-card` is the container, narrow.css). */
+@container (max-width: 648px) {
   .cdv {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -56,12 +75,6 @@
 }
 .chat-pics .cap {
   display: flex;
-  white-space: pre;
-}
-.chat-pics .cap-t {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .chat-pics .cap-w {
   flex: none;
@@ -80,12 +93,6 @@
   flex: 999 1 200px;
   min-width: 0;
   display: flex;
-  white-space: pre;
-}
-.pic-chat {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .pic-from a {
   color: var(--accent-ink);
@@ -115,5 +122,85 @@
   .pic-foot .btn {
     min-width: 44px;
     min-height: 44px;
+  }
+}
+/* The Fields panel (card-fields.ts; design.md "Character page", Fields, Claude): at the page's right as the other
+   side panels, on the page's own ground; the fields a line each as the left navigation's secondary lines, cut to
+   one line, the one marked on the navigation's grey fill (each look's own, looks.css). At 960 px and less a sheet over the page from its top (app/chat.css), its ×
+   in place of the bar's button. */
+.fields-panel {
+  flex: 0 0 240px;
+  min-width: 0;
+  gap: var(--s12);
+  background: var(--page);
+}
+/* Above 960 px the page and the panel scroll as one box (card-page.ts `scroller`), so the page's bar is at the
+   window's right edge, as at 246, whether the panel is open or not; the panel stays at the top at the window's height. */
+@media (min-width: 961px) {
+  .card-screen {
+    overflow-y: auto;
+    align-items: flex-start;
+  }
+  .card-screen > .main {
+    overflow: visible;
+  }
+  /* Sticky now to the screen, which has no padding: the page's top padding added keeps the side column where it stood. */
+  .card-screen .cols > .side {
+    top: calc(var(--s24) + var(--s8));
+  }
+  .fields-panel {
+    position: sticky;
+    top: 0;
+    align-self: stretch;
+  }
+}
+.fields-head {
+  min-height: 28px;
+}
+.fields-head > .btn-icon {
+  display: none;
+}
+.field-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* As the left navigation's secondary lines (cardwave.css `.nav`, `.nav-sub`); a block, not a flex box, so the
+   one-line cut's "…" (text-fit.css `.fit-line`) applies: its height is its line's. */
+.field-link {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0 var(--s10);
+  border: 0;
+  border-radius: var(--r-lg);
+  background: none;
+  font: inherit;
+  font-size: var(--fs-small);
+  line-height: 34px;
+  color: var(--grey);
+  text-align: left;
+  cursor: pointer;
+}
+[data-density="compact"] .field-link {
+  line-height: 28px;
+}
+.field-link:hover {
+  background: var(--marked);
+  color: var(--ink);
+}
+.field-link[aria-current] {
+  background: var(--marked);
+  color: var(--ink);
+  font-weight: 600;
+}
+@media (max-width: 960px) {
+  .fields-panel {
+    top: 0;
+    bottom: 0;
+    width: min(260px, 100%);
+  }
+  .fields-head > .btn-icon {
+    display: flex;
   }
 }

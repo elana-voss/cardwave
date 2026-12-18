@@ -151,7 +151,7 @@ function tagsPart(read: (tags: string[]) => Promise<TagCount[]>, first: string[]
       tags = found.filter((tag) => tag.chosen).map(({ tag }) => tag);
       setOff(clear, tags.length === 0 ? wording("off-nothing-chosen") : null);
       lines = found.map(({ tag, cards, chosen }) => {
-        const node = pill(tagWord(tag), chosen, () => choose(chosen ? tags.filter((other) => other !== tag) : [...tags, tag], () => focus(tag)));
+        const node = pill(tagWord(tag), chosen, () => choose(chosen ? tags.filter((other) => other !== tag) : [...tags, tag], () => focus(tag)), true);
         // One that would leave no card cannot be pressed; one that is chosen can always be given up.
         setOff(node, cards === 0 && !chosen ? wording("off-tag-no-cards") : null);
         return { tag, node };

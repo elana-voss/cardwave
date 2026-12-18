@@ -11,6 +11,7 @@
 import { getDictation, hear, loadDictation } from "../api/client";
 import { setOff } from "../off";
 import { announce, el, reason } from "../dom";
+import { setText } from "../text-fit";
 import { icon } from "../icons";
 import { microphone } from "../voice/microphone";
 import { resampled, wav } from "../voice/wav";
@@ -30,6 +31,15 @@ export function inserted(value: string, start: number, end: number, text: string
   return { value: before + words + after, at: before.length + words.length };
 }
 
+/** Puts `text` into `field` at its cursor as if typed, the cursor after it. */
+function put(field: HTMLTextAreaElement, text: string): void {
+  const { value, at } = inserted(field.value, field.selectionStart, field.selectionEnd, text);
+  setText(field, value);
+  field.setSelectionRange(at, at);
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  if (field.isConnected) field.focus();
+}
+
 /** The microphone button of `field`; `read` asks the server anew whether dictation's model is there. */
 export function dictateButton(field: HTMLTextAreaElement): { node: HTMLButtonElement; read(): void } {
   const button = el("button", { type: "button", className: "btn btn-quiet btn-icon btn-lg dictate" }, icon("mic"));
@@ -47,13 +57,6 @@ export function dictateButton(field: HTMLTextAreaElement): { node: HTMLButtonEle
   };
   /** Ends the recording under way, if one is. */
   let end: (() => void) | null = null;
-  const put = (text: string) => {
-    const { value, at } = inserted(field.value, field.selectionStart, field.selectionEnd, text);
-    field.value = value;
-    field.setSelectionRange(at, at);
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-    if (field.isConnected) field.focus();
-  };
   const record = async () => {
     // The model loads while the user speaks (a first load took 26 s); a failure shows at the hearing.
     loadDictation().catch(() => {});
@@ -76,7 +79,7 @@ export function dictateButton(field: HTMLTextAreaElement): { node: HTMLButtonEle
         .then(({ text }) => {
           // Also into a field out of the page: a tab out of view keeps it, and a chat left keeps it as its unsaved text.
           if (!text) return;
-          put(text);
+          put(field, text);
           wrote = true;
         })
         .catch((error: unknown) => {

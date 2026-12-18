@@ -45,7 +45,7 @@ export function onEvent(s: Screen, event: ServerEvent): void {
   // the side panel tells whether Reply length is used.
   if (event.type === "settings") return redraw(s, Promise.all([readWebPictures(), toolsNow(s), settingsNow(s)]));
   // A prompt renamed, made or deleted in another window: the chat's field "Prompt" lists them, and names the card's.
-  if (event.type === "presets") return redraw(s, promptsNow(s));
+  if (event.type === "presets" || event.type === "prompt") return redraw(s, promptsNow(s));
   // The chat's card given another prompt in another window (a card event of another card says nothing here).
   if (event.type === "card") return void (s.view?.characters.some((one) => one.card_id === event.id) && redraw(s, cardPromptNow(s)));
   // A written tool switched or deleted: whether the chat offers a tool, by which Reply length is used.

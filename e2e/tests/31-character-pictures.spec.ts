@@ -260,7 +260,8 @@ for (const [width, height] of SIZES) {
         await page.getByRole("button", { name: "Add expressions" }).click();
         const adding = page.getByRole("dialog", { name: "Add expressions" });
         await adding.getByRole("button", { name: /Court/ }).click();
-        await expect.poll(() => adding.locator(".strip img").evaluateAll((all: HTMLImageElement[]) => all.every((image) => image.complete && image.naturalWidth > 0))).toBe(true);
+        // The card page behind the dialog holds expression strips too: all of the page's pictures are drawn before the shot.
+        await expect.poll(() => page.locator("img").evaluateAll((all: HTMLImageElement[]) => all.every((image) => image.complete && image.naturalWidth > 0))).toBe(true);
         await away(page);
         await picture(page, named("add-expressions"), chats(page));
       });

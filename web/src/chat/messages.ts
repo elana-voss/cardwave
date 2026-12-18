@@ -10,11 +10,12 @@ import { avatarUrl, deleteMessage, deleteVersion, editMessage, moveHead, restore
 import { taskCard } from "./coding";
 import { endingLine } from "../ending";
 import { announce, el, iconButton, typingDots } from "../dom";
+import { fitField, fitText, setText } from "../text-fit";
 import { isArt } from "../art";
 import { keepOpen, menuOn, type MenuItem } from "../dialogs";
 import { icon, type IconName } from "../icons";
 import { deleteItem } from "../library/library-actions";
-import { narrated } from "../narration";
+import { narrated, spaced } from "../narration";
 import { markdown } from "../card/card-text";
 import { chatLayout } from "../theme";
 import { inVoices, readAloud, spoken, stopReading } from "../voice/voice";
@@ -113,7 +114,7 @@ export const replierName = (view: ChatView, message: MessageView | undefined): s
  */
 function head(s: Screen, message: MessageView): HTMLElement {
   const by = (picture: HTMLElement | null) =>
-    el("div", { className: "msg-head" }, picture, el("span", { className: "speaker semi", title: wording("messages-tokens", { count: message.tokens }) }, speakerName(s, message)));
+    el("div", { className: "msg-head" }, picture, fitText(el("span", { className: "speaker semi", title: wording("messages-tokens", { count: message.tokens }) }, speakerName(s, message)), { lines: 1 }));
   if (message.role === "system") return by(null);
   const { persona, characters } = s.view!;
   if (message.role === "assistant") {
@@ -163,7 +164,7 @@ function messageNode(s: Screen, message: MessageView, isNewest: boolean): HTMLEl
   const inside = message.picture
     ? pictureOf(s, message, () => void deleteFrom(s, message))
     : el("div", { className: "text" }, ...(message.complete || message.content ? written(s.view!, message) : [typingSign()]));
-  const bubble = el("div", { className: `bubble${message.picture ? " painted" : ""} ${mine ? "msg-indent-end" : "msg-indent"}` }, sentQuote(message), inside);
+  const bubble = fitText(el("div", { className: `bubble${message.picture ? " painted" : ""} ${mine ? "msg-indent-end" : "msg-indent"}` }, sentQuote(message), inside));
   // What the user attached stands over the bubble; a message of nothing else, not even a quote, has no bubble.
   const attached = attachedTo(message);
   const body = attached ? el("div", { className: "attached-stack flex f-col g-8 minw0" }, attached, ...(message.content.trim() || message.quote ? [bubble] : [])) : bubble;
@@ -185,7 +186,7 @@ const typingSign = () => typingDots(wording("messages-writing"));
  * blocks an empty line, as `narrated` puts it, which a copied selection keeps.
  */
 export const written = (view: ChatView, message: MessageView): (HTMLElement | string)[] =>
-  view.characters.length ? narrated(message.content, !message.complete) : markdown(message.content, true, !message.complete).flatMap((block, at) => (at ? ["\n\n", block] : [block]));
+  view.characters.length ? narrated(message.content, !message.complete) : spaced(markdown(message.content, true, !message.complete, true)).flatMap((block, at) => (at ? ["\n\n", block] : [block]));
 
 /**
  * The reply asked for, until its message comes: the bubble with the typing sign under who replies, where that is
@@ -195,8 +196,8 @@ function waitingNode(s: Screen): HTMLElement {
   const { characters, chat } = s.view!;
   const one = chat.replier_id !== null ? speakerOf(characters, chat.replier_id) : characters.length === 1 ? characters[0] : undefined;
   const head = el("div", { className: "msg-head" });
-  if (one) head.append(avatar(one), el("span", { className: "speaker semi" }, one.name));
-  else if (!characters.length) head.append(aiRound(), el("span", { className: "speaker semi" }, s.view!.model ?? wording("messages-ai")));
+  if (one) head.append(avatar(one), fitText(el("span", { className: "speaker semi" }, one.name), { lines: 1 }));
+  else if (!characters.length) head.append(aiRound(), fitText(el("span", { className: "speaker semi" }, s.view!.model ?? wording("messages-ai")), { lines: 1 }));
   return el("article", { className: "msg message assistant asked" }, head, el("div", { className: "bubble-row" }, el("div", { className: "bubble msg-indent" }, el("div", { className: "text" }, typingSign()))));
 }
 
@@ -215,7 +216,7 @@ export function showThinking(s: Screen, id: number): void {
 function thinkingLine(shown: HTMLElement, line: string): void {
   let think = shown.querySelector(".think");
   if (!think) {
-    think = el("div", { className: "think" });
+    think = fitText(el("div", { className: "think" }), { lines: 1 });
     shown.querySelector(".msg-head")?.after(think);
   }
   think.textContent = line;
@@ -373,7 +374,7 @@ async function goOn(s: Screen): Promise<void> {
   const words = s.input.value;
   await reply(s, words.trim() ? { continue: true, direction: words } : { continue: true });
   if (s.input.value === words && words) {
-    s.input.value = "";
+    setText(s.input, "");
     typed(s);
   }
 }
@@ -396,7 +397,9 @@ function edit(s: Screen, message: MessageView): void {
 /** The message being edited: its words in a field, with Save and Cancel; Escape is Cancel. */
 function editor(s: Screen, message: MessageView): HTMLElement {
   const draft = s.editing!.draft;
-  const area = el("textarea", { value: draft, rows: Math.min(draft.split("\n").length + 1, 12), ariaLabel: wording("messages-edit-message") });
+  // As high as its words, growing and shrinking with them (text-fit.ts).
+  const area = el("textarea", { value: draft, ariaLabel: wording("messages-edit-message") });
+  fitField(area);
   area.oninput = () => {
     if (s.editing) s.editing.draft = area.value;
     keep(fieldOf(message.id), area.value === message.content ? "" : area.value);

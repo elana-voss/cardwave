@@ -14,6 +14,7 @@ import { setOff } from "./off";
 import { el, failure, reason } from "./dom";
 import { wording } from "./language/language";
 import { isWeb, joined, read, type Piece, type Reading, type Unit } from "./marks";
+import { fitText } from "./text-fit";
 
 let fromWeb = false;
 /** The switch as first read on this page, which the server's policy for the page followed as it was loaded. */
@@ -120,11 +121,39 @@ export const inline = (line: string, links: boolean, open = false) => drawn(read
  */
 export function narrated(text: string, open = false): (HTMLElement | string)[] {
   if (!text) return [];
-  return joined(text, (unit) => block(unit, { open: open && unit.last, links: true }));
+  return spaced(joined(text, (unit) => block(unit, { open: open && unit.last, links: true }, true)));
 }
 
-/** A block of a text as it shows: a `p` of its lines, a quotation block's in a `blockquote`. */
-export function block({ quote, text }: Unit, reading: Reading): HTMLElement {
-  const words = el("p", null, ...drawn(read(text, reading)));
-  return quote ? el("blockquote", null, words) : words;
+/**
+ * Marks each block that follows an empty line (`after-blank`) by the paragraph number `block` and `markdown` put on
+ * it, so the chat's stylesheet can give it a larger gap than a line's end; the same list back.
+ */
+export function spaced<T extends HTMLElement | string>(parts: T[]): T[] {
+  let before: string | undefined;
+  for (const part of parts) {
+    if (typeof part === "string" || part.dataset.paragraph === undefined) continue;
+    if (before !== undefined && before !== part.dataset.paragraph) part.classList.add("after-blank");
+    before = part.dataset.paragraph;
+  }
+  return parts;
+}
+
+/** Text nodes under `root` with a line's end gain an empty `span.para` after it, which the chat's stylesheet gives a height. */
+function marked(root: HTMLElement): void {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const found: Text[] = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) if (node.nodeValue?.includes("\n")) found.push(node as Text);
+  for (const node of found) {
+    const lines = node.nodeValue!.split("\n");
+    node.replaceWith(...lines.flatMap((line, at) => (at === lines.length - 1 ? [line] : [`${line}\n`, el("span", { className: "para" })])));
+  }
+}
+
+/** A block of a text as it shows: a `p` of its lines (each line's end followed by a `span.para`), a quotation block's in a `blockquote`; with `chat` a `span.para` follows each line's end and its paragraph's number is in `data-paragraph` (`spaced`). */
+export function block({ quote, text, paragraph }: Unit, reading: Reading, chat = false): HTMLElement {
+  const words = fitText(el("p", null, ...drawn(read(text, reading))), { breaks: chat ? "keep" : "lines" });
+  if (chat) marked(words);
+  const shown = quote ? el("blockquote", null, words) : words;
+  if (chat) shown.dataset.paragraph = String(paragraph);
+  return shown;
 }

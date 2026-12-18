@@ -23,6 +23,7 @@ import { icon } from "../icons";
 import { knownLine } from "../memory-known";
 import { wording } from "../language/language";
 import { ago, comma } from "../format";
+import { fitText } from "../text-fit";
 
 /** What the list was last searched for. Kept while the app runs. */
 const asked = { q: "" };
@@ -142,12 +143,12 @@ export function memoriesView(): View {
       "li",
       { className: "item row item-roomy ai-s memory-row" },
       el("span", { className: "icover icover-sq" }, icon("knowledge")),
-      el(
+      fitText(el(
         "div",
         { className: "item-text item-text-spaced" },
-        el("span", { className: "medium two-lines" }, plainText(memory.text)),
-        el("span", { className: "meta" }, about(memory), fromWords(memory), el("a", { href: `#/chats/${memory.chat_id}` }, chatName(memory)), ...when),
-      ),
+        fitText(el("span", { className: "medium excerpt" }, plainText(memory.text)), { lines: 2 }),
+        fitText(el("span", { className: "meta" }, about(memory), fromWords(memory), el("a", { href: `#/chats/${memory.chat_id}` }, chatName(memory)), ...when), { lines: 1 }),
+      )),
       el("div", { className: "reveal flex" }, menu(wording("common-more"), lines)),
     );
   }

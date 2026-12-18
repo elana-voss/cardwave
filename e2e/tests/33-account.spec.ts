@@ -73,6 +73,6 @@ test("“Change” puts a field in the name's place, and “Save” renames the 
   expect(await called(request)).toBe("Wren");
   // A screen opened afterwards has the new name from the app, which is not asked again: a new card's creator.
   await page.goto("/#/library/new");
-  await expect(page.locator(".side")).toContainText("by Wren");
+  await expect(page.locator(".fold-line")).toHaveText("by Wren");
   expect(asked).toEqual(["GET", "PUT", "PUT"]);
 });

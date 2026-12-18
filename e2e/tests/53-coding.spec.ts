@@ -13,7 +13,7 @@ import { setSettings, chatWith } from "../stored";
 // all" puts the folder back. The stand-in `api` is every role's model, which calls the roles' tools in the
 // order they ask (`calls`): the plan, the worker's write and report, the auditor's verdict. The pictures (1440
 // px, light) are of the settings page and of a task's page answered by `page.route`, as a task's moments are
-// the server's.
+// the server's; a long goal and long verdict notes at 390 px are answered the same way.
 
 let api: FakeProvider;
 let folder: string;
@@ -154,5 +154,22 @@ test.describe("at 1440 px, light", () => {
     await page.goto("/#/chats/1/tasks/7");
     await expect(page.locator(".task-verdict")).toContainText("41 of 42 tests pass");
     await picture(page, "coding-task-1440-light");
+  });
+
+  test("A coding task's long goal shows two lines and …, its verdict's notes whole within the page", async ({ page }) => {
+    const goal = `${"Add an export of chats as Markdown with every picture ".repeat(8)}end`;
+    const notes = `One test fails: ${"x".repeat(400)}`;
+    const crew = { team: "balanced", workers: 2, audit: "end", planner_model: null, worker_model: null, auditor_model: null, permissions: { read: "allow", write: "allow", commands: "ask", install: "ask", web: "never" } };
+    const task = { id: 8, chat_id: 1, chat_title: "North Light", message_id: 3, goal, folder: "C:\\Projects\\cardwave", crew, state: "done", planned: 0, verdict: { ...verdict, notes }, error: null, started_at: at, ended_at: at, steps: [], files: [], ask: null };
+    await page.route("**/api/coding/tasks/8", (route) => route.fulfill({ json: task }));
+    await page.setViewportSize({ width: 390, height: 900 });
+    await page.goto("/#/chats/1/tasks/8");
+    await expect(page.locator(".task-verdict")).toContainText("41 of 42 tests pass");
+    const heading = await page.locator(".task-title h1").evaluate((h) => ({ lines: h.clientHeight / parseFloat(getComputedStyle(h).lineHeight), cut: h.scrollHeight > h.clientHeight + 1, right: h.getBoundingClientRect().right }));
+    expect(heading, "the goal: two lines, cut").toEqual({ lines: expect.closeTo(2, 0), cut: true, right: expect.any(Number) });
+    expect(heading.right).toBeLessThanOrEqual(390);
+    const said = await page.locator(".task-verdict p").evaluate((p) => ({ wide: p.scrollWidth <= p.clientWidth + 1, right: p.getBoundingClientRect().right }));
+    expect(said.wide, "the notes broken within their box").toBe(true);
+    expect(said.right).toBeLessThanOrEqual(390);
   });
 });

@@ -102,8 +102,8 @@ card-texts-greeting-deleted-earlier-versions = Erste Nachricht gelöscht. Ihre f
 card-texts-first-message = Erste Nachricht
 card-texts-delete-this-greeting = Diese erste Nachricht löschen
 card-texts-start-with-this-greeting = Chat mit dieser Nachricht beginnen
-card-texts-talkativeness = Wie oft der Charakter im Gruppenchat spricht
-card-texts-talkativeness-in-percent-from = Wie oft der Charakter im Gruppenchat spricht, in Prozent, von 0 bis 100
+card-texts-talkativeness = Gesprächigkeit
+card-texts-talkativeness-in-percent-from = Gesprächigkeit, in Prozent, von 0 bis 100
 card-texts-creator-notes = Anmerkungen zur Karte
 
 ## card-tools (card/card-tools.ts)
@@ -147,6 +147,15 @@ card-folder-use = Diesen Ordner verwenden
 ## importing (library/importing.ts)
 
 importing-imported = Importiert
+importing-html-title = HTML entfernen?
+importing-html-cards = { $count ->
+    [one] Eine importierte Karte enthält HTML.
+   *[other] { $count } der importierten Karten enthalten HTML.
+}
+importing-html-kept = Beim Entfernen verschwinden Tags und Kommentare, ihre Wörter bleiben. Die frühere Version der Karte behält das HTML.
+importing-html-remove = HTML entfernen
+importing-html-keep = Behalten
+importing-html-failed = Das HTML konnte nicht entfernt werden bei: { $cards }. { $reason }
 importing-importing-cards = Karten werden importiert
 
 ## library-actions (library/library-actions.ts)
@@ -241,14 +250,18 @@ lorebook-entry-more-settings = Weitere Einstellungen
 
 character-showcase = Vorstellung
 character-details = Details
-character-about = Über
-character-by = von{ " " }
 character-facts = Fakten
-character-tags-separated-by-commas = Tags, durch Kommas getrennt
-character-add-tags = Tags hinzufügen
+character-fields = Felder
+character-show-fields = Felder einblenden
+character-hide-fields = Felder ausblenden
+character-tag = Tag
+character-remove-tag = Tag {$tag} entfernen
+character-add-tag = Tag hinzufügen
+character-tags-more = +{ $count } weitere
 character-new-chat-needs = Schreib einen Namen und eine erste Nachricht, um einen Chat zu beginnen
 character-saved = Gespeichert
 character-name-in-the-chat = Name im Chat
+character-name-line = Name im Chat: { $name }
 character-name = die Titelfigur
 character-creator = Erstellt von
 character-add-creator = Ersteller hinzufügen
@@ -487,9 +500,7 @@ character-rating-sfw = Für alle
 character-rating-suggestive = Anzüglich
 character-rating-nsfw = Für Erwachsene
 character-rating-nsfw-extreme = Für Erwachsene, extrem
-character-as = Spielt { $name }
 character-by-2 = von { $creator }
-character-as-2 = Spielt{ " " }
 character-tokens = { $count ->
     [one] { $shown } Token
    *[other] { $shown } Tokens
@@ -499,7 +510,7 @@ character-tokens = { $count ->
 
 card-page-scenario = Szenario
 card-page-instructions-for-the-ai = Anweisungen für die KI
-card-page-instructions-after-the-chat = Anweisungen nach den neuesten Nachrichten
+card-page-instructions-after-the-chat = Schlussanweisungen
 card-page-the-description = wer der Charakter ist: Aussehen, Vorgeschichte, Lage
 card-page-the-personality = wie der Charakter denkt, spricht und handelt
 card-page-the-scenario = wo und wann der Chat beginnt
@@ -556,6 +567,7 @@ card-text-what-should-change = Was soll sich ändern?
 card-text-edited-by-you = Von dir bearbeitet
 card-text-restored = Wiederhergestellt
 card-text-translated = Übersetzt
+card-text-html-removed = HTML entfernt
 
 ## card-texts (card/card-texts.ts)
 
@@ -700,7 +712,7 @@ prompts-couldnt-load = Deine Prompts konnten nicht geladen werden.
 prompts-search = Prompts durchsuchen
 prompts-name-or-entry = Name oder Eintrag
 prompts-prefer-prompt = Die Anweisungen der Karte für die KI bevorzugen
-prompts-prefer-instructions = Die Anweisungen der Karte nach den neuesten Nachrichten bevorzugen
+prompts-prefer-instructions = Die Schlussanweisungen der Karte bevorzugen
 prompts-prefer-hint = Wo eine Karte sie hat, treten sie an die Stelle der des Prompts
 prompts-came = { $count ->
     [one] 1 Eintrag
@@ -718,7 +730,6 @@ prompt-new-entry = Neuer Eintrag
 prompt-find-entry = Einen Eintrag finden
 prompt-no-entry-found = Kein Eintrag passt
 prompt-head-entry = Eintrag, in der Reihenfolge, in der die KI sie liest
-prompt-head-on = An
 prompt-on = An
 prompt-off = Aus
 prompt-drag = Ziehen, um zu verschieben
@@ -727,11 +738,12 @@ prompt-default-line = Default kann nicht geändert werden. Dupliziere ihn, um de
 prompt-name = Name des Prompts
 prompt-rename = Umbenennen
 prompt-gone = Diesen Prompt gibt es nicht mehr.
+prompt-entry-gone = Dieser Eintrag wurde an anderer Stelle gelöscht, deine Änderung daran wurde nicht gespeichert.
 prompt-entry-name = Name des Eintrags
 prompt-entry-menu = Menü des Eintrags
 prompt-delete-entry = Eintrag löschen
 prompt-main = Anweisungen für die KI
-prompt-post-history = Anweisungen nach den neuesten Nachrichten
+prompt-post-history = Schlussanweisungen
 prompt-special-about = Jeder Prompt hat ihn; er kann geleert und ausgeschaltet, nicht gelöscht werden.
 prompt-role-system = System
 prompt-role-user = Du
@@ -748,9 +760,9 @@ prompt-empty = Leer · der KI wird hier nichts gesagt
 prompt-empty-special = Leer · der KI wird hier nichts gesagt, außer die Karte hat eigene Anweisungen
 prompt-card-may-replace = Karte darf dies ersetzen
 prompt-may-replace-main = Die eigenen Anweisungen einer Karte für die KI treten an die Stelle dieses Texts, solange „Die Anweisungen der Karte für die KI bevorzugen“ an ist
-prompt-may-replace-post = Die eigenen Anweisungen einer Karte nach den neuesten Nachrichten treten an die Stelle dieses Texts, solange „Die Anweisungen der Karte nach den neuesten Nachrichten bevorzugen“ an ist
+prompt-may-replace-post = Die eigenen Schlussanweisungen einer Karte treten an die Stelle dieses Texts, solange „Die Schlussanweisungen der Karte bevorzugen“ an ist
 prompt-off-main = Für jeden Prompt aus: „Die Anweisungen der Karte für die KI bevorzugen“ ist aus
-prompt-off-post = Für jeden Prompt aus: „Die Anweisungen der Karte nach den neuesten Nachrichten bevorzugen“ ist aus
+prompt-off-post = Für jeden Prompt aus: „Die Schlussanweisungen der Karte bevorzugen“ ist aus
 prompt-from-card = Von der Karte
 prompt-from-persona = Von deiner Persona
 prompt-from-lorebooks = Aus den Lorebooks

@@ -383,6 +383,10 @@ format-seconds = { $seconds } giây
 ## downloaded (models/downloaded.ts)
 
 downloaded-set-up = Thiết lập
+downloaded-not-set-up = Chưa thiết lập · tải xuống { $size }
+downloaded-ready = Sẵn sàng · { $name }
+downloaded-remove = Gỡ bỏ
+downloaded-remove-ask = Gỡ { $name } khỏi máy tính này? Thiết lập lại sẽ tải xuống lại.
 downloaded-text = { $action } { $toLowerCase }
 downloaded-local = Trên máy tính này
 
@@ -423,6 +427,7 @@ kinds-this-computer = Một chương trình trên máy tính này
 kinds-asking-the-provider = Đang hỏi nhà cung cấp…
 kinds-own-on-this-computer = { $own } · trên máy tính này
 kinds-none-of-the-kind = Không nhà cung cấp nào của bạn có mô hình làm được việc này.
+kinds-not-offered-now = hiện không được cung cấp
 
 ## language-line (models/language-line.ts, settings/app-language.ts)
 
@@ -453,7 +458,7 @@ provider-form-test-failed-own = Thử thất bại: { $failed }. Hãy chọn mô
 search-setup-not-downloaded = Chưa tải
 search-setup-ready = Sẵn sàng
 search-setup-on-this-computer-download = { $name } · trên máy tính này · tải { $bytes }
-search-setup-the-librarys-search-then = Khi đó tìm kiếm trong thư viện sẽ tìm nhân vật theo ý nghĩa, không chỉ theo từ ngữ.
+search-setup-the-librarys-search-then = Khi đó tìm kiếm trong thư viện sẽ tìm nhân vật theo ý nghĩa, không chỉ theo đúng từng từ.
 search-setup-reading-left = { " " }· đang đọc, còn { $left }
 search-setup-reading-left-2 = Đang đọc · còn { $left }
 
@@ -558,8 +563,6 @@ memories-so = nên { $end }
 
 ## dictation-setup (voice/dictation-setup.ts)
 
-dictation-setup-on-this-computers-graphics = { $name } · trên card đồ họa của máy tính này · { $bytes }
-dictation-setup-the-microphone-beside-the = Khi đó micrô cạnh ô tin nhắn sẽ viết lại những gì bạn nói, bằng tiếng Việt, tiếng Anh và các ngôn ngữ khác. Những gì bạn nói chỉ ở trên máy tính này.
 
 ## make-voice (voice/make-voice.ts)
 

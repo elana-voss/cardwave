@@ -1,0 +1,145 @@
+/* How a field is placed by its text (text-fit.ts), the same in every place and every look: placement only, never a
+   colour, font, size or spacing, which the field's own rules keep. A growing field is as high as its words; a cut one
+   (`.fit-box`, `--fit-lines`) shows its copy, clamped to its lines and "…", while it is not written in. Where the
+   browser has no `field-sizing`, the root's `fit-measured` hands heights to the script. A read-only text (`.fit`,
+   `fitText`) is cut by "…" (`.fit-line`, `.fit-clamp`) or a fade (`.fit-fade`, Showcase's long fields), whole while
+   focused or shown (`data-whole`); the fade's mask is the one look kept here, as `.clamp` had it. A field left an
+   input (`input.field`) is cut by "…" at its end while not written in. A control or a row holding a cut label
+   (`.fit-control`, a switch group's row) is no wider than its place. */
+/* One line never cut, its box as wide as it: the app's buttons (made in many places), a poster's laid-out line
+   (`unbroken`). First here, where the buttons' own rules stood before every `.fit` rule. */
+.fit-unbroken,
+.btn,
+.rbtn,
+.lst button {
+  white-space: nowrap;
+}
+.fit-balance {
+  text-wrap: balance;
+}
+/* A growing field breaks a spaceless word as a read-only text does: the browser's `break-word` of a textarea leaves
+   its least width that word's, which widens every box around it (a card's summary in its hero). */
+.fit-grow {
+  field-sizing: content;
+  overflow-wrap: anywhere;
+}
+.fit-measured .fit-grow {
+  field-sizing: fixed;
+}
+.fit-max {
+  max-height: calc(var(--fit-max) * 1lh);
+  overflow-y: auto;
+}
+.fit-box {
+  display: grid;
+  max-width: 100%;
+  min-width: 0;
+}
+.fit-box.fit-words {
+  display: inline-grid;
+  vertical-align: baseline;
+}
+.fit-box > * {
+  grid-area: 1 / 1;
+}
+/* The copy gives the box its width; the field fills the box. */
+.fit-box > textarea {
+  width: 0;
+  min-width: 100%;
+}
+.fit-copy {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--fit-lines, none);
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  visibility: hidden;
+}
+.fit-box:not(:focus-within, [data-empty]) > textarea {
+  color: transparent;
+  max-height: calc(var(--fit-lines) * 1lh);
+}
+.fit-box:not(:focus-within, [data-empty]) > .fit-copy {
+  visibility: visible;
+}
+.fit-probe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+/* A read-only text (`fitText`): every one breaks a spaceless word and may narrow in its row. */
+.fit {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fit-keep {
+  white-space: pre-wrap;
+}
+.fit-lines {
+  white-space: pre-line;
+}
+.fit-line {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* A cut line made of cut lines (a name and its grey words): its parts share the line, each with its own "…", so no
+   "…" is drawn over another part's end. `:where` keeps a place's own alignment (the crumbs' centre). */
+:where(.fit-line:has(> .fit-line)) {
+  display: flex;
+  align-items: baseline;
+}
+.fit-clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--fit-lines);
+  overflow: hidden;
+}
+.fit-fade {
+  max-height: calc(var(--fit-lines) * 1lh);
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(#000 60%, transparent);
+  mask-image: linear-gradient(#000 60%, transparent);
+}
+.fit-line[data-whole="focus"]:focus-within,
+.fit-line[data-whole="button"][data-shown] {
+  white-space: normal;
+}
+.fit-keep.fit-line[data-whole="focus"]:focus-within,
+.fit-keep.fit-line[data-whole="button"][data-shown] {
+  white-space: pre-wrap;
+}
+.fit[data-whole="focus"]:focus-within,
+.fit[data-whole="button"][data-shown] {
+  -webkit-line-clamp: none;
+  max-height: none;
+  overflow: visible;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+/* A control holding a cut label (`control`) narrows with it, down to its place's own least width (`.btn`'s 96 px,
+   which a place lifts where it must, narrow.css): `:where` keeps this rule under every place's own. */
+/* Its label cuts only sideways: a button's tight line leaves a "g" or "p" below its box, which stays drawn. */
+.fit-control {
+  overflow-x: clip;
+  overflow-y: visible;
+}
+:where(button, a, label, [role]):where(:has(> .fit-control)) {
+  min-width: 0;
+  max-width: 100%;
+}
+/* A row holding a switch group of cut labels (a card's mode bar) is no wider than its place: without it the row is as
+   wide as the labels' whole words and, aligned to its place's end, runs out of the window at its start. */
+:where(.flex:has(> .seg .fit-control)) {
+  min-width: 0;
+  max-width: 100%;
+}
+/* A one-line field left an input (a name in a dialog, a key, a search): "…" at its end while not written in; the
+   browser scrolls it while it is. */
+input.field {
+  text-overflow: ellipsis;
+}

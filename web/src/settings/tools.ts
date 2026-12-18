@@ -127,7 +127,6 @@ export function toolsGroup(home: () => HTMLElement, part: ToolsPart): { node: HT
       for (const line of nameLines) line.remove();
     } else if (nameLines.some((line) => !line.parentNode)) {
       box.append(...nameLines);
-      excluded.grow();
     }
     box.prepend(...lines.slice(0, switches.length));
     box.append(

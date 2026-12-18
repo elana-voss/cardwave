@@ -8,10 +8,13 @@
 //! reply goes by the chat's, else its character's card's, else Default
 //! ([`going_by`], [`for_reply`]). A deleted preset is kept for Undo until the
 //! user's next delete; its cards and chats go by Default and their card's.
-//! An entry's earlier texts go by its ID ([`change`]); unreadable stored entries:
+//! An entry's earlier texts go by its ID ([`edit`]), never given twice in a
+//! preset (`KeptEntries::given`); one entry is changed by its
+//! ID against the list as stored ([`entry_edits`]); unreadable stored entries:
 //! [`KeptEntries`]. Over HTTP: `server/src/api/prompt_presets.rs`.
 
 pub mod entries;
+pub mod entry_edits;
 pub mod import;
 
 use anyhow::ensure;
@@ -106,6 +109,9 @@ pub struct KeptEntries {
     /// The entries as JSON; none for a preset from before them, read from `blocks`.
     pub entries: Option<String>,
     pub blocks: String,
+    /// The highest entry ID the preset has given, deleted ones included (0: none
+    /// known, a preset from before it), so no ID is given twice.
+    pub given: u32,
 }
 
 impl KeptEntries {
@@ -135,24 +141,39 @@ pub struct EntryDrafts {
 }
 
 /// A preset's save as `Storage::save_prompt_preset` keeps it.
-pub struct Save<'a> {
-    pub name: &'a str,
+pub struct Save {
+    /// The new name; none: the name stays.
+    pub name: Option<String>,
     /// The entries as JSON.
-    pub entries: &'a str,
-    /// The entries deleted, whose earlier texts are forgotten.
-    pub gone: &'a [u32],
+    pub entries: String,
+    /// The highest entry ID given, `KeptEntries::given` or above.
+    pub given: u32,
     /// Who made the new texts (`cw_ccv4::drafts::made_by`).
-    pub made: &'a str,
-    pub texts: Vec<EntryText<'a>>,
+    pub made: String,
+    pub texts: Vec<EntryText>,
 }
 
 /// A text entry's new text, the newest of its texts, `old` before it where it
 /// has none yet.
-pub struct EntryText<'a> {
+pub struct EntryText {
     pub entry: u32,
-    pub old: Option<&'a str>,
-    pub text: &'a str,
+    pub old: Option<String>,
+    pub text: String,
 }
+
+/// How `Storage::save_prompt_preset` ended.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Saved {
+    Done,
+    /// Another preset holds the new name.
+    NameTaken,
+    /// The preset is not the user's or is deleted.
+    NotThere,
+}
+
+/// A save's edit, run inside the store's one transaction on the entries as
+/// stored: the save, or why none.
+pub type Edit<'a> = dyn FnMut(&KeptEntries) -> anyhow::Result<Save> + 'a;
 
 /// What the prompt presets need of the database, which `cw_store::prompt_presets` gives.
 pub trait Storage {
@@ -174,11 +195,11 @@ pub trait Storage {
         kept: &str,
         imported: bool,
     ) -> anyhow::Result<Option<i64>>;
-    /// Calls the preset `id` `name` and has it hold `entries`, at once or not
-    /// at all: forgets the earlier texts of the entries `gone` and records each
-    /// of `texts` made by `made`. How many presets it changed; none where
-    /// another is called `name`.
-    fn save_prompt_preset(&self, user: i64, id: i64, save: &Save) -> anyhow::Result<Option<usize>>;
+    /// In one transaction reads the preset `id`'s entries, has `edit` make the
+    /// save of them and stores it: its name where it names one, its entries,
+    /// each of `texts` recorded as a draft, except one equal to the entry's
+    /// newest draft (an entry put back by Undo). An error of `edit` stores nothing and is answered.
+    fn save_prompt_preset(&self, user: i64, id: i64, edit: &mut Edit) -> anyhow::Result<Saved>;
     /// Copies the preset `id` under the name `named` gives of the user's
     /// presets as (ID, name), at once, with its entries' earlier texts and when
     /// it was made: the copy, none where it has no name.
@@ -305,7 +326,7 @@ pub fn create(db: &dyn Storage, user: i64, name: &str) -> anyhow::Result<PromptP
 /// Calls the preset `id` `name` and has it hold `entries`, each text entry whose
 /// text changed keeping its earlier text as a draft made by `made` (`edited`
 /// where none: `cw_ccv4::drafts::made_by`). A new entry's ID is above every ID
-/// the preset held; a deleted entry's earlier texts are forgotten; the save is
+/// the preset has given; a deleted entry's earlier texts are kept, and no new entry takes its ID; the save is
 /// one store call ([`Storage::save_prompt_preset`]), whole or not at all.
 pub fn change(
     db: &dyn Storage,
@@ -315,9 +336,32 @@ pub fn change(
     entries: Vec<PromptEntry>,
     made: Option<&str>,
 ) -> anyhow::Result<PromptPreset> {
+    let name = name_free(db, user, id, name)?;
+    edit(db, user, id, Some(name), made, |before| {
+        // An ID the preset does not hold is never taken: it was given, so it is numbered anew.
+        let entries = (entries.into_iter())
+            .map(|entry| match before.iter().any(|old| old.id == entry.id) {
+                true => entry,
+                false => PromptEntry { id: 0, ..entry },
+            })
+            .collect();
+        Ok((entries, ()))
+    })?;
+    get(db, user, Some(id))
+}
+
+/// Calls the preset `id` `name`, its entries as stored.
+pub fn rename(db: &dyn Storage, user: i64, id: i64, name: &str) -> anyhow::Result<PromptPreset> {
+    let name = name_free(db, user, id, name)?;
+    edit(db, user, id, Some(name), None, |entries| Ok((entries, ())))?;
+    get(db, user, Some(id))
+}
+
+/// `name` as a preset is called ([`presets::called`]), refused where another
+/// preset than `id` holds it. Only a new name is checked: a pair differing in
+/// case, held from before the rule, still saves each under its own name.
+fn name_free(db: &dyn Storage, user: i64, id: i64, name: &str) -> anyhow::Result<String> {
     let name = presets::called(name)?;
-    // Only a new name is checked: a pair differing in case, held from before
-    // the rule, still saves each under its own name.
     let all = names(db, user)?;
     let own = all.iter().find(|preset| preset.id == Some(id));
     if own.is_none_or(|own| own.name != name) {
@@ -326,24 +370,59 @@ pub fn change(
             return Err(taken(&name));
         }
     }
-    let made = made.unwrap_or(drafts::EDITED);
+    Ok(name)
+}
+
+/// Stores the entries `change` makes of the preset `id`'s entries as stored,
+/// read and written in one transaction ([`Storage::save_prompt_preset`]), and
+/// `name` where some: each text entry whose text changed keeping its earlier
+/// text as a draft made by `made`, a new entry (ID 0) numbered above every ID
+/// the preset has given (`KeptEntries::given`), a deleted entry's earlier texts kept. Answers what
+/// `change` answered beside the entries.
+pub(crate) fn edit<T>(
+    db: &dyn Storage,
+    user: i64,
+    id: i64,
+    name: Option<String>,
+    made: Option<&str>,
+    change: impl FnOnce(Vec<PromptEntry>) -> anyhow::Result<(Vec<PromptEntry>, T)>,
+) -> anyhow::Result<T> {
+    let made = made.unwrap_or(drafts::EDITED).to_string();
     ensure!(
-        drafts::made_by(made),
+        drafts::made_by(&made),
         Fail::said(
             Code::NotPossible,
             format!("a draft is not made by “{made}”")
         )
     );
-    let before = db
-        .prompt_preset_entries(user, id)?
-        .ok_or(NotFound("prompt preset"))?
-        .read()?;
-    let floor = before.iter().map(|entry| entry.id).max().unwrap_or(0);
-    let entries = entries::numbered_above(entries::checked(entries)?, floor);
-    let gone: Vec<u32> = (before.iter())
-        .filter(|old| entries.iter().all(|entry| entry.id != old.id))
-        .map(|old| old.id)
-        .collect();
+    let mut change = Some(change);
+    let mut answer = None;
+    let saved = db.save_prompt_preset(user, id, &mut |kept| {
+        let before = kept.read()?;
+        let change = change.take().expect("a save edits once");
+        let (entries, answered) = change(before.clone())?;
+        answer = Some(answered);
+        let held = before.iter().map(|entry| entry.id).max().unwrap_or(0);
+        let floor = held.max(kept.given);
+        let entries = entries::numbered_above(entries::checked(entries)?, floor);
+        let given = entries.iter().map(|entry| entry.id).fold(floor, u32::max);
+        Ok(Save {
+            name: name.clone(),
+            entries: entries::to_json(&entries),
+            given,
+            made: made.clone(),
+            texts: new_texts(&before, &entries),
+        })
+    })?;
+    match saved {
+        Saved::Done => Ok(answer.expect("a save done was edited")),
+        Saved::NameTaken => Err(taken(name.as_deref().unwrap_or_default())),
+        Saved::NotThere => Err(NotFound("prompt preset").into()),
+    }
+}
+
+/// The texts of `entries` that differ from those of the same entry `before`.
+fn new_texts(before: &[PromptEntry], entries: &[PromptEntry]) -> Vec<EntryText> {
     let mut texts = Vec::new();
     for (entry, text) in entries.iter().filter_map(|e| Some((e, e.text_of()?))) {
         let old = before
@@ -355,25 +434,12 @@ pub fn change(
             let old = old.filter(|old| !old.is_empty());
             texts.push(EntryText {
                 entry: entry.id,
-                old,
-                text,
+                old: old.map(str::to_string),
+                text: text.to_string(),
             });
         }
     }
-    let json = entries::to_json(&entries);
-    let save = Save {
-        name: &name,
-        entries: &json,
-        gone: &gone,
-        made,
-        texts,
-    };
-    let changed = db.save_prompt_preset(user, id, &save)?;
-    ensure!(
-        changed.ok_or_else(|| taken(&name))? == 1,
-        NotFound("prompt preset")
-    );
-    get(db, user, Some(id))
+    texts
 }
 
 /// The earlier texts of the entry `entry` of the preset `id`, the newest

@@ -21,6 +21,7 @@ import { picturesPart } from "./chat-pictures";
 import { figurePart } from "./card-figure";
 import { lorebookAddress } from "./lore-own";
 import { wording } from "../language/language";
+import { fitText } from "../text-fit";
 
 /** How many lines of a part of the card's box show before the part is opened. */
 const SHOWN_LINES = 3;
@@ -142,7 +143,7 @@ function chatsPart(c: Card): HTMLElement | null {
     el(
       "li",
       { className: "bline row" },
-      el("span", { className: "f-grow flex ai-c g-10" }, el("a", { className: "ink-link reach", href: `#/chats/${chat.id}` }, chatTitle(chat.title)), el("span", { className: "meta", title: moment(chat.updated_at) }, wording("card-box-chat-ago", { ago: ago(chat.updated_at) }))),
+      el("span", { className: "f-grow flex ai-c g-10 minw0" }, fitText(el("a", { className: "ink-link reach", href: `#/chats/${chat.id}` }, chatTitle(chat.title)), { lines: 1 }), el("span", { className: "meta", title: moment(chat.updated_at) }, wording("card-box-chat-ago", { ago: ago(chat.updated_at) }))),
       lineButton(wording("card-box-move-chat-to-trash"), wording("card-box-move-to-trash"), "trash", () => trash(chat)),
     ),
   );
@@ -182,7 +183,7 @@ function lorebooksPart(c: Card): HTMLElement | null {
     return el(
       "li",
       { className: "bline row" },
-      el("span", { className: "f-grow flex ai-c g-10" }, el("a", { href: lorebookAddress({ card, book: reference }) }, name), el("span", { className: "meta" }, wording("card-box-this-characters-own"))),
+      el("span", { className: "f-grow flex ai-c g-10 minw0" }, fitText(el("a", { href: lorebookAddress({ card, book: reference }) }, name), { lines: 1 }), el("span", { className: "meta" }, wording("card-box-this-characters-own"))),
       // The library keeps no lorebook without entries.
       book.entries > 0 && lineButton(label, wording("card-box-copy-to-library"), "copy", () => copy(reference, label)),
     );

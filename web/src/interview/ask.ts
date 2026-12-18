@@ -10,6 +10,7 @@ import type { InterviewText } from "../api/generated/InterviewText";
 import type { InterviewMove as Move } from "../api/generated/InterviewMove";
 import type { Style } from "../api/generated/Style";
 import { el, pill } from "../dom";
+import { fitField, fitText } from "../text-fit";
 import { hasText, textWords } from "../language/interview";
 import { wording } from "../language/language";
 import { answerMove, full, given, howMany, nextAlone, pillWords, pressed, type Draft } from "./answers";
@@ -67,9 +68,9 @@ export function askBox(args: {
   } else {
     const field = el("textarea", { className: "field w100 bb", rows: 4, ariaLabel: wording("interview-your-answer"), placeholder: asking.slot === "wanted" ? wording("interview-wanted-hint") : wording("interview-few-words"), value: draft.free });
     field.oninput = () => typed(field.value);
-    body.push(field);
+    body.push(fitField(field));
   }
-  if (hint) body.push(el("p", { className: "hint" }, hint));
+  if (hint) body.push(fitText(el("p", { className: "hint" }, hint)));
   const acts: HTMLElement[] = [next];
   if (!nextAlone(style, asking)) {
     acts.push(

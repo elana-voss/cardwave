@@ -18,6 +18,7 @@ import { menu, sheet } from "../dialogs";
 import { day, spoken } from "../format";
 import { icon } from "../icons";
 import { emptyLine } from "../library/list-screen";
+import { fitText } from "../text-fit";
 
 /** What a row says under a tool's name: what it does, and when and in which chat it was made. */
 export function about(tool: WrittenTool): string {
@@ -56,9 +57,9 @@ function openTool(node: HTMLElement, line: HTMLElement, tool: WrittenTool, turn:
   const content = el(
     "div",
     { className: "written-tool flex f-col g-8" },
-    el("p", { className: "hint c-ink" }, tool.description),
-    el("span", { className: "meta" }, wording("written-made", { made: day(tool.created_at) }), ...where, wording("written-dot-used", { used: used(tool.uses) })),
-    el("pre", { className: "code mono" }, tool.code),
+    fitText(el("p", { className: "hint c-ink" }, tool.description)),
+    fitText(el("span", { className: "meta" }, wording("written-made", { made: day(tool.created_at) }), ...where, wording("written-dot-used", { used: used(tool.uses) }))),
+    fitText(el("pre", { className: "code mono" }, tool.code), { breaks: "keep" }),
   );
   const onOff = el("button", { type: "button", className: "btn btn-secondary" }, tool.on ? wording("written-switch-off") : wording("written-switch-on"));
   const del = el("button", { type: "button", className: "btn btn-danger" }, wording("common-delete"));
@@ -145,12 +146,12 @@ export function writtenToolsView(): View {
       "li",
       { className: "item row rel written-row" },
       el("span", { className: "icover" }, icon("code", 16)),
-      el(
+      fitText(el(
         "div",
         { className: "item-text" },
-        el("button", { type: "button", className: "row-link medium", onclick: () => open(line, tool) }, spoken(tool.name)),
+        fitText(el("button", { type: "button", className: "row-link medium", onclick: () => open(line, tool) }, spoken(tool.name)), { lines: 1 }),
         el("span", { className: "meta" }, about(tool)),
-      ),
+      )),
       toggle,
       menu(wording("common-more"), lines),
     );

@@ -2,7 +2,8 @@
 //! card's chats moved to it (`retire`), and an older build's versions folded
 //! into drafts at a start (`fold_versions`); a translation kept as a whole
 //! (`translate`, a language of the card's, ccv4/languages.rs); another picture
-//! shown (`use_picture`, of `pictures`). Trap: `change_as` asks for the card's
+//! shown (`use_picture`, of `pictures`); an imported card's HTML taken out as a
+//! draft (`remove_html`, ccv4/edit/html.rs). Trap: `change_as` asks for the card's
 //! version again inside its transaction, and fails as `Late` when another saved
 //! first; `change_with` and `use_picture` then make their change again. It
 //! reads and parses the card once, and hands the change the parsed card too.
@@ -237,6 +238,26 @@ pub(super) fn use_picture(
             |before, _, _| Ok(Some(before.clone())),
         )?;
         Ok((version, before))
+    })
+}
+
+/// Removes the HTML of the card's texts (`edit::html`): a new version in its
+/// place, each changed text keeping its earlier draft (made "html-removed").
+/// A card without HTML adds no version. Where another change was saved
+/// meanwhile, it is made again.
+pub fn remove_html(db: &dyn Storage, user: i64, card_id: i64) -> anyhow::Result<CardVersion> {
+    retried(|| {
+        let card = kept_summary(db, user, card_id)?;
+        change_as(
+            db,
+            user,
+            card_id,
+            card.version,
+            |_| None,
+            drafts::HTML_REMOVED,
+            None,
+            |before, now, _| edit::html::removed_from(before, now),
+        )
     })
 }
 

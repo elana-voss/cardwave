@@ -193,6 +193,17 @@ impl Setup {
         }
     }
 
+    /// [`Self::stand_in`] with a second English file, `file` again as a recording in English's folder, which
+    /// goes after the model: a removal stopped at the recording has deleted the model already.
+    pub fn stand_in_with_recording(file: ModelFile) -> Self {
+        let mut setup = Self::stand_in(file.clone());
+        setup.recordings.push(Part {
+            file,
+            path: "english-test/stand-in-recording".into(),
+        });
+        setup
+    }
+
     /// The language of `id` other than English, if the voice has it.
     pub fn language(&self, id: &str) -> Option<&Pack> {
         self.languages.iter().find(|pack| pack.language.id == id)

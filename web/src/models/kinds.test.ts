@@ -22,7 +22,7 @@ describe("the kinds of model", () => {
     expect(offeredFor("voice", theirs).map((one) => one.id)).toEqual(["tts-1"]);
   });
 
-  it("offers this computer's model first for Search, ticked until a provider's is taken, and taking it takes the kind back", async () => {
+  it("offers this computer's model for Search, the one in use first, ticked until a provider's is taken, and taking it takes the kind back", async () => {
     const view: ProvidersView = {
       providers: [{ id: 4, name: "OpenAI", own_name: null, base_url: "https://api.openai.com/v1", has_key: true, key_end: "4f2a", workflow: null, folder: null }],
       kinds: [picked("search", 4, "embed-1")],
@@ -31,7 +31,7 @@ describe("the kinds of model", () => {
     const lists: Catalogs = {
       of: () => ({ models: [{ ...model("embed-1", false, false), search: true }], more: false, failed: null, workflows: null }),
       ask: () => {},
-      forget: () => {},
+      forget: () => {}, refresh: () => {},
       listen: () => () => {},
     };
     vi.mocked(unpickKind).mockResolvedValue({ ...view, kinds: [] });
@@ -39,8 +39,8 @@ describe("the kinds of model", () => {
     pickKind(document.body, "search", view, lists, (now) => (taken = now));
     const list = [...document.querySelectorAll(".kind-list")].at(-1)!;
     const options = () => [...list.querySelectorAll("[role=option]")].map((one) => [one.textContent, one.ariaSelected]);
-    expect(options()).toEqual([["bge-m3 · on this computer", "false"], ["Embed 1", "true"]]);
-    (list.querySelector("[role=option]") as HTMLElement).click();
+    expect(options()).toEqual([["Embed 1OpenAI", "true"], ["bge-m3 · on this computer", "false"]]);
+    list.querySelectorAll<HTMLElement>("[role=option]")[1].click();
     list.closest("form")!.requestSubmit();
     await vi.waitFor(() => expect(taken).toEqual({ ...view, kinds: [] }));
     expect(unpickKind).toHaveBeenCalledWith("search");
@@ -66,7 +66,7 @@ describe("the kinds of model", () => {
     const lists: Catalogs = {
       of: () => ({ models: [model("paint-1", false, true)], more: false, failed: { code: "models_not_listed", error: "the key was refused", details: {} }, workflows: null }),
       ask: () => {},
-      forget: () => {},
+      forget: () => {}, refresh: () => {},
       listen: () => () => {},
     };
     pickKind(document.body, "chat", view, lists, () => {});
@@ -86,7 +86,7 @@ describe("the kinds of model", () => {
       own: [],
     };
     const listed = { models: [model("tide-1", true, false), model("tide-2", true, false, false)], more: false, failed: null, workflows: null };
-    const lists: Catalogs = { of: () => listed, ask: () => {}, forget: () => {}, listen: () => () => {} };
+    const lists: Catalogs = { of: () => listed, ask: () => {}, forget: () => {}, refresh: () => {}, listen: () => () => {} };
     pickKind(document.body, "chat", view, lists, () => {});
     const options = [...[...document.querySelectorAll(".kind-list")].at(-1)!.querySelectorAll<HTMLElement>("[role=option]")];
     expect(options.map((one) => one.querySelector<HTMLElement>(".opt-mark")?.title ?? null)).toEqual([null, "Not known whether it can do this"]);
@@ -101,7 +101,7 @@ describe("the kinds of model", () => {
     const lists: Catalogs = {
       of: () => ({ models: [model("tide-1", true, false)], more: false, failed: null, workflows: null }),
       ask: () => {},
-      forget: () => {},
+      forget: () => {}, refresh: () => {},
       listen: () => () => {},
     };
     pickKind(document.body, "voice", view, lists, () => {});
@@ -119,7 +119,7 @@ describe("the kinds of model", () => {
     const lists: Catalogs = {
       of: () => ({ models: [model("tide-1", true, false)], more: false, failed: null, workflows: null }),
       ask: () => {},
-      forget: () => {},
+      forget: () => {}, refresh: () => {},
       listen: () => () => {},
     };
     pickKind(document.body, "images", view, lists, () => {});
@@ -137,7 +137,7 @@ describe("the kinds of model", () => {
     const lists: Catalogs = {
       of: () => ({ models: [qwen], more: false, failed: { code: "not_possible", error: "no such model", details: {} }, workflows: null }),
       ask: () => {},
-      forget: () => {},
+      forget: () => {}, refresh: () => {},
       listen: () => () => {},
     };
     pickKind(document.body, "chat", view, lists, () => {});
@@ -152,5 +152,32 @@ describe("a provider's name", () => {
   it("is the short words for a program on this computer the program names not (the example only in first run's choice), else the provider's", () => {
     expect(providerName("")).toBe("A program on this computer");
     expect(providerName("Mine")).toBe("Mine");
+  });
+  it("opens with the model in use first, ticked, the rest by name, and a model no longer listed first as not offered now", () => {
+    const provider = { id: 4, name: "OpenRouter", own_name: null, base_url: "https://openrouter.ai/api/v1", has_key: true, key_end: "4f2a", workflow: null, folder: null };
+    const view: ProvidersView = { providers: [provider], kinds: [picked("chat", 4, "tide-2")], own: [] };
+    const lists = (ids: string[]): Catalogs => ({ of: () => ({ models: ids.map((id) => model(id, true, false)), more: false, failed: null, workflows: null }), ask: () => {}, forget: () => {}, refresh: () => {}, listen: () => () => {} });
+    const open = (catalogs: Catalogs) => {
+      pickKind(document.body, "chat", view, catalogs, () => {});
+      return [...[...document.querySelectorAll(".kind-list")].at(-1)!.querySelectorAll<HTMLElement>("[role=option]")].map((one) => [one.title, one.ariaSelected, one.textContent]);
+    };
+    expect(open(lists(["tide-3", "tide-2", "tide-1"]))).toEqual([["tide-2", "true", "Tide 2OpenRouter"], ["tide-1", "false", "Tide 1"], ["tide-3", "false", "Tide 3"]]);
+    expect(open(lists(["tide-3", "tide-1"]))[0]).toEqual(["tide-2", "true", "Tide 2OpenRouter · not offered now"]);
+  });
+
+  it("keeps the keyboard focus on the same provider's same model when the list is drawn anew", () => {
+    const provider = { id: 4, name: "OpenRouter", own_name: null, base_url: "https://openrouter.ai/api/v1", has_key: true, key_end: "4f2a", workflow: null, folder: null };
+    const view: ProvidersView = { providers: [provider], kinds: [picked("chat", 4, "tide-2")], own: [] };
+    let show = () => {};
+    const lists: Catalogs = {
+      of: () => ({ models: ["tide-1", "tide-2", "tide-3"].map((id) => model(id, true, false)), more: false, failed: null, workflows: null }),
+      ask: () => {}, forget: () => {}, refresh: () => {}, listen: (shown) => ((show = shown), () => {}),
+    };
+    pickKind(document.body, "chat", view, lists, () => {});
+    const options = () => [...[...document.querySelectorAll(".kind-list")].at(-1)!.querySelectorAll<HTMLElement>("[role=option]")];
+    expect(document.querySelector(".kind-picker .kind-list")!.classList.contains("dlg-list")).toBe(true);
+    options().find((one) => one.title === "tide-3")!.focus();
+    show();
+    expect(document.activeElement).toBe(options().find((one) => one.title === "tide-3"));
   });
 });

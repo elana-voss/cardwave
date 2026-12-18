@@ -18,9 +18,10 @@ test("a pretend key sets up the pretend model in first run, and a chat gets its 
   await expect(page.getByRole("status")).toContainText("Recognised: Pretend model");
   await button(page, "Continue").click();
   await expect(page.locator(".setup h1")).toHaveText("Models");
-  // Picked from the pretend model's list, and tested.
-  await expect(says(page, "Chat")).toHaveText("Pretend Chat · works");
-  await expect(says(page, "Helper model")).toHaveText("Pretend Chat Mini · works");
+  // Picked from the pretend model's list, and tested: each test streams the whole reply a word at a time (a spinner
+  // shows no text meanwhile), which under load takes longer than the default 5 s.
+  await expect(says(page, "Chat")).toHaveText("Pretend Chat · works", { timeout: 30_000 });
+  await expect(says(page, "Helper model")).toHaveText("Pretend Chat Mini · works", { timeout: 30_000 });
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.locator(".setup h1")).toHaveText("Cards");
   await button(page, "Skip").click();

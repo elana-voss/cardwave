@@ -1,4 +1,4 @@
-//! Cards over HTTP: the library's list and search (by meaning too: `find::reader::near`), its characters' whole names (`/names`, "Known by"), import, a card made
+//! Cards over HTTP: the library's list and search (by meaning too: `find::reader::near`), its characters' whole names (`/names`, "Known by"), import (`/remove-html` takes the HTML out of an imported card's texts, leaving an earlier version), a card made
 //! from scratch ([`cards::create`], by `made`, which the character generator uses too), a card's page with its facts, summary and content level (`describe`),
 //! its chats, the pictures drawn in them (`/chat-pictures`) and texts as written (`/edit`, in one of its languages with `?language=de`, with a text's drafts at `/drafts`), its summary as the user writes it, its pictures and assets, and the card as a file, with its texts'
 //! history where the settings say so (`Settings::export_history`).
@@ -75,6 +75,7 @@ pub fn routes() -> Router<AppState> {
             get(editable).merge(put(edit).layer(DefaultBodyLimit::max(MAX_EDIT))),
         )
         .route("/api/cards/{id}/drafts", get(drafts_of))
+        .route("/api/cards/{id}/remove-html", post(remove_html))
         .route("/api/cards/{id}/summary", put(summary))
         .route("/api/cards/{id}/export", get(export))
         .route("/api/card-versions/{id}/image", get(image))
@@ -407,6 +408,24 @@ async fn edit(
             memory::follow_casts(db, user, &before)?;
             Ok(saved)
         })
+        .await?;
+    told(&state, user, &page, id);
+    cw_find::reader::read_cards(&state);
+    Ok(Json(saved))
+}
+
+/// Removes the HTML of the card's texts (tags and comments, their words kept;
+/// never example dialogues' `<START>` or `<user>`), each changed text keeping
+/// its earlier version (made "html-removed"); see [`cards::remove_html`].
+/// Answers with the card's version, which is no new one where it held no HTML.
+async fn remove_html(
+    State(state): State<AppState>,
+    User(user): User,
+    page: Page,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<CardVersion>> {
+    let saved = state
+        .run(move |db| cards::remove_html(db, user, id))
         .await?;
     told(&state, user, &page, id);
     cw_find::reader::read_cards(&state);

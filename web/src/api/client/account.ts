@@ -197,6 +197,8 @@ export const getWhatsNew = async (code = "en") => (code !== "en" && (await shipp
 /** Starts downloading the voice (about 192 MB, from Hugging Face and PyPI). */
 export const downloadVoice = () => request<VoiceModel>("POST", "/api/voice/download");
 export const cancelVoiceDownload = () => request<VoiceModel>("DELETE", "/api/voice/download");
+/** Removes the whole voice model, English's and each language's files. */
+export const removeVoice = () => request<VoiceModel>("DELETE", "/api/voice");
 /** Reads a text aloud: the answer's body is the sound as it is made, 16-bit little-endian samples at the voice's rate. `signal` stops it. */
 export const speak = (text: SpeakText, signal: AbortSignal) => send("POST", "/api/voice/speak", text, signal);
 /** Starts downloading the voice's language `id` (160 MB or more, from Hugging Face). */

@@ -99,8 +99,8 @@ card-texts-greeting-deleted-earlier-versions = Первое сообщение �
 card-texts-first-message = Первое сообщение
 card-texts-delete-this-greeting = Удалить это первое сообщение
 card-texts-start-with-this-greeting = Начать чат с этого сообщения
-card-texts-talkativeness = Как часто говорит в групповом чате
-card-texts-talkativeness-in-percent-from = Как часто говорит в групповом чате, в процентах, от 0 до 100
+card-texts-talkativeness = Разговорчивость
+card-texts-talkativeness-in-percent-from = Разговорчивость, в процентах, от 0 до 100
 card-texts-creator-notes = Заметки автора
 
 ## card-tools (card/card-tools.ts)
@@ -144,6 +144,17 @@ card-folder-use = Использовать эту папку
 ## importing (library/importing.ts)
 
 importing-imported = Импортировано
+importing-html-title = Удалить HTML?
+importing-html-cards = { $count ->
+    [one] Импортированных вами карточек с HTML: { $count }.
+    [few] Импортированных вами карточек с HTML: { $count }.
+    [many] Импортированных вами карточек с HTML: { $count }.
+   *[other] Импортированных вами карточек с HTML: { $count }.
+}
+importing-html-kept = При удалении теги и комментарии убираются, а их слова остаются. Предыдущая версия карточки сохраняет HTML.
+importing-html-remove = Удалить HTML
+importing-html-keep = Оставить
+importing-html-failed = Не удалось удалить HTML из: { $cards }. { $reason }
 importing-importing-cards = Импорт карточек
 
 ## library-actions (library/library-actions.ts)
@@ -238,14 +249,18 @@ lorebook-entry-more-settings = Другие настройки
 
 character-showcase = Витрина
 character-details = Подробности
-character-about = О персонаже
-character-by = автор:{ " " }
 character-facts = Факты
-character-tags-separated-by-commas = Теги через запятую
-character-add-tags = Добавить теги
+character-fields = Поля
+character-show-fields = Показать поля
+character-hide-fields = Скрыть поля
+character-tag = Тег
+character-remove-tag = Удалить тег {$tag}
+character-add-tag = Добавить тег
+character-tags-more = +{ $count } ещё
 character-new-chat-needs = Напишите имя и первое сообщение, чтобы начать чат
 character-saved = Сохранено
 character-name-in-the-chat = Имя в чате
+character-name-line = Имя в чате: { $name }
 character-name = персонаж из заголовка
 character-creator = Автор
 character-add-creator = Добавить автора
@@ -496,9 +511,7 @@ character-rating-sfw = Для всех
 character-rating-suggestive = Откровенное
 character-rating-nsfw = Для взрослых
 character-rating-nsfw-extreme = Для взрослых, крайнее
-character-as = Роль: { $name }
 character-by-2 = автор: { $creator }
-character-as-2 = Роль:{ " " }
 character-tokens = { $count ->
     [one] { $shown } токен
     [few] { $shown } токена
@@ -510,7 +523,7 @@ character-tokens = { $count ->
 
 card-page-scenario = Сценарий
 card-page-instructions-for-the-ai = Инструкции для ИИ
-card-page-instructions-after-the-chat = Инструкции после последних сообщений
+card-page-instructions-after-the-chat = Завершающие инструкции
 card-page-the-description = кто этот персонаж: внешность, прошлое, положение
 card-page-the-personality = как персонаж думает, говорит и действует
 card-page-the-scenario = где и когда начинается чат
@@ -569,6 +582,7 @@ card-text-what-should-change = Что изменить?
 card-text-edited-by-you = Изменено вами
 card-text-restored = Восстановлено
 card-text-translated = Переведено
+card-text-html-removed = HTML удалён
 
 ## card-texts (card/card-texts.ts)
 
@@ -669,9 +683,9 @@ card-modes-rename-mode = Переименовать режим
 modes-pictures = Картинки
 modes-let-the-ai-write = ИИ пишет инструменты
 modes-coding-tasks = Задачи по программированию
-modes-group-chat-greeting = Приветствие в групповом чате
+modes-group-chat-greeting = Групповое приветствие
 modes-automatic = { $mode } · автоматически
-modes-group-chat-greeting-2 = Приветствие в групповом чате { $at }
+modes-group-chat-greeting-2 = Групповое приветствие { $at }
 modes-note = { $depth ->
     [one] Заметка, { $depth } сообщение назад
     [few] Заметка, { $depth } сообщения назад
@@ -735,7 +749,7 @@ prompts-couldnt-load = Не удалось загрузить ваши пром�
 prompts-search = Искать промпты
 prompts-name-or-entry = Название или запись
 prompts-prefer-prompt = Предпочитать инструкции карточки для ИИ
-prompts-prefer-instructions = Предпочитать инструкции карточки после последних сообщений
+prompts-prefer-instructions = Предпочитать завершающие инструкции карточки
 prompts-prefer-hint = Если они есть у карточки, они заменяют инструкции промпта
 prompts-came = { $count ->
     [one] Записей: { $count } · включено: { $on }
@@ -755,7 +769,6 @@ prompt-new-entry = Новая запись
 prompt-find-entry = Найти запись
 prompt-no-entry-found = Нет подходящих записей
 prompt-head-entry = Запись, в порядке, в котором их читает ИИ
-prompt-head-on = Вкл.
 prompt-on = Вкл.
 prompt-off = Выкл.
 prompt-drag = Перетащите, чтобы переместить
@@ -764,11 +777,12 @@ prompt-default-line = Default нельзя изменить. Сделайте к
 prompt-name = Название промпта
 prompt-rename = Переименовать
 prompt-gone = Этого промпта больше нет.
+prompt-entry-gone = Эта запись удалена в другом месте, поэтому ваше изменение не сохранено.
 prompt-entry-name = Название записи
 prompt-entry-menu = Меню записи
 prompt-delete-entry = Удалить запись
 prompt-main = Инструкции для ИИ
-prompt-post-history = Инструкции после последних сообщений
+prompt-post-history = Завершающие инструкции
 prompt-special-about = Она есть в каждом промпте; её можно очистить и выключить, но не удалить.
 prompt-role-system = Система
 prompt-role-user = Вы
@@ -785,9 +799,9 @@ prompt-empty = Пусто · здесь ИИ ничего не сообщает�
 prompt-empty-special = Пусто · здесь ИИ ничего не сообщается, если у карточки нет своих инструкций
 prompt-card-may-replace = Карточка может заменить это
 prompt-may-replace-main = Собственные инструкции карточки для ИИ заменяют этот текст, пока включено «Предпочитать инструкции карточки для ИИ»
-prompt-may-replace-post = Собственные инструкции карточки после последних сообщений заменяют этот текст, пока включено «Предпочитать инструкции карточки после последних сообщений»
+prompt-may-replace-post = Собственные завершающие инструкции карточки заменяют этот текст, пока включено «Предпочитать завершающие инструкции карточки»
 prompt-off-main = Выключено для всех промптов: «Предпочитать инструкции карточки для ИИ» выключено
-prompt-off-post = Выключено для всех промптов: «Предпочитать инструкции карточки после последних сообщений» выключено
+prompt-off-post = Выключено для всех промптов: «Предпочитать завершающие инструкции карточки» выключено
 prompt-from-card = Из карточки
 prompt-from-persona = Из вашей персоны
 prompt-from-lorebooks = Из лорбуков

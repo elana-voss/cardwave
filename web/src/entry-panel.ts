@@ -1,18 +1,19 @@
 // The panel of entries at the right of an entry editor, the lorebook's (views/lorebook.ts) and the prompt's
-// (prompts/entry-list.ts), one for both: a count and "New entry", a search, the heads "Entry" and "On", and the
-// list, a line per entry with its link and its switch. Each editor fills it, words and lines its own.
+// (prompts/entry-list.ts), one for both: a count and "New entry", a search, the heads "Entry" and, where an editor words it
+// (the lorebook's), "On", and the list, a line per entry with its link and its switch. Each editor fills it, words and lines its own.
 // Trap: the lines are drawn anew on every change, so `draw` puts the focus back where it was, on the same line's
 // link or switch, found by the line's key (`data-key`, a lorebook entry's reference, a prompt entry's index).
 import { el, searchField, type Child } from "./dom";
 import { icon } from "./icons";
 
-/** The panel's words: its name, its button, its search, its heads. */
+/** The panel's words: its name, its button, its search, its heads (the switches' column's is optional). */
 interface PanelWords {
   label: string;
   add: string;
   find: string;
   entry: string;
-  on: string;
+  /** The switches' column's head; none where the column needs no word (the prompt's list). */
+  on?: string;
 }
 
 /** The panel, of the area `area` (its class): `onAdd` for "New entry", `onFind` after `asked` is searched for. */
@@ -21,7 +22,7 @@ export function entryPanel(area: string, words: PanelWords, asked: { q: string }
   const add = el("button", { type: "button", className: "btn btn-quiet btn-fit", onclick: () => onAdd() }, icon("plus", 16), words.add);
   const find = searchField(words.find, words.find, asked, onFind, "w100 bb");
   const head = (text: string) => el("span", { className: "meta fs-caption" }, text);
-  const heads = el("div", { className: "entry-heads flex jc-sb", ariaHidden: "true" }, head(words.entry), head(words.on));
+  const heads = el("div", { className: "entry-heads flex jc-sb", ariaHidden: "true" }, head(words.entry), ...(words.on ? [head(words.on)] : []));
   const lines = el("ul", { className: "rows-plain" });
   const panel = el(
     "aside",

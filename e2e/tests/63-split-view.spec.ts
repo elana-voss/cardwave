@@ -48,8 +48,8 @@ test("the split view writes the card beside the chat, used from the next reply, 
   await expect(splitButton(page)).toHaveAccessibleName("Show character page");
   await splitButton(page).click();
 
-  await expect(part(page, "Description")).toContainText("Ada keeps the lighthouse.");
-  await expect(editor(page).getByRole("heading", { level: 2 })).toHaveText(["First message", "Description", "Personality", "Scenario", "Example dialogue", "Instructions for the AI", "Instructions after the latest messages", "Creator notes", "How often they speak in a group chat"]);
+  await expect(part(page, "Description").getByRole("textbox")).toHaveValue("Ada keeps the lighthouse.");
+  await expect(editor(page).getByRole("heading", { level: 2 })).toHaveText(["First message", "Description", "Personality", "Scenario", "Example dialogue", "Instructions for the AI", "Closing instructions", "Creator notes", "Name in the chat", "Talkativeness"]);
   await expect(editor(page).locator(".split-title")).toHaveText("Ada");
   await expect(editor(page).getByRole("link", { name: "Open character page" })).toHaveAttribute("href", `#/library/${ada.card_id}`);
   await expect(chatPanel(page)).toBeHidden();
@@ -70,7 +70,7 @@ test("the split view writes the card beside the chat, used from the next reply, 
 
   // Kept for the next start; its × closes it, the panel and the wide rail come back.
   await page.reload();
-  await expect(part(page, "Description")).toContainText("Ada keeps the north light.");
+  await expect(part(page, "Description").getByRole("textbox")).toHaveValue("Ada keeps the north light.");
   await editor(page).getByRole("button", { name: "Hide character page" }).click();
   await expect(editor(page)).toBeHidden();
   await expect(chatPanel(page)).toBeVisible();
@@ -89,7 +89,7 @@ test("the split view writes the card beside the chat, used from the next reply, 
   await splitButton(page).click();
   await editor(page).getByRole("link", { name: "Open character page" }).click();
   await expect(page).toHaveURL(new RegExp(`#/library/${ada.card_id}$`));
-  await expect(page.locator(".hero h1")).toHaveText("Ada");
+  await expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Ada");
   expect(await rail(page)).toBe("wide");
 });
 
@@ -133,7 +133,7 @@ test("a chat of several chooses whose card, and a chat in a mode shows that mode
   const chat = await newChat(request, { version_id: cid.version_id, character: "cid" }, { version_id: dot.version_id, character: "dot" });
   await page.goto(`/#/chats/${chat}`);
   if ((await splitButton(page).getAttribute("aria-pressed")) !== "true") await splitButton(page).click();
-  await expect(part(page, "Description")).toContainText("Cid mends nets.");
+  await expect(part(page, "Description").getByRole("textbox")).toHaveValue("Cid mends nets.");
   // A save of the card left behind that fails is not told under the card now shown.
   let release = () => {};
   const held = new Promise<void>((done) => (release = done));
@@ -148,7 +148,7 @@ test("a chat of several chooses whose card, and a chat in a mode shows that mode
   await personality.evaluate((node) => (node as HTMLElement).blur());
   await editor(page).getByRole("button", { name: "Character", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Dot" }).click();
-  await expect(part(page, "Description")).toContainText("Dot reads the tides.");
+  await expect(part(page, "Description").getByRole("textbox")).toHaveValue("Dot reads the tides.");
   await expect(editor(page).locator(".split-title")).toHaveText("Dot");
   // The card left behind is read again after its failure, and then tells it.
   const reread = page.waitForResponse((response) => response.url().includes(`/api/cards/${cid.card_id}/edit`) && response.request().method() === "GET");

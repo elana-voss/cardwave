@@ -43,7 +43,7 @@ test("picks and Random make a card whose page opens with the model's greeting", 
   expect(name).toMatch(/^\S+ \S+$/);
   await make(page).click();
   await expect(page).toHaveURL(/#\/library\/\d+$/);
-  await expect(page.getByText("This greeting is the pretend model's.")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "First message" })).toHaveValue(/This greeting is the pretend model's\.$/);
 
   const cards = (await (await request.get("/api/cards")).json()) as { id: number; title: string }[];
   const card = cards.find((one) => one.title === name)!;

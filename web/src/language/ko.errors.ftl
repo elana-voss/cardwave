@@ -187,7 +187,7 @@ error-out-of-range = { $what ->
     [slider] 슬라이더는 0~100이에요.
     [talk_pause] 간격은 0~{ $most_talk_pause }초여야 해요.
     [talk_replies] 연속 답장 수는 1~{ $most_talk_replies }여야 해요.
-    [talkativeness] 수다스러움은 0부터 100까지예요.
+    [talkativeness] 말수는 0부터 100까지예요.
     [voice_speed] 속도는 { $start }%부터 { $end }%까지예요.
    *[other] { $least }~{ $most } 사이여야 해요.
 }
@@ -320,6 +320,7 @@ error-not-now = { $what ->
     [character_has_written] { $name } 캐릭터는 이 채팅에 글을 써서 채팅에 남아요.
     [coding_folder_busy] 그 폴더에서 다른 코딩 작업이 실행 중이에요. 끝날 때까지 기다리거나 멈추세요.
     [database_busy] Cardwave가 바빴어요. 다시 시도하세요.
+    [disk_full] 디스크가 가득 찼어요. 공간을 확보한 뒤 다시 설정하세요.
     [download_cancelling] 다운로드를 취소하는 중이에요. 잠시 후 다시 시도하세요.
     [held_by_card] 캐릭터가 이것을 쓰고 있어요. 먼저 캐릭터에서 빼세요.
     [lorebook_used_elsewhere] 이 로어북은 이제 다른 곳에서도 쓰여서 라이브러리에 남아요.

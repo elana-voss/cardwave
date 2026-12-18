@@ -6,22 +6,23 @@ import { compare, madeBy, markdown, named } from "./card-text";
 const html = (text: string) => markdown(text).map((node) => (typeof node === "string" ? node : node.outerHTML)).join("");
 
 test("a text's Markdown shows rendered: paragraphs, lines, headings, lists, quotes, bold, code and narration", () => {
-  expect(html("One\ntwo\n\nThree")).toBe("<p>One\ntwo</p><p>Three</p>");
+  expect(html("One\ntwo\n\nThree")).toBe("<p class=\"fit fit-lines\">One\ntwo</p><p class=\"fit fit-lines\">Three</p>");
   expect(html("# Past\n## Now")).toBe("<h3>Past</h3><h4>Now</h4>");
   expect(html("- red\n* blue")).toBe("<ul><li>red</li><li>blue</li></ul>");
   expect(html("1. one\n2. two")).toBe("<ol><li>one</li><li>two</li></ol>");
-  expect(html("> said\n> twice")).toBe("<blockquote><p>said\ntwice</p></blockquote>");
-  expect(html('**Bold** and `code` and *she nods* "Go."')).toBe('<p><strong>Bold</strong> and <code>code</code> and <em>she nods</em> <span class="speech">"Go."</span></p>');
+  expect(html("> said\n> twice")).toBe("<blockquote><p class=\"fit fit-lines\">said\ntwice</p></blockquote>");
+  expect(html('**Bold** and `code` and *she nods* "Go."')).toBe('<p class="fit fit-lines"><strong>Bold</strong> and <code>code</code> and <em>she nods</em> <span class="speech">"Go."</span></p>');
   // What is written as markup is shown as text, never read as HTML.
-  expect(html("<b>x</b> 2 * 3")).toBe("<p>&lt;b&gt;x&lt;/b&gt; 2 * 3</p>");
+  expect(html("<b>x</b> 2 * 3")).toBe("<p class=\"fit fit-lines\">&lt;b&gt;x&lt;/b&gt; 2 * 3</p>");
   expect(markdown("  \n\n ")).toEqual([]);
 });
 
 test("a text reads as a chat with a character reads it: a fence, marks across a line, quotation blocks, a mark left open", () => {
   const chat = (text: string, open = false) => narrated(text, open).filter((node) => typeof node !== "string").map((node) => (node as HTMLElement).outerHTML).join("");
-  for (const text of ['```python\nprint("hi")\n\n```', "*She leans\ncloser.*", "Intro:\n> quoted", ">quoted"]) expect(html(text)).toBe(chat(text));
-  expect(html('```python\nprint("hi")\n\n```')).toBe('<p><code>print("hi")\n</code></p>');
-  expect(markdown("*She leans", true, true).map((node) => node.outerHTML).join("")).toBe(chat("*She leans", true));
+  const asChat = (text: string) => markdown(text, false, false, true).map((node) => node.outerHTML).join("");
+  for (const text of ['```python\nprint("hi")\n\n```', "*She leans\ncloser.*", "Intro:\n> quoted", ">quoted"]) expect(asChat(text)).toBe(chat(text));
+  expect(html('```python\nprint("hi")\n\n```')).toBe('<p class="fit fit-lines"><code>print("hi")\n</code></p>');
+  expect(markdown("*She leans", true, true, true).map((node) => node.outerHTML).join("")).toBe(chat("*She leans", true));
 });
 
 test("a list or heading still being written keeps its open mark from showing as written", () => {
@@ -67,11 +68,12 @@ test("{{char}} and {{user}} read as the names, in any case; other braces stay", 
 });
 
 test("a draft is named by what made it", () => {
-  expect(["edited", "imported", "restored", "translated", "Make it shorter"].map(madeBy)).toEqual([
+  expect(["edited", "imported", "restored", "translated", "html-removed", "Make it shorter"].map(madeBy)).toEqual([
     "Edited by you",
     "Imported",
     "Restored",
     "Translated",
+    "HTML removed",
     "Make it shorter",
   ]);
 });

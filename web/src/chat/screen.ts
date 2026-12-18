@@ -25,6 +25,7 @@ import type { VoiceModel } from "../api/generated/VoiceModel";
 import { cardPrompt, generate, getChat, getPersonality, getSettings, getVoice, libraryLorebooks, listPersonas, needsSetup, promptNames, stopReply } from "../api/client";
 import type { taskCard } from "./coding";
 import { el, newest as numbering, reason } from "../dom";
+import { fitField } from "../text-fit";
 import { isPersonal, modeInUse } from "../card/modes";
 import { readWebPictures } from "../narration";
 
@@ -141,7 +142,7 @@ export function newScreen(chatId: number): Screen {
     node: el("section", { className: "chat f-grow flex minw0" }),
     list,
     scroller: el("div", { className: "chat-scroller f-grow flex f-col ai-c" }, list),
-    input: el("textarea", { id: "composer", rows: 1 }),
+    input: fitField(el("textarea", { id: "composer" }), { max: 8 }) as HTMLTextAreaElement,
     render: () => {},
     onEvent: () => {},
   };

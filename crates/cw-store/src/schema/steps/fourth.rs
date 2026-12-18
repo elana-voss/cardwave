@@ -120,4 +120,7 @@ pub(super) const STEPS: &[&str] = &[
     // dial and rhythm stay, being the user's choice. A chat is set up anew at its next reply.
     "delete from nodes_states;
      delete from nodes_answers;",
+    // A prompt preset keeps the highest entry ID it has given, so a deleted entry's ID is never given again (a
+    // window still holding it would change the new entry); 0 for one from before, whose entries' IDs stand for it.
+    "alter table prompt_presets add column entry_ids_given integer not null default 0;",
 ];

@@ -18,6 +18,7 @@ import { setFieldOff, setOff } from "../../off";
 import { wording } from "../../language/language";
 import { heading, part, type Part, type PanelShown } from "../panel-parts";
 import { nodesView } from "./view";
+import { fitText } from "../../text-fit";
 
 /** The dial's choices, Off first, then the server's dials from the gentlest. */
 const dials = () => [
@@ -100,7 +101,7 @@ export function storyPart(): Part & { onEvent(event: ServerEvent): void } {
     dial.node,
     heading(wording("nodes-rhythm"), rhythm.field.id),
     rhythm.node,
-    el("div", { className: "item item-side" }, el("label", { className: "item-text", htmlFor: show.id }, el("span", { className: "item-label" }, wording("nodes-show"))), show),
+    el("div", { className: "item item-side" }, fitText(el("label", { className: "item-text", htmlFor: show.id }, el("span", { className: "item-label" }, wording("nodes-show")))), show),
     view,
     again,
   );

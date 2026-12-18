@@ -1,7 +1,8 @@
 //! Voice over HTTP: the model's and its languages' downloads, and a text read aloud. The account's and its
 //! characters' voices are `voices.rs`'s.
 //!
-//! `GET /api/voice` is the model's state, the voices (shipped, then own) and the languages;
+//! `GET /api/voice` is the model's state, the voices (shipped, then own) and the languages, `DELETE` removes
+//! the whole model (English's and each language's files);
 //! `POST`/`DELETE /api/voice/download` start and cancel English's download, `/api/voice/languages/{id}`
 //! another's, or removes it. Only this computer's account downloads; each step is pushed as `voice` to every
 //! account; each download (`fetching::Fetches`) is kept by its pack's id (`ENGLISH`). `GET
@@ -49,7 +50,7 @@ const ENGLISH: &str = voice::ENGLISH.id;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route("/api/voice", get(show))
+        .route("/api/voice", get(show).delete(remove))
         .route("/api/voice/download", post(download).delete(cancel))
         .route(
             "/api/voice/languages/{id}",
@@ -394,6 +395,9 @@ async fn download(
     state_of(&state, user).await.map(Json)
 }
 
+/// How long a download that was stopped is given to end.
+const STOP_WITHIN: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// Stops the pack `key`'s download where it runs; whether it ran.
 fn stop(state: &AppState, key: &str) -> bool {
     state.voice.fetches.cancel(&key.to_string())
@@ -403,6 +407,59 @@ async fn cancel(State(state): State<AppState>, Owner(user): Owner) -> ApiResult<
     stop(&state, ENGLISH);
     // legacy(0.4.2): remove at consolidation.
     forget_old(&state, ENGLISH).await;
+    state_of(&state, user).await.map(Json)
+}
+
+/// Stops every download of the voice and removes its files, English's model and recordings and each
+/// language's, English's first, letting go of the loaded model first and holding the speaker lock to the last
+/// delete. Another voice's own recordings stay.
+async fn remove(State(state): State<AppState>, Owner(user): Owner) -> ApiResult<Json<VoiceModel>> {
+    let voice = &state.voice;
+    let ids: Vec<&str> = std::iter::once(ENGLISH)
+        .chain(voice.setup.languages.iter().map(|pack| pack.language.id))
+        .collect();
+    // A download that runs is stopped and let end, which takes away its half-written file (as `remove_language` does),
+    // before the rest goes.
+    for id in &ids {
+        if stop(&state, id) && !voice.fetches.ended(&id.to_string(), STOP_WITHIN).await {
+            tracing::warn!(
+                "the download of {id} was not over in {STOP_WITHIN:?} after it was stopped"
+            );
+        }
+    }
+    // A reading in progress ends first; the model is let go before its files go, and the lock is held to the
+    // last delete, so no reading loads it again in between. English's files go first (the model is the one most
+    // likely held), then the languages'; a delete that fails stops there, and Remove pressed again finishes.
+    let removing = state.clone();
+    let runtime = tokio::runtime::Handle::current();
+    let removed = tokio::task::spawn_blocking(move || {
+        let voice = &removing.voice;
+        let mut speaker = cw_core::lock(&voice.speaker);
+        *speaker = None;
+        for part in voice.setup.parts_of(ENGLISH).unwrap_or_default() {
+            runtime.block_on(fetching::remove_released(&voice.folder.join(&part.path)))?;
+        }
+        for pack in &voice.setup.languages {
+            match std::fs::remove_dir_all(voice.folder.join(&pack.dir)) {
+                Err(failure) if failure.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(failure);
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    })
+    .await?;
+    if removed.is_ok() {
+        for id in &ids {
+            voice.fetches.forget_failure(&id.to_string());
+            // legacy(0.4.2): remove at consolidation.
+            forget_old(&state, id).await;
+        }
+    }
+    // Told also where a delete failed: the voice may stand half removed, and the pages read it anew.
+    state.push_all(&PageEvent::Voice);
+    removed?;
     state_of(&state, user).await.map(Json)
 }
 
@@ -451,10 +508,13 @@ async fn remove_language(
             }
         })
         .await?;
-        failed?;
         // A download started meanwhile stays; only a failed one's word goes.
-        state.voice.fetches.forget_failure(&key);
+        if failed.is_ok() {
+            state.voice.fetches.forget_failure(&key);
+        }
+        // Told also where the delete failed, as `remove` does.
         state.push_all(&PageEvent::Voice);
+        failed?;
     }
     // legacy(0.4.2): remove at consolidation.
     forget_old(&state, &key).await;

@@ -96,7 +96,7 @@ const content = (page: Page) => page.getByRole("region", { name: "Content" }).lo
 /** Presses an entry's line, and waits until that entry is the one in view. */
 async function show(page: Page, name: string): Promise<void> {
   await line(page, name).getByRole("link").click();
-  await expect(title(page)).toHaveText(name);
+  await expect(title(page).getByRole("textbox", { name: "Entry name" })).toHaveValue(name);
 }
 const field = (page: Page, name: string) => page.locator(".entry-form").getByLabel(name, { exact: true });
 const used = (page: Page) => page.getByRole("group", { name: "Used when" });
@@ -129,11 +129,11 @@ test("an entry's parts are saved as they are left, and its line follows", async 
   await expect(button(page, "Save")).toHaveCount(0);
 
   // The name is written where it stands; Enter saves it.
-  await title(page).click();
+  await title(page).getByRole("textbox", { name: "Entry name" }).click();
   await page.getByLabel("Entry name").fill("The High Council");
   await page.getByLabel("Entry name").press("Enter");
   expect((await edited(changes, 1)).postDataJSON()).toEqual({ name: "The High Council" });
-  await expect(title(page)).toHaveText("The High Council");
+  await expect(title(page).getByRole("textbox", { name: "Entry name" })).toHaveValue("The High Council");
   await expect(labels(page).first()).toHaveText("The High Council");
   await expect(lines(page).first().getByRole("link")).toHaveAttribute("aria-current", "true");
 
@@ -151,7 +151,7 @@ test("an entry's parts are saved as they are left, and its line follows", async 
   await page.getByRole("textbox", { name: "Content" }).press("Escape");
   const words = await edited(changes, 4);
   expect(words.postDataJSON()).toEqual({ content: "Thirteen lords sit in council." });
-  await expect(content(page)).toHaveText("Thirteen lords sit in council.");
+  await expect(page.getByRole("textbox", { name: "Content" })).toHaveValue("Thirteen lords sit in council.");
   const saved = await entryOf(request, id, "The High Council");
   expect([saved.name, saved.keywords, saved.content]).toEqual(["The High Council", ["council", "lords", "thirteen"], "Thirteen lords sit in council."]);
   // Its clock lists the versions, and goes back to one.
@@ -161,7 +161,7 @@ test("an entry's parts are saved as they are left, and its line follows", async 
   await button(page, "Restore this version").click();
   const back = await edited(changes, 5);
   expect(back.url()).toContain("made=restored");
-  await expect(content(page)).toHaveText(CAMLANN.entries[0].content);
+  await expect(page.getByRole("textbox", { name: "Content" })).toHaveValue(CAMLANN.entries[0].content);
 
   // The hint under "Used when" is the one of the choice: "By meaning" alone has one.
   const meaningHint = page.getByText("By meaning: used when");
@@ -203,7 +203,7 @@ test("an entry's parts are saved as they are left, and its line follows", async 
   await expect(panel(page).locator(".panel-label")).toHaveText("Entries · 4");
   await toast(page).getByRole("button", { name: "Undo" }).click();
   await expect(panel(page).locator(".panel-label")).toHaveText("Entries · 5");
-  await expect(title(page)).toHaveText("The Ford");
+  await expect(title(page).getByRole("textbox", { name: "Entry name" })).toHaveValue("The Ford");
 });
 
 test("“New entry” opens a new entry, kept as the lorebook's last once it has a name", async ({ page, request }) => {
@@ -225,13 +225,16 @@ test("“New entry” opens a new entry, kept as the lorebook's last once it has
   expect(changes).toHaveLength(0);
 
   // A name has 64 signs at most, counted as signs.
-  await title(page).click();
+  await title(page).getByRole("textbox", { name: "Entry name" }).click();
   await named.fill("🌊".repeat(70));
   await expect(named).toHaveValue("🌊".repeat(64));
   await named.fill("The Mill");
   // A name that could not be kept stays written, to be tried again.
   await page.route("**/entries", (route) => route.fulfill({ status: 500, json: { code: "internal", error: "down" } }), { times: 1 });
   await named.press("Enter");
+  // Tried again once the failure is told and the name is back in its field.
+  await expect(page.getByRole("alert")).toHaveText("Something went wrong in Cardwave. Try again.");
+  await expect(named).toBeFocused();
   await expect(named).toHaveValue("The Mill");
   await named.press("Enter");
   await expect(toastText(page)).toHaveText("Entry added.");
@@ -245,11 +248,11 @@ test("“New entry” opens a new entry, kept as the lorebook's last once it has
   await expect(panel(page).locator(".panel-label")).toHaveText("Entries · 6");
   await expect(labels(page).last()).toHaveText("The Mill");
   await expect(lines(page).last().getByRole("link")).toHaveAttribute("aria-current", "true");
-  await expect(title(page)).toHaveText("The Mill");
-  await expect(content(page)).toContainText("Empty");
+  await expect(title(page).getByRole("textbox", { name: "Entry name" })).toHaveValue("The Mill");
+  await expect(page.getByRole("textbox", { name: "Content" })).toHaveAttribute("placeholder", /^Empty/);
   // The way back leads to the entry before, not to the new one's place.
   await page.goBack();
-  await expect(title(page)).toHaveText("Camlann Keep");
+  await expect(title(page).getByRole("textbox", { name: "Entry name" })).toHaveValue("Camlann Keep");
 });
 
 test("Tab after a new entry's name keeps it and goes on in the entry, not to “New entry”", async ({ page, request }) => {
@@ -257,9 +260,11 @@ test("Tab after a new entry's name keeps it and goes on in the entry, not to “
   await open(page, id);
   await show(page, "Camlann Keep");
   await panel(page).getByRole("button", { name: "New entry" }).click();
+  // The column of the entry in view is drawn anew for the new one a moment after the press: until then the box is its name's.
+  await expect(title(page).getByRole("textbox", { name: "Entry name" })).toHaveAttribute("placeholder", "Name the entry");
   await title(page).getByRole("textbox", { name: "Entry name" }).fill("Gull Point");
   await page.keyboard.press("Tab");
-  await expect(title(page)).toHaveText("Gull Point");
+  await expect(title(page).getByRole("textbox", { name: "Entry name" })).toHaveValue("Gull Point");
   await expect(used(page).getByRole("button", { pressed: true })).toBeFocused();
 });
 
@@ -434,7 +439,7 @@ test("a card's own lorebook is edited in the card, without star, Archive or Dele
   const { card_id: card } = await made.json();
   const changes = sent(page);
   await page.goto(`/#/library/${card}/lorebook`);
-  await expect(title(page)).toHaveText("The lamp");
+  await expect(title(page).getByRole("textbox", { name: "Entry name" })).toHaveValue("The lamp");
   await expect(page.locator(".crumbs")).toHaveText(/Characters\s*\/\s*The Harbour Master\s*\/\s*Harbour\s*· this character's own/);
   const header = page.locator(".lorebook header");
   await expect(header.getByRole("button", { name: "Favourite" })).toHaveCount(0);
@@ -458,11 +463,11 @@ test("a card's own lorebook is edited in the card, without star, Archive or Dele
   await expect(page).toHaveURL(/#\/library\/lorebooks\/\d+$/);
   await expect(toastText(page)).toHaveText("Moved to the library.");
   await expect(page.locator(".crumbs")).toHaveText(/Lorebooks\s*\/\s*Harbour/);
-  await expect(content(page)).toHaveText("The lamp turns every twelve seconds.");
+  await expect(page.getByRole("textbox", { name: "Content" })).toHaveValue("The lamp turns every twelve seconds.");
   await toast(page).getByRole("button", { name: "Undo" }).click();
   await expect(page).toHaveURL(new RegExp(`#/library/${card}/lorebook\\.harbour$`));
   await expect(page.locator(".crumbs")).toContainText("this character's own");
-  await expect(content(page)).toHaveText("The lamp turns every twelve seconds.");
+  await expect(page.getByRole("textbox", { name: "Content" })).toHaveValue("The lamp turns every twelve seconds.");
 });
 
 test("the lorebook's AI tools on their way ask the model no more once its page is left", async ({ page, request }) => {
@@ -497,4 +502,27 @@ test("in a narrow window the entry list is the page's width, not a sheet over th
   const whole = (await page.locator(".lorebook").boundingBox())!;
   expect(Math.round(list.x)).toBe(Math.round(whole.x));
   expect(Math.round(list.width)).toBe(Math.round(whole.width));
+});
+
+test("an entry's Content is a box always written in: a click into it changes nothing on the page", async ({ page, request }) => {
+  const id = await make(request, "Plain");
+  await open(page, id);
+  const box = page.getByRole("textbox", { name: "Content" });
+  await expect(box).toHaveValue(CAMLANN.entries[0].content);
+  const before = (await box.boundingBox())!;
+  await box.click();
+  const after = (await box.boundingBox())!;
+  expect([after.x, after.y, after.width, after.height]).toEqual([before.x, before.y, before.width, before.height]);
+  await expect(page.getByRole("textbox", { name: "Content" })).toHaveCount(1);
+});
+
+test("a focused Keywords field shows one focus ring, round the field, none round the place to type in it", async ({ page, request }) => {
+  await open(page, await make(request, "Ring"));
+  const place = field(page, "Keywords");
+  const box = page.locator(".entry-form .keys").first();
+  await page.mouse.click(0, 0);
+  await expect(box).toHaveCSS("box-shadow", "none");
+  await place.focus();
+  await expect(box).not.toHaveCSS("box-shadow", "none");
+  await expect(place).toHaveCSS("box-shadow", "none");
 });

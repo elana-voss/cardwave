@@ -33,6 +33,7 @@ import { DAY_MS, comma, daysLeft, moment } from "../format";
 import { icon } from "../icons";
 import { cover } from "../library/library-actions";
 import { cardTitle } from "../card-title";
+import { fitText } from "../text-fit";
 
 /**
  * Fills `place` with `before` and a quiet red button for what cannot be taken
@@ -147,12 +148,12 @@ export function trashView(): View {
       item.kind === "card"
         ? cover(item.version_id)
         : el("span", { className: "icover" }, icon(item.kind === "expression_pack" ? "expressions" : item.kind)),
-      el(
+      fitText(el(
         "div",
         { className: "item-text g-2" },
-        el("span", { className: "ttl" }, title),
+        fitText(el("span", { className: "ttl" }, title), { lines: 1 }),
         el("span", { className: "meta" }, kindOf(item)),
-      ),
+      )),
       side,
     );
   }

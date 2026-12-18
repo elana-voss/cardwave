@@ -101,8 +101,8 @@ card-texts-greeting-deleted-earlier-versions = 첫 메시지를 지웠어요. �
 card-texts-first-message = 첫 메시지
 card-texts-delete-this-greeting = 이 첫 메시지 삭제
 card-texts-start-with-this-greeting = 이 메시지로 채팅 시작
-card-texts-talkativeness = 그룹 채팅에서 말하는 빈도
-card-texts-talkativeness-in-percent-from = 그룹 채팅에서 말하는 빈도(퍼센트, 0~100)
+card-texts-talkativeness = 말수
+card-texts-talkativeness-in-percent-from = 말수(퍼센트, 0~100)
 card-texts-creator-notes = 제작자 메모
 
 ## card-tools (card/card-tools.ts)
@@ -146,6 +146,15 @@ card-folder-use = 이 폴더 사용
 ## importing (library/importing.ts)
 
 importing-imported = 가져옴
+importing-html-title = HTML을 제거할까요?
+importing-html-cards = { $count ->
+    [1] 가져온 카드 1장에 HTML이 들어 있습니다.
+   *[other] 가져온 카드 중 { $count }장에 HTML이 들어 있습니다.
+}
+importing-html-kept = 제거하면 태그와 주석이 없어지고 그 안의 글은 남습니다. 카드의 이전 버전에는 HTML이 그대로 남습니다.
+importing-html-remove = HTML 제거
+importing-html-keep = 유지
+importing-html-failed = 다음 카드에서 HTML을 제거하지 못했습니다: { $cards }. { $reason }
 importing-importing-cards = 카드를 가져오는 중
 
 ## library-actions (library/library-actions.ts)
@@ -240,14 +249,18 @@ lorebook-entry-more-settings = 설정 더 보기
 
 character-showcase = 쇼케이스
 character-details = 세부 정보
-character-about = 소개
-character-by = 제작:{ " " }
 character-facts = 기본 정보
-character-tags-separated-by-commas = 태그(쉼표로 구분)
-character-add-tags = 태그 추가
+character-fields = 항목
+character-show-fields = 항목 보기
+character-hide-fields = 항목 숨기기
+character-tag = 태그
+character-remove-tag = 태그 {$tag} 삭제
+character-add-tag = 태그 추가
+character-tags-more = +{ $count }개 더
 character-new-chat-needs = 채팅을 시작하려면 이름과 첫 메시지를 쓰세요
 character-saved = 저장됨
 character-name-in-the-chat = 채팅에서의 이름
+character-name-line = 채팅에서의 이름: { $name }
 character-name = 제목의 캐릭터
 character-creator = 제작자
 character-add-creator = 제작자 추가
@@ -480,9 +493,7 @@ character-rating-sfw = 전체 이용가
 character-rating-suggestive = 선정적
 character-rating-nsfw = 성인용
 character-rating-nsfw-extreme = 성인용, 극단적
-character-as = 맡은 역할: { $name }
 character-by-2 = 제작: { $creator }
-character-as-2 = 맡은 역할:{ " " }
 character-tokens = { $count ->
    *[other] { $shown } 토큰
 }
@@ -491,7 +502,7 @@ character-tokens = { $count ->
 
 card-page-scenario = 시나리오
 card-page-instructions-for-the-ai = AI에게 주는 지시
-card-page-instructions-after-the-chat = 최근 메시지 뒤 지시
+card-page-instructions-after-the-chat = 마무리 지시
 card-page-the-description = 캐릭터가 누구인지: 외모, 과거, 처지
 card-page-the-personality = 캐릭터가 생각하고 말하고 행동하는 방식
 card-page-the-scenario = 채팅이 시작되는 장소와 때
@@ -547,6 +558,7 @@ card-text-what-should-change = 무엇을 바꿀까요?
 card-text-edited-by-you = 직접 편집함
 card-text-restored = 복원함
 card-text-translated = 번역함
+card-text-html-removed = HTML 제거함
 
 ## card-texts (card/card-texts.ts)
 
@@ -680,7 +692,7 @@ prompts-couldnt-load = 프롬프트를 불러올 수 없습니다.
 prompts-search = 프롬프트 검색
 prompts-name-or-entry = 이름 또는 항목
 prompts-prefer-prompt = AI를 위한 지시는 카드의 것을 우선
-prompts-prefer-instructions = 최근 메시지 뒤의 지시는 카드의 것을 우선
+prompts-prefer-instructions = 마무리 지시는 카드의 것을 우선
 prompts-prefer-hint = 카드에 있으면 프롬프트의 것을 대신합니다
 prompts-came = { $count ->
    *[other] 항목 { $count }개 · { $on }개 켜짐
@@ -697,7 +709,6 @@ prompt-new-entry = 새 항목
 prompt-find-entry = 항목 찾기
 prompt-no-entry-found = 일치하는 항목이 없습니다
 prompt-head-entry = 항목 (AI가 읽는 순서)
-prompt-head-on = 켜짐
 prompt-on = 켜짐
 prompt-off = 꺼짐
 prompt-drag = 끌어서 이동
@@ -706,11 +717,12 @@ prompt-default-line = Default는 바꿀 수 없습니다. 복제해서 나만의
 prompt-name = 프롬프트 이름
 prompt-rename = 이름 바꾸기
 prompt-gone = 이 프롬프트는 더 이상 없습니다.
+prompt-entry-gone = 이 항목은 다른 곳에서 삭제되어 변경 내용이 저장되지 않았어요.
 prompt-entry-name = 항목 이름
 prompt-entry-menu = 항목 메뉴
 prompt-delete-entry = 항목 삭제
 prompt-main = AI를 위한 지시
-prompt-post-history = 최근 메시지 뒤의 지시
+prompt-post-history = 마무리 지시
 prompt-special-about = 모든 프롬프트에 있습니다. 비우거나 끌 수 있지만 삭제할 수는 없습니다.
 prompt-role-system = 시스템
 prompt-role-user = 나
@@ -727,9 +739,9 @@ prompt-empty = 비어 있음 · 여기서는 AI에게 아무것도 전하지 않
 prompt-empty-special = 비어 있음 · 카드에 자체 지시가 없으면 여기서는 AI에게 아무것도 전하지 않습니다
 prompt-card-may-replace = 카드가 이것을 대신할 수 있음
 prompt-may-replace-main = “AI를 위한 지시는 카드의 것을 우선”이 켜져 있는 동안 카드 자체의 AI 지시가 이 텍스트를 대신합니다
-prompt-may-replace-post = “최근 메시지 뒤의 지시는 카드의 것을 우선”이 켜져 있는 동안 카드 자체의 지시가 이 텍스트를 대신합니다
+prompt-may-replace-post = “마무리 지시는 카드의 것을 우선”이 켜져 있는 동안 카드 자체의 마무리 지시가 이 텍스트를 대신합니다
 prompt-off-main = 모든 프롬프트에서 꺼짐: “AI를 위한 지시는 카드의 것을 우선”이 꺼져 있습니다
-prompt-off-post = 모든 프롬프트에서 꺼짐: “최근 메시지 뒤의 지시는 카드의 것을 우선”이 꺼져 있습니다
+prompt-off-post = 모든 프롬프트에서 꺼짐: “마무리 지시는 카드의 것을 우선”이 꺼져 있습니다
 prompt-from-card = 카드에서
 prompt-from-persona = 내 페르소나에서
 prompt-from-lorebooks = 로어북에서

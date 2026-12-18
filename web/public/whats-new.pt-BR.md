@@ -1,3 +1,17 @@
+# 0.5.1
+
+Correções de falhas encontradas depois da 0.5.0.
+
+- "Tema do app" e "Cores das mensagens" do menu Exibir ficam dentro de uma janela estreita.
+- Voltar ou avançar para um cartão, lorebook ou chat que outra aba mostra passa para essa aba.
+- Um menu de clique direito fecha quando você volta, avança ou troca de aba.
+- Apagar o chat aberto pela barra lateral, ou um lorebook no editor dele, mantém o aviso "foi para a Lixeira" e o seu Desfazer.
+- Prompts alterados, adicionados ou apagados em outra janela aparecem na hora; uma entrada de prompt apagada e trazida de volta com Desfazer mantém suas versões anteriores.
+- Depois que outra janela adiciona ou remove uma parte de um cartão, "Traduzir do [idioma]" e as ferramentas do cartão inteiro agem sobre o texto certo.
+- Um download de modelo que parou bem no fim não recomeça mais do início.
+- Ao remover uma voz, a leitura em voz alta não pode mais começar no meio; quando um arquivo não pode ser removido, o Cardwave avisa, e Remover de novo termina.
+- Listas de nomes usam os separadores do seu idioma.
+
 # 0.5.0
 
 Os presets do SillyTavern podem ser importados como prompts, o cartão de um personagem em outro idioma pode ser traduzido ao abrir um chat, e os personagens criados juntos seguem mais regras de escrita.

@@ -13,6 +13,8 @@ const field = (page: Page, name: string) => page.getByRole("textbox", { name, ex
 /** A text of the card on its page, by its name. */
 const part = (page: Page, name: string) => page.locator(".reading section.tb", { has: page.getByRole("heading", { name, exact: true }) });
 const shows = (page: Page, name: string) => part(page, name).locator(".tb-body");
+/** A text's plain box. */
+const box = (page: Page, name: string) => part(page, name).locator(".tb-body textarea");
 const leave = (page: Page, name: string) => field(page, name).evaluate((node) => (node as HTMLElement).blur());
 const headings = (page: Page) => page.locator(".reading h2.tb-name");
 /** The cards of the library under `title`. */
@@ -29,8 +31,8 @@ test("a new card is the empty card page, made at the first letter of its title w
   await open(page);
   await expect(page.locator(".crumbs")).toHaveText("Characters/New character");
   await expect(field(page, "Title")).toHaveAttribute("placeholder", "Name the character");
-  await expect(headings(page)).toHaveText(["First message", "Description", "Personality", "Scenario"]);
-  await expect(shows(page, "Description")).toHaveText("Empty · who the character is: looks, past, situation");
+  await expect(headings(page)).toHaveText(["First message", "Description", "Personality", "Scenario", "Name in the chat"]);
+  await expect(box(page, "Description")).toHaveAttribute("placeholder", "Empty · who the character is: looks, past, situation");
   // No short rule and no Facts until it has texts, and no chat until it has a title and a first message.
   await expect(page.locator(".short-rule")).toBeHidden();
   await expect(page.locator(".side .facts")).toHaveCount(0);
@@ -40,9 +42,12 @@ test("a new card is the empty card page, made at the first letter of its title w
   await expect(page.getByRole("tooltip")).toHaveText("Write a name and a first message to start a chat");
   await page.getByRole("button", { name: "Make a picture" }).first().hover();
   await expect(page.getByRole("tooltip")).toHaveText("Name the character first");
-  expect(await page.locator(".side > div:not(.facts) p").allInnerTexts()).toEqual(["Add tags", "Plays the title character\nby local"]);
+  // The creator is a plain box under Creator, the account's name in it; no name line while the character has none of its own.
+  await expect(page.locator(".side .creator textarea")).toHaveValue("local");
+  await expect(page.locator(".name-line")).toHaveCount(0);
+  await expect(page.locator(".side .tag-add")).toHaveText("Add tag");
   // The empty first message says what its stars do, and offers no second one before it has words.
-  await expect(shows(page, "First message")).toHaveText("Empty · the first message; *stars* make the narration italic");
+  await expect(box(page, "First message")).toHaveAttribute("placeholder", "Empty · the first message; *stars* make the narration italic");
   await expect(part(page, "First message").locator(".tb-head .count, .tb-head button")).toHaveCount(0);
 
   let made = 0;
@@ -67,22 +72,20 @@ test("a new card is the empty card page, made at the first letter of its title w
   expect([kept.characters[0].name, kept.characters[0].description[0].text, kept.creator]).toEqual(["Tern Rock: made", "{{char}} keeps the light on Tern Rock.", "local"]);
 
   // Its character's name, and the first message, which makes it ready for a chat.
-  await page.locator(".side").getByText("Tern Rock: made", { exact: true }).click();
   await field(page, "Name in the chat").fill("Wren");
   await field(page, "Name in the chat").press("Enter");
   await expect(button(page, "New chat")).toBeDisabled();
-  await shows(page, "First message").click();
   await field(page, "First message").fill("\"You are late,\" says {{char}}.");
   // Ready as soon as the first message has a letter, before it is left.
   await expect(button(page, "New chat")).toBeEnabled();
   await leave(page, "First message");
   await expect(part(page, "First message").locator(".tb-head .count")).toHaveText("1 / 1");
   await expect(button(page, "New chat")).toBeEnabled();
-  await expect(page.locator(".side .facts p")).toHaveText(/^[\d,]+ tokens$/);
+  await expect(page.locator(".side .facts p")).toHaveText(/^[\d,]+ tokens( · edited .+)?$/);
 
   // "More texts" opens the others in place.
   await button(page, "More texts").click();
-  await expect(headings(page)).toHaveText(["First message", "Description", "Personality", "Scenario", "Example dialogue", "Instructions for the AI", "Instructions after the latest messages", "Creator notes", "How often they speak in a group chat"]);
+  await expect(headings(page)).toHaveText(["First message", "Description", "Personality", "Scenario", "Example dialogue", "Instructions for the AI", "Closing instructions", "Creator notes", "Name in the chat", "Talkativeness"]);
   await expect(button(page, "More texts")).toHaveCount(0);
 
   await button(page, "New chat").click();
@@ -104,7 +107,7 @@ test("a prompt written before the card is made is the made card's prompt", async
   await expect(page).toHaveURL(/#\/library\/\d+$/);
   const id = Number(page.url().split("/").pop());
   await expect.poll(async () => (await (await request.get(`/api/cards/${id}/edit`)).json()).characters[0].system_prompt.map((one: { text: string }) => one.text)).toEqual(["Speak plainly."]);
-  await expect(shows(page, "Instructions for the AI")).toHaveText("Speak plainly.");
+  await expect(box(page, "Instructions for the AI")).toHaveValue("Speak plainly.");
 });
 
 test("while only its title is written, the card menu discards the card for good", async ({ page }) => {

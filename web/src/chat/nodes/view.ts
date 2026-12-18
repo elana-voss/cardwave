@@ -22,7 +22,9 @@ import type { Dropped } from "../../api/generated/Dropped";
 import type { AnswerVerdict } from "../../api/generated/AnswerVerdict";
 import type { KeptAnswer } from "../../api/generated/KeptAnswer";
 import { el } from "../../dom";
+import { comma } from "../../format";
 import { wording } from "../../language/language";
+import { fitText } from "../../text-fit";
 
 /** A number as the view shows it: two places at most. */
 const figure = (value: number) => String(Math.round(value * 100) / 100);
@@ -32,11 +34,11 @@ const section = (title: string, ...rows: HTMLElement[]) =>
   el("div", { className: "flex f-col g-4" }, el("h3", { className: "fs-small semi m0" }, title), ...rows);
 const meta = (text: string) => el("p", { className: "meta m0" }, text);
 /** A text as it came, its lines kept. */
-const asSent = (text: string) => el("pre", { className: "code mono fs-small" }, text);
+const asSent = (text: string) => fitText(el("pre", { className: "code mono fs-small" }, text), { breaks: "keep" });
 
 /** A character's line: its chat number, then its values. */
 const characterLine = (one: CharacterView) =>
-  meta(`${one.id}: ${one.values.map((value) => `${value.name} ${figure(value.value)}`).join(", ")}`);
+  meta(`${one.id}: ${one.values.map((value) => `${value.name} ${figure(value.value)}`).join(comma())}`);
 
 /** A node's line: its name, kind, chance, timers (– none) and whether its condition holds now. */
 export function nodeLine(node: NodeView): string {
@@ -60,7 +62,7 @@ export function nodesView(shown: Shown | null): HTMLElement[] {
       wording("nodes-turn", { turn: String(view.turn) }),
       meta(wording("nodes-goal", { goal: view.goal })),
       meta(wording("nodes-phase", { phase: view.phase })),
-      meta(wording("nodes-scene", { place: view.place, time: view.time_of_day, present: view.present.join(", ") })),
+      meta(wording("nodes-scene", { place: view.place, time: view.time_of_day, present: view.present.join(comma()) })),
       ...view.details.map(meta),
     ),
     section(wording("nodes-characters"), ...view.characters.map(characterLine)),
@@ -82,7 +84,7 @@ const drawLines = (draw: Draw, second: boolean) => [
         pressure: figure(draw.pressure),
         won: draw.won ? "yes" : "no",
       }),
-  draw.ready.length ? wording("nodes-ready", { nodes: draw.ready.join(", ") }) : wording("nodes-ready-none"),
+  draw.ready.length ? wording("nodes-ready", { nodes: draw.ready.join(comma()) }) : wording("nodes-ready-none"),
   draw.drawn === null ? wording("nodes-drawn-none") : wording("nodes-drawn", { node: draw.drawn }),
 ];
 
@@ -130,15 +132,15 @@ function notAppliedText(one: Dropped): string {
 
 /** That turn's lines: the roll, the second at Total chaos, then what it changed, a line each where it did. */
 function turnLines(record: TurnRecord): string[] {
-  const fired = record.fired.map((node) => `${node.name} (${node.kind})`).join(", ");
+  const fired = record.fired.map((node) => `${node.name} (${node.kind})`).join(comma());
   return [
     ...drawLines(record.roll, false),
     ...(record.second ? drawLines(record.second, true) : []),
     ...(fired ? [wording("nodes-fired", { nodes: fired }), ...record.fired.map(effectsLine)] : []),
     ...(record.phase_ended ? [wording("nodes-phase-ended")] : []),
     ...(record.scene_ended ? [wording("nodes-scene-ended")] : []),
-    ...(record.follow_ups.length ? [wording("nodes-follow-ups", { nodes: record.follow_ups.join(", ") })] : []),
-    ...(record.pushed_out.length ? [wording("nodes-pushed-out", { nodes: record.pushed_out.join(", ") })] : []),
+    ...(record.follow_ups.length ? [wording("nodes-follow-ups", { nodes: record.follow_ups.join(comma()) })] : []),
+    ...(record.pushed_out.length ? [wording("nodes-pushed-out", { nodes: record.pushed_out.join(comma()) })] : []),
     ...(record.dropped.length ? [wording("nodes-not-applied", { changes: record.dropped.map(notAppliedText).join("; ") })] : []),
   ];
 }

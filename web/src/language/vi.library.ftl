@@ -100,8 +100,8 @@ card-texts-greeting-deleted-earlier-versions = Đã xóa tin nhắn đầu tiên
 card-texts-first-message = Tin nhắn đầu tiên
 card-texts-delete-this-greeting = Xóa tin nhắn đầu tiên này
 card-texts-start-with-this-greeting = Bắt đầu trò chuyện bằng tin nhắn này
-card-texts-talkativeness = Mức thường xuyên nói trong chat nhóm
-card-texts-talkativeness-in-percent-from = Mức thường xuyên nói trong chat nhóm, theo phần trăm, từ 0 đến 100
+card-texts-talkativeness = Độ hoạt ngôn
+card-texts-talkativeness-in-percent-from = Độ hoạt ngôn, theo phần trăm, từ 0 đến 100
 card-texts-creator-notes = Ghi chú của tác giả
 
 ## card-tools (card/card-tools.ts)
@@ -145,6 +145,15 @@ card-folder-use = Dùng thư mục này
 ## importing (library/importing.ts)
 
 importing-imported = Đã nhập
+importing-html-title = Xóa HTML?
+importing-html-cards = { $count ->
+    [1] Một thẻ bạn nhập có chứa HTML.
+   *[other] { $count } thẻ bạn nhập có chứa HTML.
+}
+importing-html-kept = Xóa sẽ bỏ các thẻ và chú thích nhưng giữ lại chữ trong đó. Phiên bản trước của thẻ vẫn giữ HTML.
+importing-html-remove = Xóa HTML
+importing-html-keep = Giữ
+importing-html-failed = Không thể xóa HTML khỏi: { $cards }. { $reason }
 importing-importing-cards = Đang nhập thẻ
 
 ## library-actions (library/library-actions.ts)
@@ -239,14 +248,18 @@ lorebook-entry-more-settings = Cài đặt khác
 
 character-showcase = Trưng bày
 character-details = Chi tiết
-character-about = Thông tin
-character-by = của{ " " }
 character-facts = Dữ kiện
-character-tags-separated-by-commas = Nhãn, cách nhau bằng dấu phẩy
-character-add-tags = Thêm nhãn
+character-fields = Trường
+character-show-fields = Hiện các trường
+character-hide-fields = Ẩn các trường
+character-tag = Nhãn
+character-remove-tag = Xóa nhãn {$tag}
+character-add-tag = Thêm nhãn
+character-tags-more = +{ $count } nữa
 character-new-chat-needs = Viết tên và tin nhắn đầu tiên để bắt đầu trò chuyện
 character-saved = Đã lưu
 character-name-in-the-chat = Tên trong cuộc trò chuyện
+character-name-line = Tên trong cuộc trò chuyện: { $name }
 character-name = nhân vật trong tiêu đề
 character-creator = Tác giả
 character-add-creator = Thêm tác giả
@@ -479,9 +492,7 @@ character-rating-sfw = Cho mọi người
 character-rating-suggestive = Gợi cảm
 character-rating-nsfw = Cho người lớn
 character-rating-nsfw-extreme = Cho người lớn, cực đoan
-character-as = Đóng vai { $name }
 character-by-2 = của { $creator }
-character-as-2 = Đóng vai{ " " }
 character-tokens = { $count ->
    *[other] { $shown } token
 }
@@ -490,7 +501,7 @@ character-tokens = { $count ->
 
 card-page-scenario = Bối cảnh
 card-page-instructions-for-the-ai = Hướng dẫn cho AI
-card-page-instructions-after-the-chat = Hướng dẫn sau các tin nhắn mới nhất
+card-page-instructions-after-the-chat = Hướng dẫn cuối
 card-page-the-description = nhân vật là ai: ngoại hình, quá khứ, hoàn cảnh
 card-page-the-personality = cách nhân vật suy nghĩ, nói và hành động
 card-page-the-scenario = cuộc trò chuyện bắt đầu ở đâu và khi nào
@@ -546,6 +557,7 @@ card-text-what-should-change = Cần thay đổi gì?
 card-text-edited-by-you = Bạn đã sửa
 card-text-restored = Đã khôi phục
 card-text-translated = Đã dịch
+card-text-html-removed = Đã xóa HTML
 
 ## card-texts (card/card-texts.ts)
 
@@ -679,7 +691,7 @@ prompts-couldnt-load = Không tải được prompt của bạn.
 prompts-search = Tìm prompt
 prompts-name-or-entry = Tên hoặc mục
 prompts-prefer-prompt = Ưu tiên hướng dẫn của thẻ cho AI
-prompts-prefer-instructions = Ưu tiên hướng dẫn của thẻ sau các tin nhắn mới nhất
+prompts-prefer-instructions = Ưu tiên hướng dẫn cuối của thẻ
 prompts-prefer-hint = Khi thẻ có, chúng thay cho của prompt
 prompts-came = { $count ->
    *[other] { $count } mục · bật { $on }
@@ -696,7 +708,6 @@ prompt-new-entry = Mục mới
 prompt-find-entry = Tìm một mục
 prompt-no-entry-found = Không có mục nào khớp
 prompt-head-entry = Mục, theo thứ tự AI đọc
-prompt-head-on = Bật
 prompt-on = Bật
 prompt-off = Tắt
 prompt-drag = Kéo để di chuyển
@@ -705,11 +716,12 @@ prompt-default-line = Không thể đổi Default. Nhân bản để tạo bản
 prompt-name = Tên prompt
 prompt-rename = Đổi tên
 prompt-gone = Prompt này không còn nữa.
+prompt-entry-gone = Mục này đã bị xóa ở nơi khác nên thay đổi của bạn chưa được lưu.
 prompt-entry-name = Tên mục
 prompt-entry-menu = Menu mục
 prompt-delete-entry = Xóa mục
 prompt-main = Hướng dẫn cho AI
-prompt-post-history = Hướng dẫn sau các tin nhắn mới nhất
+prompt-post-history = Hướng dẫn cuối
 prompt-special-about = Mọi prompt đều có; có thể để trống và tắt, không xóa được.
 prompt-role-system = Hệ thống
 prompt-role-user = Bạn
@@ -726,9 +738,9 @@ prompt-empty = Trống · ở đây AI không được nói gì
 prompt-empty-special = Trống · ở đây AI không được nói gì, trừ khi thẻ có hướng dẫn riêng
 prompt-card-may-replace = Thẻ có thể thay thế mục này
 prompt-may-replace-main = Hướng dẫn riêng của thẻ cho AI thay cho văn bản này khi “Ưu tiên hướng dẫn của thẻ cho AI” đang bật
-prompt-may-replace-post = Hướng dẫn riêng của thẻ sau các tin nhắn mới nhất thay cho văn bản này khi “Ưu tiên hướng dẫn của thẻ sau các tin nhắn mới nhất” đang bật
+prompt-may-replace-post = Hướng dẫn cuối riêng của thẻ thay cho văn bản này khi “Ưu tiên hướng dẫn cuối của thẻ” đang bật
 prompt-off-main = Tắt cho mọi prompt: “Ưu tiên hướng dẫn của thẻ cho AI” đang tắt
-prompt-off-post = Tắt cho mọi prompt: “Ưu tiên hướng dẫn của thẻ sau các tin nhắn mới nhất” đang tắt
+prompt-off-post = Tắt cho mọi prompt: “Ưu tiên hướng dẫn cuối của thẻ” đang tắt
 prompt-from-card = Từ thẻ
 prompt-from-persona = Từ persona của bạn
 prompt-from-lorebooks = Từ các lorebook

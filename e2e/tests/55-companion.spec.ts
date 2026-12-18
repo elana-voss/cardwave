@@ -122,7 +122,7 @@ test("the companion does what it is told through its interface, and its state sa
 test("the message colours picked in Cardwave's window reach the companion's window at once", async ({ page, request, context }) => {
   await companion(request);
   await open(page);
-  await expect(page.locator("html")).not.toHaveAttribute("data-text-set");
+  await expect(page.locator("html")).toHaveAttribute("data-text-set", "grey");
   const app = await context.newPage();
   await app.goto("/#/library");
   await chooseView(app, "Light", "Chat message colours");
@@ -206,7 +206,12 @@ test("a click on the head and one on a hand each have the figure answer that tou
     await expect(page.locator(".companion-say")).toHaveText(said);
     await expect.poll(async () => (await state()).saying).toBe(said);
     // Its reaction once the bubble was read (a step waits for what it says).
-    await expect.poll(async () => (await state()).feeling).toBe(feeling);
+    // The clock is run on in steps while it is awaited: the step that says the line ends only by the figure's own
+    // clock, and on a busy machine its frames fall behind the five seconds a poll waits.
+    await expect(async () => {
+      await page.clock.runFor(500);
+      expect((await state()).feeling).toBe(feeling);
+    }).toPass({ timeout: 20_000 });
     // The answer done, the figure stands again. The clock runs on only until then: each faked second draws the
     // figure's frames, which on a busy machine take over two seconds of the test's time.
     await expect(async () => {

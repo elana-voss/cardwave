@@ -14,4 +14,8 @@ warnings: Array<ImportNote>,
 /**
  * The lorebooks the card brings. One with entries can be copied into the library.
  */
-lorebooks: Array<CardLorebook>, };
+lorebooks: Array<CardLorebook>, 
+/**
+ * Whether its texts hold HTML, which the user may have removed (`remove_html`).
+ */
+html: boolean, };

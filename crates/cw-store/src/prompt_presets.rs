@@ -7,12 +7,13 @@
 //! keeps its row, `deleted_at` set and every read passing it over, until the
 //! user's next delete that marks one, which deletes it for good, its rows there going with it
 //! (`on delete cascade`, `set null`). An entry's earlier texts in
-//! `prompt_entry_drafts`, by the entry's ID; a save writes the preset, forgets
-//! and adds them in one transaction.
+//! `prompt_entry_drafts`, by the entry's ID, the highest ever given in
+//! `entry_ids_given`, kept for a deleted entry too; a save reads the entries, has its
+//! edit change them, writes the preset and adds their texts in one transaction.
 
 use cw_ccv4::drafts::{EDITED, IMPORTED, TextDraft};
 use cw_chat::prompt_presets::{
-    EntryDrafts, KeptEntries, KeptPromptPreset, PromptChoice, Save, Storage,
+    Edit, EntryDrafts, KeptEntries, KeptPromptPreset, PromptChoice, Saved, Storage,
 };
 use cw_core::now_ms;
 use cw_provider::presets::Named;
@@ -39,13 +40,24 @@ fn owns_card(conn: &Connection, user: i64, card_id: i64) -> rusqlite::Result<boo
     )
 }
 
-/// When the user's preset `id`, not deleted, was made, and whether it was imported.
-fn made_at(conn: &Connection, user: i64, id: i64) -> rusqlite::Result<Option<(i64, bool)>> {
+/// When the user's preset `id`, not deleted, was made, whether it was imported, and its entries.
+fn made_at(
+    conn: &Connection,
+    user: i64,
+    id: i64,
+) -> rusqlite::Result<Option<(i64, bool, KeptEntries)>> {
     conn.query_row(
-        "select created_at, imported from prompt_presets
+        "select created_at, imported, entries, blocks, entry_ids_given from prompt_presets
          where id = ?1 and user_id = ?2 and deleted_at is null",
         [id, user],
-        |r| Ok((r.get(0)?, r.get(1)?)),
+        |r| {
+            let kept = KeptEntries {
+                entries: r.get(2)?,
+                blocks: r.get(3)?,
+                given: r.get(4)?,
+            };
+            Ok((r.get(0)?, r.get(1)?, kept))
+        },
     )
     .optional()
 }
@@ -68,7 +80,7 @@ fn names(conn: &Connection, user: i64) -> rusqlite::Result<Vec<(i64, String)>> {
 
 /// The user's (`?1`) presets not deleted as kept, with their cards outside the
 /// Trash; a clause added with `and` narrows them.
-const KEPT: &str = "select p.id, p.name, p.entries, p.blocks,
+const KEPT: &str = "select p.id, p.name, p.entries, p.blocks, p.entry_ids_given,
         (select count(*) from card_prompt_presets g join cards c on c.id = g.card_id
          where g.preset_id = p.id and c.trashed_at is null)
      from prompt_presets p where p.user_id = ?1 and p.deleted_at is null";
@@ -81,8 +93,9 @@ fn kept_row(r: &rusqlite::Row) -> rusqlite::Result<KeptPromptPreset> {
         kept: KeptEntries {
             entries: r.get(2)?,
             blocks: r.get(3)?,
+            given: r.get(4)?,
         },
-        cards: r.get(4)?,
+        cards: r.get(5)?,
     })
 }
 
@@ -142,32 +155,41 @@ impl Storage for Db {
         })?)
     }
 
-    fn save_prompt_preset(&self, user: i64, id: i64, save: &Save) -> anyhow::Result<Option<usize>> {
-        Ok(self.with(|conn| {
+    fn save_prompt_preset(&self, user: i64, id: i64, edit: &mut Edit) -> anyhow::Result<Saved> {
+        // The edit's own error, kept apart: `with` answers rusqlite's alone.
+        let mut failed = None;
+        let saved = self.with(|conn| {
             let tx = conn.transaction()?;
-            let other: bool = tx.query_row(
-                "select exists (select 1 from prompt_presets
-                 where user_id = ?1 and name = ?2 and id <> ?3 and deleted_at is null)",
-                params![user, save.name, id],
-                |r| r.get(0),
-            )?;
-            if other {
-                return Ok(None);
-            }
-            let Some((created, imported)) = made_at(&tx, user, id)? else {
-                return Ok(Some(0));
+            let Some((created, imported, kept)) = made_at(&tx, user, id)? else {
+                return Ok(Saved::NotThere);
             };
-            tx.execute(
-                "update prompt_presets set name = ?2, entries = ?3 where id = ?1",
-                params![id, save.name, save.entries],
-            )?;
-            let mut forget =
-                tx.prepare("delete from prompt_entry_drafts where preset_id = ?1 and entry = ?2")?;
-            for entry in save.gone {
-                forget.execute(params![id, entry])?;
+            let save = match edit(&kept) {
+                Ok(save) => save,
+                Err(error) => {
+                    failed = Some(error);
+                    return Ok(Saved::NotThere);
+                }
+            };
+            if let Some(name) = &save.name {
+                let other: bool = tx.query_row(
+                    "select exists (select 1 from prompt_presets
+                     where user_id = ?1 and name = ?2 and id <> ?3 and deleted_at is null)",
+                    params![user, name, id],
+                    |r| r.get(0),
+                )?;
+                if other {
+                    return Ok(Saved::NameTaken);
+                }
             }
-            let mut none = tx.prepare(
-                "select not exists (select 1 from prompt_entry_drafts where preset_id = ?1 and entry = ?2)",
+            tx.execute(
+                "update prompt_presets set name = coalesce(?2, name), entries = ?3, entry_ids_given = ?4
+                 where id = ?1",
+                params![id, save.name, save.entries, save.given],
+            )?;
+            // The newest text an entry has; a deleted entry's texts stay, for Undo.
+            let mut newest = tx.prepare(
+                "select text from prompt_entry_drafts where preset_id = ?1 and entry = ?2
+                 order by saved desc, rowid desc limit 1",
             )?;
             let mut insert = tx.prepare(
                 "insert into prompt_entry_drafts (preset_id, entry, saved, made, text)
@@ -175,16 +197,26 @@ impl Storage for Db {
             )?;
             let first = if imported { IMPORTED } else { EDITED };
             for text in &save.texts {
-                let none: bool = none.query_row(params![id, text.entry], |r| r.get(0))?;
-                if let (true, Some(old)) = (none, text.old) {
+                let last: Option<String> = newest
+                    .query_row(params![id, text.entry], |r| r.get(0))
+                    .optional()?;
+                if let (None, Some(old)) = (&last, &text.old) {
                     insert.execute(params![id, text.entry, created, first, old])?;
+                }
+                // An entry put back under its ID holds its newest text again: not recorded twice.
+                if last.as_deref() == Some(text.text.as_str()) {
+                    continue;
                 }
                 insert.execute(params![id, text.entry, now_ms(), save.made, text.text])?;
             }
-            drop((forget, none, insert));
+            drop((newest, insert));
             tx.commit()?;
-            Ok(Some(1))
-        })?)
+            Ok(Saved::Done)
+        })?;
+        match failed {
+            Some(error) => Err(error),
+            None => Ok(saved),
+        }
     }
 
     fn copy_prompt_preset(&self, user: i64, id: i64, named: &Named) -> anyhow::Result<Option<i64>> {
@@ -196,8 +228,8 @@ impl Storage for Db {
             // Made when the original was, with its entries' earlier texts: one imported says so.
             let made: Option<i64> = tx
                 .query_row(
-                    "insert into prompt_presets (user_id, name, blocks, entries, kept, imported, created_at)
-                     select user_id, ?2, blocks, entries, kept, imported, created_at from prompt_presets
+                    "insert into prompt_presets (user_id, name, blocks, entries, kept, imported, created_at, entry_ids_given)
+                     select user_id, ?2, blocks, entries, kept, imported, created_at, entry_ids_given from prompt_presets
                      where id = ?1 and user_id = ?3 and deleted_at is null returning id",
                     params![id, copy, user],
                     |r| r.get(0),
@@ -269,7 +301,7 @@ impl Storage for Db {
         entry: u32,
     ) -> anyhow::Result<Option<EntryDrafts>> {
         Ok(self.with(|conn| {
-            let Some((created, imported)) = made_at(conn, user, id)? else {
+            let Some((created, imported, _)) = made_at(conn, user, id)? else {
                 return Ok(None);
             };
             conn.prepare(
@@ -301,13 +333,14 @@ impl Storage for Db {
     fn prompt_preset_entries(&self, user: i64, id: i64) -> anyhow::Result<Option<KeptEntries>> {
         Ok(self.with(|conn| {
             conn.query_row(
-                "select entries, blocks from prompt_presets
+                "select entries, blocks, entry_ids_given from prompt_presets
                  where id = ?1 and user_id = ?2 and deleted_at is null",
                 [id, user],
                 |r| {
                     Ok(KeptEntries {
                         entries: r.get(0)?,
                         blocks: r.get(1)?,
+                        given: r.get(2)?,
                     })
                 },
             )

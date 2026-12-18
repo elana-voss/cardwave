@@ -23,6 +23,7 @@ import type { ChatCharacter } from "../api/generated/ChatCharacter";
 import { act, personalityNow, toolsNow, took, type Screen } from "./screen";
 import { wording } from "../language/language";
 import { comma } from "../format";
+import { fitText } from "../text-fit";
 
 export interface Header {
   node: HTMLElement;
@@ -80,8 +81,8 @@ function drawTitle(s: Screen, h: Header): void {
   const line = titleLine(s, h, first ? "meta" : "", first ? (under === chat.title ? under : null) : chat.title, under);
   h.title.replaceChildren(
     first
-      ? el("a", { className: "ink-link flex ai-c g-10 chat-link", href: `#/library/${first.card_id}` }, rounds(first, others), el("span", { className: "chat-who" }, el("span", { className: "semi" }, first.name), line))
-      : el("span", { className: "chat-who" }, line, model && el("span", { className: "meta" }, model)),
+      ? el("a", { className: "ink-link flex ai-c g-10 chat-link", href: `#/library/${first.card_id}` }, rounds(first, others), el("span", { className: "chat-who" }, fitText(el("span", { className: "semi" }, first.name), { lines: 1 }), line))
+      : el("span", { className: "chat-who" }, line, model && fitText(el("span", { className: "meta" }, model), { lines: 1 })),
     h.modePlace,
   );
 }
@@ -100,7 +101,7 @@ function rounds(first: ChatCharacter, others: ChatCharacter[]): HTMLElement {
  * What it shows is the chat's title as read now, which another window may have changed while it was written.
  */
 function titleLine(s: Screen, h: Header, className: string, title: string | null, other: string): HTMLElement {
-  const line = el("span", { className });
+  const line = fitText(el("span", { className }), { lines: 1, whole: "focus" });
   let asked = false;
   /** The title shown while its save waits: the chat read has it only once saved. */
   let held: string | null = null;
@@ -158,7 +159,7 @@ function drawMode(s: Screen, h: Header): void {
   if (modeNow === h.modeFor) return;
   h.modeFor = modeNow;
   const byHand = modes.find((mode) => chat.mode !== null && sameMode(mode, chat.mode));
-  const pill = setOff(el("button", { type: "button", className: "btn btn-quiet btn-fit mode-pill" }, modeLabel(chat, modes), icon("down", 14)), chat.trashed ? wording("panel-in-trash-locked") : null);
+  const pill = setOff(el("button", { type: "button", className: "btn btn-quiet btn-fit mode-pill" }, fitText(el("span", null, modeLabel(chat, modes)), { control: true }), icon("down", 14)), chat.trashed ? wording("panel-in-trash-locked") : null);
   const lines: MenuItem[] = [
     { label: wording("header-automatic"), sub: wording("header-automatic-sub"), group: wording("card-modes-mode"), chosen: !byHand, action: () => void chooseMode(s, null) },
     ...modes.map((mode) => ({ label: mode, chosen: mode === byHand, action: () => void chooseMode(s, mode) })),

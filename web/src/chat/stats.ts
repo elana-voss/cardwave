@@ -12,6 +12,7 @@ import { icon } from "../icons";
 import { count, decimal } from "../format";
 import { wording } from "../language/language";
 import { providerName } from "../models/kinds";
+import { fitText } from "../text-fit";
 
 /** A line of the dialog: its name, what it says, and for Context how much of the bar is filled, in percent. */
 export type StatLine = { name: string; says: string; filled?: number };
@@ -58,7 +59,7 @@ export function statsButton(home: HTMLElement, reply: MessageView, nodesOn: () =
 
 function showStats(home: HTMLElement, reply: MessageView, nodesOn: boolean): void {
   const rows = statLines(reply).map(({ name, says, filled }) => {
-    const text = el("div", { className: "item-text" }, el("span", { className: "item-label" }, name), el("span", { className: "meta" }, says));
+    const text = fitText(el("div", { className: "item-text" }, el("span", { className: "item-label" }, name), el("span", { className: "meta" }, says)));
     if (filled === undefined) return el("div", { className: "item" }, text);
     const bar = el("div");
     bar.style.width = `${filled}%`;

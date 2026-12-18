@@ -100,8 +100,8 @@ card-texts-greeting-deleted-earlier-versions = Primer mensaje eliminado. Sus ver
 card-texts-first-message = Primer mensaje
 card-texts-delete-this-greeting = Eliminar este primer mensaje
 card-texts-start-with-this-greeting = Empezar un chat con este mensaje
-card-texts-talkativeness = Con qué frecuencia habla en un chat de grupo
-card-texts-talkativeness-in-percent-from = Con qué frecuencia habla en un chat de grupo, en porcentaje, de 0 a 100
+card-texts-talkativeness = Locuacidad
+card-texts-talkativeness-in-percent-from = Locuacidad, en porcentaje, de 0 a 100
 card-texts-creator-notes = Notas del creador
 
 ## card-tools (card/card-tools.ts)
@@ -145,6 +145,16 @@ card-folder-use = Usar esta carpeta
 ## importing (library/importing.ts)
 
 importing-imported = Importación
+importing-html-title = ¿Quitar el HTML?
+importing-html-cards = { $count ->
+    [one] Una tarjeta que importaste contiene HTML.
+    [many] { $count } de las tarjetas que importaste contienen HTML.
+   *[other] { $count } de las tarjetas que importaste contienen HTML.
+}
+importing-html-kept = Al quitarlo se eliminan las etiquetas y los comentarios y se conservan sus palabras. La versión anterior de la tarjeta conserva el HTML.
+importing-html-remove = Quitar el HTML
+importing-html-keep = Conservar
+importing-html-failed = No se pudo quitar el HTML de: { $cards }. { $reason }
 importing-importing-cards = Importando tarjetas
 
 ## library-actions (library/library-actions.ts)
@@ -239,14 +249,18 @@ lorebook-entry-more-settings = Más ajustes
 
 character-showcase = Escaparate
 character-details = Detalles
-character-about = Acerca de
-character-by = de{ " " }
 character-facts = Datos
-character-tags-separated-by-commas = Etiquetas, separadas por comas
-character-add-tags = Añadir etiquetas
+character-fields = Campos
+character-show-fields = Mostrar los campos
+character-hide-fields = Ocultar los campos
+character-tag = Etiqueta
+character-remove-tag = Quitar la etiqueta {$tag}
+character-add-tag = Añadir etiqueta
+character-tags-more = +{ $count } más
 character-new-chat-needs = Escribe un nombre y un primer mensaje para empezar un chat
 character-saved = Guardado
 character-name-in-the-chat = Nombre en el chat
+character-name-line = Nombre en el chat: { $name }
 character-name = quien da nombre al título
 character-creator = Creador
 character-add-creator = Añadir creador
@@ -491,9 +505,7 @@ character-rating-sfw = Para todos
 character-rating-suggestive = Sugerente
 character-rating-nsfw = Para adultos
 character-rating-nsfw-extreme = Para adultos, extremo
-character-as = Interpreta a { $name }
 character-by-2 = de { $creator }
-character-as-2 = Interpreta a{ " " }
 character-tokens = { $count ->
     [one] { $shown } token
     [many] { $shown } tokens
@@ -504,7 +516,7 @@ character-tokens = { $count ->
 
 card-page-scenario = Escenario
 card-page-instructions-for-the-ai = Instrucciones para la IA
-card-page-instructions-after-the-chat = Instrucciones tras los últimos mensajes
+card-page-instructions-after-the-chat = Instrucciones finales
 card-page-the-description = quién es el personaje: aspecto, pasado, situación
 card-page-the-personality = cómo piensa, habla y actúa el personaje
 card-page-the-scenario = dónde y cuándo empieza el chat
@@ -562,6 +574,7 @@ card-text-what-should-change = ¿Qué debería cambiar?
 card-text-edited-by-you = Editado por ti
 card-text-restored = Restaurado
 card-text-translated = Traducido
+card-text-html-removed = HTML quitado
 
 ## card-texts (card/card-texts.ts)
 
@@ -717,7 +730,7 @@ prompts-couldnt-load = No se pudieron cargar tus prompts.
 prompts-search = Buscar prompts
 prompts-name-or-entry = Nombre o entrada
 prompts-prefer-prompt = Preferir las instrucciones de la tarjeta para la IA
-prompts-prefer-instructions = Preferir las instrucciones de la tarjeta tras los últimos mensajes
+prompts-prefer-instructions = Preferir las instrucciones finales de la tarjeta
 prompts-prefer-hint = Donde una tarjeta las tiene, ocupan el lugar de las del prompt
 prompts-came = { $count ->
     [one] 1 entrada
@@ -736,7 +749,6 @@ prompt-new-entry = Nueva entrada
 prompt-find-entry = Buscar una entrada
 prompt-no-entry-found = Ninguna entrada coincide
 prompt-head-entry = Entrada, en el orden en que la IA las lee
-prompt-head-on = Activa
 prompt-on = Activa
 prompt-off = Inactiva
 prompt-drag = Arrastra para mover
@@ -745,11 +757,12 @@ prompt-default-line = Default no se puede cambiar. Duplícalo para hacer el tuyo
 prompt-name = Nombre del prompt
 prompt-rename = Cambiar nombre
 prompt-gone = Este prompt ya no existe.
+prompt-entry-gone = Esta entrada se eliminó en otro lugar, así que tu cambio no se guardó.
 prompt-entry-name = Nombre de la entrada
 prompt-entry-menu = Menú de la entrada
 prompt-delete-entry = Eliminar entrada
 prompt-main = Instrucciones para la IA
-prompt-post-history = Instrucciones tras los últimos mensajes
+prompt-post-history = Instrucciones finales
 prompt-special-about = Todo prompt la tiene; se puede vaciar y desactivar, no eliminar.
 prompt-role-system = Sistema
 prompt-role-user = Tú
@@ -766,9 +779,9 @@ prompt-empty = Vacía · aquí no se le dice nada a la IA
 prompt-empty-special = Vacía · aquí no se le dice nada a la IA, salvo que la tarjeta tenga instrucciones propias
 prompt-card-may-replace = La tarjeta puede reemplazar esto
 prompt-may-replace-main = Las instrucciones propias de una tarjeta para la IA ocupan el lugar de este texto mientras «Preferir las instrucciones de la tarjeta para la IA» esté activado
-prompt-may-replace-post = Las instrucciones propias de una tarjeta tras los últimos mensajes ocupan el lugar de este texto mientras «Preferir las instrucciones de la tarjeta tras los últimos mensajes» esté activado
+prompt-may-replace-post = Las instrucciones finales propias de una tarjeta ocupan el lugar de este texto mientras «Preferir las instrucciones finales de la tarjeta» esté activado
 prompt-off-main = Desactivado en todos los prompts: «Preferir las instrucciones de la tarjeta para la IA» está desactivado
-prompt-off-post = Desactivado en todos los prompts: «Preferir las instrucciones de la tarjeta tras los últimos mensajes» está desactivado
+prompt-off-post = Desactivado en todos los prompts: «Preferir las instrucciones finales de la tarjeta» está desactivado
 prompt-from-card = De la tarjeta
 prompt-from-persona = De tu persona
 prompt-from-lorebooks = De los lorebooks

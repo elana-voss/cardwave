@@ -6,6 +6,7 @@ import { setOff, isOff } from "../off";
 import type { ToolAsk } from "../api/generated/ToolAsk";
 import { el, escapeFree, switchBox } from "../dom";
 import { spoken } from "../format";
+import { fitText } from "../text-fit";
 
 /** What a chat says of a call that waits for the user: who wants what. */
 export function askText(ask: ToolAsk, name: string): string {
@@ -51,7 +52,7 @@ export function askNode(ask: ToolAsk, name: string, send: (allow: boolean, forCh
     "div",
     { className: "tool-ask flex f-col g-10", role: "status" },
     el("span", null, askText(ask, name)),
-    el("pre", { className: "code mono" }, ask.kind === "write" || ask.kind === "new_tool" || ask.kind === "app" ? ask.detail : ask.what),
+    fitText(el("pre", { className: "code mono" }, ask.kind === "write" || ask.kind === "new_tool" || ask.kind === "app" ? ask.detail : ask.what), { breaks: "keep" }),
     el("div", { className: "flex wrap ai-c g-8" }, allow, deny, ask.kind === "new_tool" || ask.kind === "app" || !forChat ? "" : el("label", { className: "flex ai-c g-8 fs-small ml-8" }, always, el("span", null, label))),
   );
   // Escape is Deny, while the card is on the page (the owner, 2026-10-15); not one that closes a menu, a dialog

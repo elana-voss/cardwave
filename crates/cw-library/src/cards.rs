@@ -97,6 +97,8 @@ pub struct Imported {
     pub warnings: Vec<cw_ccv4::ImportNote>,
     /// The lorebooks the card brings. One with entries can be copied into the library.
     pub lorebooks: Vec<CardLorebook>,
+    /// Whether its texts hold HTML, which the user may have removed (`remove_html`).
+    pub html: bool,
 }
 
 #[derive(Clone, Debug, Serialize, TS)]

@@ -41,19 +41,19 @@ async function chat(request: APIRequestContext, id: number): Promise<number> {
 test("the card's page shows a mode's texts, a text's tag sets its modes, and the card menu adds and changes modes", async ({ page, request }) => {
   const id = await card(request, []);
   const form = async () => (await request.get(`/api/cards/${id}/edit`)).json();
-  const named = (name: string) => page.locator("section.tb", { has: page.getByRole("heading", { name, exact: true }) }).locator(".tb-body");
+  const named = (name: string) => page.locator("section.tb", { has: page.getByRole("heading", { name, exact: true }) }).locator(".tb-body textarea");
   const menu = () => page.locator(".hero-acts").getByRole("button", { name: "Character menu" }).click();
   const modes = page.getByRole("group", { name: "Mode" });
   const tag = (name: string) => page.locator("section.tb", { has: page.getByRole("heading", { name, exact: true }) }).locator(".mtag");
   await page.goto(`/#/library/${id}`);
   // Without modes there is no bar and no tag; "Add a way to chat…" adds the first beside the card's own texts,
   // which stay its default way to chat, "Roleplay".
-  await expect(named("Personality")).toHaveText("How she speaks in a scene.");
+  await expect(named("Personality")).toHaveValue("How she speaks in a scene.");
   await expect(modes).toHaveCount(0);
   await expect(page.locator(".mtag")).toHaveCount(0);
   await menu();
   await page.getByRole("menuitem", { name: "Add a way to chat…" }).click();
-  await page.getByRole("textbox", { name: "Name" }).fill("Assistant");
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Assistant");
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(modes.locator('[aria-pressed="true"]')).toHaveText("Roleplay");
   await expect(page.locator(".mode-bar")).toContainText("The texts below are the ones this mode uses.");
@@ -66,15 +66,15 @@ test("the card's page shows a mode's texts, a text's tag sets its modes, and the
   const dialog = page.getByRole("dialog", { name: "Modes" });
   await expect(dialog.locator(".modes-list .mode-name")).toHaveText(["Roleplay · default", "Assistant"]);
   await dialog.getByRole("button", { name: "Add a way to chat" }).click();
-  await page.getByRole("textbox", { name: "Name" }).fill("roleplay");
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill("roleplay");
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByRole("alert")).toHaveText("The character has a mode “roleplay” already.");
-  await page.getByRole("textbox", { name: "Name" }).press("Escape");
+  await page.getByRole("textbox", { name: "Name", exact: true }).press("Escape");
   await dialog.press("Escape");
 
   // In Assistant the personality is an empty one to write, which is Assistant's.
   await modes.getByRole("button", { name: "Assistant" }).click();
-  await expect(named("Personality")).toHaveText("Empty · how the character thinks, talks and acts");
+  await expect(named("Personality")).toHaveAttribute("placeholder", "Empty · how the character thinks, talks and acts");
   await named("Personality").click();
   await page.getByRole("textbox", { name: "Personality", exact: true }).fill("How she answers at work.");
   await page.getByRole("textbox", { name: "Personality", exact: true }).evaluate((node) => (node as HTMLElement).blur());
@@ -85,7 +85,7 @@ test("the card's page shows a mode's texts, a text's tag sets its modes, and the
   ]);
   // The tag's menu takes a mode in: a text in every mode is in all modes.
   await modes.getByRole("button", { name: "Roleplay" }).click();
-  await expect(named("Personality")).toHaveText("How she speaks in a scene.");
+  await expect(named("Personality")).toHaveValue("How she speaks in a scene.");
   await tag("Description").click();
   await page.getByRole("menuitemradio", { name: "Assistant only" }).click();
   await expect(tag("Description")).toHaveText("All modes");
@@ -94,7 +94,7 @@ test("the card's page shows a mode's texts, a text's tag sets its modes, and the
   await menu();
   await page.getByRole("menuitem", { name: "Modes…" }).click();
   await dialog.locator("li", { hasText: "Assistant" }).getByRole("button", { name: "Rename" }).click();
-  await page.getByRole("textbox", { name: "Name" }).fill("Work");
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Work");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await dialog.locator("li", { hasText: "Work" }).getByRole("button", { name: "Make default" }).click();
   await expect(dialog.locator(".modes-list .mode-name")).toHaveText(["Work · default", "Roleplay"]);

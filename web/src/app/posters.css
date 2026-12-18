@@ -1,7 +1,7 @@
 /* The view Posters (web/src/library/poster.ts): one rule for every card, sizes in container units so that the same
    rule holds at any tile width. A design is a class poster-<mood>-<a or b> (the table in library/poster-designs.ts);
    the script sets --dk (fade, "r g b"), --tc (title), --gc (tagline), --ground (no picture) and --tr (spacing), after which
-   the tile is marked poster-drawn. A -.3em margin goes through a variable: stylelint forbids em on a margin.
+   the tile is marked poster-drawn; how the lines wrap is text-fit's (poster.ts). A -.3em margin goes through a variable: stylelint forbids em on a margin.
    The designs' colours and sizes are the design's own, none a token (docs/design.md, the item "Posters"). */
 .poster { position: absolute; inset: 0; display: block; container-type: inline-size; overflow: hidden; background: var(--ground, #111); --article-pull: -.3em; --tr: .3em; }
 .poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; }
@@ -14,11 +14,11 @@
 .poster-top { top: 7cqw; }
 .poster-foot { bottom: 8cqw; }
 .poster-title { display: block; color: var(--tc, #fff); line-height: .95; }
-.poster-line { display: block; white-space: nowrap; }
+.poster-line { display: block; }
 .poster-article { display: block; }
-.poster-tagline { display: block; color: var(--gc, #fff); line-height: 1.25; text-wrap: balance; max-width: 100%; font-size: max(11px, var(--gs, 5.6cqw)); }
+.poster-tagline { display: block; color: var(--gc, #fff); line-height: 1.25; max-width: 100%; font-size: max(11px, var(--gs, 5.6cqw)); }
 .poster-left .poster-zone { align-items: flex-start; text-align: left; left: 6cqw; }
-.poster-measure { position: absolute; left: 0; top: 0; display: inline-block; visibility: hidden; white-space: nowrap; font-size: 100px; }
+.poster-measure { position: absolute; left: 0; top: 0; display: inline-block; visibility: hidden; font-size: 100px; }
 
 .poster-horror-a .poster-title{ font-family:'Anton',Impact,sans-serif; text-transform:uppercase; letter-spacing:.01em; line-height:.9 }
 .poster-horror-a .poster-tagline{ font-family:'Anton',Impact,sans-serif; text-transform:uppercase; letter-spacing:.22em; --gs:5.4cqw; opacity:.9 }

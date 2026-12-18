@@ -1,16 +1,18 @@
 // The view button, the eye, and its menu (boards "View menu · App theme side menu", "… Chat message colours side
 // menu", "… 600 px, App theme"; docs/design.md "The view menu"): in the title bar between the chevron and the
-// magnifier, and at 600 px in the narrow bar before Create (rail.ts). The menu, drawn anew each time it opens,
+// magnifier, and at 600 px in the narrow bar before Create (rail.ts). The menu, drawn anew each time it opens and moved in from the window's left edge as it opens and as the window narrows (`keepFitted`),
 // holds the page's name over its views (`View.views`; none on a page of one view), a rule, "App theme ›" and
 // "Compact spacing" with its switch, a rule, "Chat message colours ›". A line with › opens its side menu to the
 // menu's left (`.vm-side`), level with the line and moved up to stay in a short window; at 600 px and less the side
-// menu takes the menu's place under a back line (`.vm-narrow`, `.vm-back`). A view picked closes the menu; a theme,
+// menu takes the menu's place under a back line (`.vm-narrow`, `.vm-back`), moved in from the window's left edge as
+// the menu is; both refitted as the window's width changes while it is open, also across 600 px (`fit`), not once it is shut. A view picked closes the menu; a theme,
 // a set or Compact spacing applies at once and the menus stay. Keys: ↑ ↓ move, → or Enter opens a side menu,
 // ← or Escape closes it, a second Escape closes all. Pointing at a line without a side menu closes an open one after
 // `WAIT_MS`, unless the pointer comes back to it or its line first (not at 600 px). The side menu is `sideMenu`'s, the
 // menu `viewButton`'s. The choices are theme.ts's; the words language.ts's.
 import { el, SMALL, type View } from "../dom";
-import { opener, step } from "../dialogs";
+import { fitMenu, keepFitted, opener, step } from "../dialogs";
+import { fitText } from "../text-fit";
 import { icon } from "../icons";
 import { compact, setCompact, setTextSet, setTheme, textSet, textSets, theme, themes, type TextSet, type Theme } from "../theme";
 import { onLanguage, wording } from "../language/language";
@@ -26,7 +28,7 @@ function choice(words: string, on: boolean, act: (event: MouseEvent) => void, no
   tick?.classList.add("chk");
   const props = { type: "button", role: "menuitemradio", ariaChecked: String(on), tabIndex: -1, onclick: act } as const;
   if (note === undefined) return el("button", props, words, tick);
-  return el("button", { ...props, className: "two" }, el("span", { className: "l1" }, words, tick), el("span", { className: "sub" }, note));
+  return el("button", { ...props, className: "two" }, el("span", { className: "l1" }, words, tick), fitText(el("span", { className: "sub" }, note)));
 }
 
 /** A side menu's matter: its name, the words of the one in use, and its choices drawn by `pick`. */
@@ -63,6 +65,22 @@ interface SideMenu {
   leave(): void;
   /** The pointer came back to it or its line: it stays. */
   stay(): void;
+  /** Refits it as the window's size changes while the menu is open, until `shut`. */
+  keepFitted(shut: AbortSignal): void;
+}
+
+/** Puts the side menu `side` of the menu `list` level with `line` (none at 600 px: in the menu's place), moved up to stay in the window. */
+function placeSide(side: HTMLElement, list: HTMLElement, line: HTMLButtonElement | null): void {
+  side.style.top = side.style.maxHeight = "";
+  if (!line) return;
+  const top = list.offsetTop + line.offsetTop - parseFloat(getComputedStyle(side).paddingTop || "0");
+  side.style.top = `${top}px`;
+  const box = side.getBoundingClientRect();
+  const over = box.bottom + SPARE - innerHeight;
+  if (over <= 0) return;
+  const up = Math.min(over, box.top - SPARE);
+  side.style.top = `${top - Math.max(up, 0)}px`;
+  if (up < over) side.style.maxHeight = `${innerHeight - 2 * SPARE - (box.height - side.clientHeight)}px`;
 }
 
 function sideMenu(list: HTMLElement): SideMenu {
@@ -104,18 +122,25 @@ function sideMenu(list: HTMLElement): SideMenu {
     line.ariaExpanded = "false";
     line.focus();
   }
-  /** Puts the side menu level with `line` (none at 600 px: in the menu's place), moved up to stay in the window. */
-  const place = (line: HTMLButtonElement | null) => {
-    side.style.top = side.style.maxHeight = "";
-    if (!line) return;
-    const top = list.offsetTop + line.offsetTop - parseFloat(getComputedStyle(side).paddingTop || "0");
-    side.style.top = `${top}px`;
-    const box = side.getBoundingClientRect();
-    const over = box.bottom + SPARE - innerHeight;
-    if (over <= 0) return;
-    const up = Math.min(over, box.top - SPARE);
-    side.style.top = `${top - Math.max(up, 0)}px`;
-    if (up < over) side.style.maxHeight = `${innerHeight - 2 * SPARE - (box.height - side.clientHeight)}px`;
+  /** Shows the open side menu as the window's width has it: beside the menu, level with its line, in its own place
+   * (`.vm-side`); at 600 px in the menu's place, moved in from the window's left edge (`fitMenu`). */
+  const fit = () => {
+    const narrow = SMALL.matches;
+    side.classList.toggle("vm-narrow", narrow);
+    list.hidden = narrow;
+    placeSide(side, list, narrow ? null : open!.line);
+    if (narrow) fitMenu(side, true);
+    else side.style.right = "";
+  };
+  // Fitted again as the window changes its size while it is open; across 600 px its back line comes or goes.
+  const refit = () => {
+    if (!open) return;
+    if (side.classList.contains("vm-narrow") !== SMALL.matches) {
+      const focused = side.contains(document.activeElement);
+      draw(open.of);
+      if (focused) side.querySelector<HTMLElement>("[aria-checked=true], button")?.focus();
+    }
+    fit();
   };
   side.onpointerenter = stay;
   side.onkeydown = (event) => {
@@ -136,11 +161,8 @@ function sideMenu(list: HTMLElement): SideMenu {
       line.ariaExpanded = "true";
       draw(of);
       side.hidden = false;
-      const narrow = SMALL.matches;
-      side.classList.toggle("vm-narrow", narrow);
-      list.hidden = narrow;
-      place(narrow ? null : line);
-      if (focus) (side.querySelector<HTMLElement>(narrow ? ".vm-back" : "[aria-checked=true]") ?? side.querySelector<HTMLElement>("button"))?.focus();
+      fit();
+      if (focus) (side.querySelector<HTMLElement>(SMALL.matches ? ".vm-back" : "[aria-checked=true]") ?? side.querySelector<HTMLElement>("button"))?.focus();
     },
     close,
     reset,
@@ -155,6 +177,7 @@ function sideMenu(list: HTMLElement): SideMenu {
       }, WAIT_MS);
     },
     stay,
+    keepFitted: (shut) => addEventListener("resize", refit, { signal: shut }),
   };
 }
 
@@ -213,9 +236,13 @@ export function viewButton(className: string, page: () => View | null | undefine
   };
 
   const panel = el("div", { className: "vm" }, list, side.node);
-  const menu = opener(button, panel, () => {
+  const menu = opener(button, panel, (shut) => {
     side.reset();
     draw();
+    // Under its button at the window's left edge (the narrow bar at 320 px) the menu is moved in from that edge, also
+    // when the window narrows while it is open.
+    keepFitted(list, shut);
+    side.keepFitted(shut);
     list.querySelector<HTMLElement>("[aria-checked=true], [role=menuitem]")?.focus();
   });
   list.onpointerover = (event) => {

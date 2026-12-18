@@ -1,11 +1,21 @@
 // What dialogs.ts decides, without a browser: `step`, `within`, and of `menuOn` a menu's groups, its choices and
 // its lines that cannot be picked, and a floating one's going with its button as that scrolls.
+// `pressedOutside`: what counts as a press outside, where it listens and until when. `closeMenus`: a change of
+// screen closes a menu at a point.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { isOff, offReason } from "./off";
-import { askUnder, menuDeleting, menuOn, step, within, type MenuItem } from "./dialogs";
+import { askUnder, closeMenus, fixedList, menuAt, menuDeleting, menuOn, pressedOutside, step, withoutBrowserMenu, within, type MenuItem } from "./dialogs";
 import { el } from "./dom";
 
 afterEach(() => document.body.replaceChildren());
+
+describe("fixedList", () => {
+  test("gives a dialog's list the shared fixed-height class and returns the same list", () => {
+    const list = el("div", { className: "mine" });
+    expect(fixedList(list)).toBe(list);
+    expect(list.className).toBe("mine dlg-list");
+  });
+});
 
 describe("step", () => {
   const buttons = () => {
@@ -234,5 +244,68 @@ describe("menuDeleting", () => {
     expect(done).toHaveBeenCalledOnce();
     (document.activeElement as HTMLElement).click();
     expect(document.activeElement).toBe(button);
+  });
+});
+
+describe("withoutBrowserMenu", () => {
+  const rightClick = (target: Element) => target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }));
+
+  test("takes the browser's menu away everywhere but in a text field", () => {
+    const stop = new AbortController();
+    withoutBrowserMenu(document, stop.signal);
+    const edit = el("div", null);
+    edit.setAttribute("contenteditable", "true");
+    const inside = el("span", null, "text");
+    edit.append(inside);
+    const [text, area, search, check, link, plain] = [el("input", { type: "text" }), el("textarea"), el("input", { type: "search" }), el("input", { type: "checkbox" }), el("a", { href: "#/chats" }, "Chats"), el("p", null, "words")];
+    document.body.append(text, area, search, check, link, plain, edit);
+    // Prevented: the browser's menu is not shown. Not prevented: the system's own, with cut, copy and paste.
+    expect([link, plain, check].map((node) => !rightClick(node))).toEqual([true, true, true]);
+    expect([text, area, search, edit, inside].map((node) => !rightClick(node))).toEqual([false, false, false, false, false]);
+    stop.abort();
+  });
+});
+
+describe("pressedOutside", () => {
+  const press = (target: Node) => target.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+
+  test("closes on a press outside what is inside, only where it listens, until its signal ends", () => {
+    const [over, inside, beside, elsewhere] = [el("div"), el("button"), el("p"), el("nav")];
+    over.append(inside, beside);
+    document.body.append(over, elsewhere);
+    const stop = new AbortController();
+    const away = vi.fn();
+    pressedOutside(() => [inside], away, stop.signal, over);
+    press(inside);
+    press(elsewhere);
+    expect(away).not.toHaveBeenCalled();
+    press(beside);
+    expect(away).toHaveBeenCalledTimes(1);
+    stop.abort();
+    press(beside);
+    expect(away).toHaveBeenCalledTimes(1);
+  });
+
+  test("listens on the whole document when given no node", () => {
+    const [inside, elsewhere] = [el("button"), el("nav")];
+    document.body.append(inside, elsewhere);
+    const stop = new AbortController();
+    const away = vi.fn();
+    pressedOutside(() => [inside], away, stop.signal);
+    press(elsewhere);
+    expect(away).toHaveBeenCalledTimes(1);
+    stop.abort();
+  });
+});
+
+describe("menuAt", () => {
+  test("a change of screen closes it (main.ts `drawn`), as a hashchange does", () => {
+    const button = document.body.appendChild(el("button"));
+    const open = menuAt(button, [{ label: "Delete", action: () => undefined }], 10, 10, true);
+    expect(document.body.querySelector(".at-pointer")).not.toBeNull();
+    closeMenus();
+    expect(open.aborted).toBe(true);
+    expect(document.body.querySelector(".at-pointer")).toBeNull();
+    button.remove();
   });
 });

@@ -65,7 +65,7 @@ for (const [width, height] of SIZES) {
         const { address } = await camlann(request);
         await page.goto(address);
         await expect(page.locator(".lore-entries .panel-label")).toHaveText("Entries · 5");
-        if (width > 960) await expect(page.locator(".entry-form .edit-head h2")).toHaveText("The Council of Twelve");
+        if (width > 960) await expect(page.locator(".entry-form .edit-head h2 textarea")).toHaveValue("The Council of Twelve");
         await away(page);
         await picture(page, named("lorebook"));
       });

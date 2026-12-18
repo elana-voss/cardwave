@@ -22,7 +22,7 @@ export type MoreLine = { node: HTMLElement; at(said: string | null, change: (() 
  * The group `title`: `lead` first (Settings' line to Providers), then a line per kind of `kinds` (with what its
  * picker calls the model), then `more`, each told where its kind is at a provider (`at`: "[model] · [provider]")
  * and, where the account has a provider, given the picker of the kind for its button, whose "This computer" then
- * opens what the line opens on its own (`local`); `foot` last, lines of no kind (Dictation); `onList` is told each
+ * starts the download in the line (`local`); `foot` last, lines of no kind (Dictation); `onList` is told each
  * list read (Settings' line to Providers); `notice` the group's notice where a `lead` line shares it. A model taken
  * is stored at once; each but Images' is asked a small question then, at their provider's address with
  * its key: what the test comes to stands in the line. Without a background or an editing model its line says the
@@ -69,8 +69,9 @@ export function modelsGroup(options: { title: string; kinds: [Kind, string][]; l
     for (const line of more) {
       const taken = (now: ProvidersView) => {
         took(() => {})(now);
-        // The voice of the model taken is chosen on the page Voices.
-        if (line.kind === "voice" || !now.kinds.some((each) => each.kind === line.kind)) line.local();
+        // "This computer" starts the download in the line; the voice of a provider's model is chosen on the page Voices.
+        if (!now.kinds.some((each) => each.kind === line.kind)) line.local();
+        else if (line.kind === "voice") location.hash = "#/settings/voices";
       };
       line.at(view ? says(view, line.kind) : null, view?.providers.length ? () => view && pickKind(node, line.kind, view, lists, taken) : null);
     }

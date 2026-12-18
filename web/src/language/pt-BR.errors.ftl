@@ -321,6 +321,7 @@ error-not-now = { $what ->
     [character_has_written] { $name } já escreveu neste chat e fica nele.
     [coding_folder_busy] Outra tarefa de programação está rodando nessa pasta; espere por ela ou interrompa-a.
     [database_busy] O Cardwave estava ocupado; tente de novo.
+    [disk_full] O disco está cheio: libere espaço e configure de novo.
     [download_cancelling] O download está sendo cancelado; tente de novo daqui a pouco.
     [held_by_card] Um personagem usa isto; remova-o do personagem primeiro.
     [lorebook_used_elsewhere] O lorebook agora é usado em outro lugar, por isso fica na biblioteca.

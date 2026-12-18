@@ -56,6 +56,38 @@ def test_timed_out_names_the_limit_and_the_long_tests():
     assert said.splitlines() == ["timed out after 1800 s", "test backup_waits has been running for over 60 seconds"]
 
 
+def test_a_cargo_nextest_started_since_is_stopped_wherever_it_runs_from():
+    with tempfile.TemporaryDirectory() as scratch:
+        target = Path(scratch) / "target"
+        target.mkdir()
+        nextest = Path(scratch) / "bin" / "cargo-nextest.exe"
+        nextest.parent.mkdir()
+        shutil.copy(r"C:\Windows\System32\PING.EXE", nextest)
+        # One started before the check (another run's) stays; one started since is stopped.
+        earlier = subprocess.Popen([str(nextest), "-n", "60", "127.0.0.1"], stdout=subprocess.DEVNULL)
+        time.sleep(1.5)
+        since = int(time.time())
+        later = subprocess.Popen([str(nextest), "-n", "60", "127.0.0.1"], stdout=subprocess.DEVNULL)
+        try:
+            time.sleep(1.5)
+            sh(f"stop_under '{target.as_posix()}' {since}")
+            time.sleep(1)
+            assert later.poll() is not None and earlier.poll() is None
+        finally:
+            earlier.kill()
+            later.kill()
+            earlier.wait()
+            later.wait()
+
+
+def test_timed_out_also_names_the_tests_nextest_reports_slow():
+    with tempfile.NamedTemporaryFile("w", suffix=".log", delete=False) as log:
+        log.write("        PASS [   0.5s] a b\n        SLOW [>  60.000s] cardwave-server::server backup_waits\n")
+    said = sh(f"timed_out 1800 '{Path(log.name).as_posix()}'").stdout
+    Path(log.name).unlink()
+    assert said.splitlines() == ["timed out after 1800 s", "        SLOW [>  60.000s] cardwave-server::server backup_waits"]
+
+
 if __name__ == "__main__":
     import testmain
 

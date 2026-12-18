@@ -383,6 +383,10 @@ format-seconds = { $seconds } s
 ## downloaded (models/downloaded.ts)
 
 downloaded-set-up = Set up
+downloaded-not-set-up = Not set up · { $size } download
+downloaded-ready = Ready · { $name }
+downloaded-remove = Remove
+downloaded-remove-ask = Remove { $name } from this computer? Setting it up again downloads it again.
 downloaded-text = { $action } { $toLowerCase }
 downloaded-local = On this computer
 
@@ -423,6 +427,7 @@ kinds-this-computer = A program on this computer
 kinds-asking-the-provider = Asking the provider…
 kinds-own-on-this-computer = { $own } · on this computer
 kinds-none-of-the-kind = None of your providers has a model that does this.
+kinds-not-offered-now = not offered now
 
 ## language-line (models/language-line.ts, settings/app-language.ts)
 
@@ -453,7 +458,7 @@ provider-form-test-failed-own = The test failed: { $failed }. Choose another mod
 search-setup-not-downloaded = Not downloaded
 search-setup-ready = Ready
 search-setup-on-this-computer-download = { $name } · on this computer · { $bytes } download
-search-setup-the-librarys-search-then = The library's search then finds characters by what they are about, not only by their words.
+search-setup-the-librarys-search-then = The library's search then finds characters by what they are about, not only by their exact words.
 search-setup-reading-left = { " " }· reading, { $left } left
 search-setup-reading-left-2 = Reading · { $left } left
 
@@ -562,8 +567,6 @@ memories-so = so { $end }
 
 ## dictation-setup (voice/dictation-setup.ts)
 
-dictation-setup-on-this-computers-graphics = { $name } · on this computer's graphics card · { $bytes }
-dictation-setup-the-microphone-beside-the = The microphone beside the message field then writes what you say, in English, German and other languages. What you say stays on this computer.
 
 ## make-voice (voice/make-voice.ts)
 

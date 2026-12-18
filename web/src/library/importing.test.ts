@@ -82,3 +82,72 @@ test("files imported after a folder's import with failed files leave the lines o
   expect(failed()).toBe(1);
   expect((document.querySelector("#importing") as HTMLElement).hidden).toBe(false);
 });
+
+/** Imports `names` as cards, those named in `html` with HTML (their `removeHtml` is `removing`); answers with what the question asked. */
+async function importedWithHtml(names: string[], html: string[], removing: () => Promise<void>) {
+  document.body.replaceChildren();
+  const page = document.createElement("div");
+  const notice = document.createElement("div");
+  notice.id = "toast";
+  document.body.append(page, notice);
+  const add = async (file: File) => ({ title: file.name, warnings: [], removeHtml: html.includes(file.name) ? removing : undefined });
+  const field = fileImport("card", ".png", page, add, () => {});
+  Object.defineProperty(field, "files", { value: names.map((name) => new File(["a"], name)) });
+  field.dispatchEvent(new Event("change"));
+  await new Promise((wait) => setTimeout(wait, 20));
+  return document.querySelectorAll("dialog[open]");
+}
+
+const press = (label: string) => [...document.querySelectorAll("dialog button")].find((button) => button.textContent === label) as HTMLButtonElement;
+
+test("a batch with HTML in two cards asks once, and Remove HTML removes it from both", async () => {
+  const removing = vi.fn(async () => {});
+  const asked = await importedWithHtml(["a.png", "b.png", "c.png"], ["a.png", "c.png"], removing);
+  expect(asked).toHaveLength(1);
+  expect(asked[0].textContent).toContain("2 of the cards you imported hold HTML.");
+  press("Remove HTML").click();
+  await new Promise((wait) => setTimeout(wait, 20));
+  expect(removing).toHaveBeenCalledTimes(2);
+  expect(document.querySelectorAll("dialog[open]")).toHaveLength(0);
+});
+
+test("Keep leaves the HTML, and a batch without HTML asks nothing", async () => {
+  const removing = vi.fn(async () => {});
+  expect(await importedWithHtml(["a.png"], ["a.png"], removing)).toHaveLength(1);
+  press("Keep").click();
+  await new Promise((wait) => setTimeout(wait, 0));
+  expect(removing).not.toHaveBeenCalled();
+  expect(await importedWithHtml(["a.png", "b.png"], [], removing)).toHaveLength(0);
+});
+
+test("a removal that fails does not stop the others, names the failed cards, and a retry removes only those", async () => {
+  let broken = true;
+  const calls: string[] = [];
+  document.body.replaceChildren();
+  const page = document.createElement("div");
+  const notice = document.createElement("div");
+  notice.id = "toast";
+  document.body.append(page, notice);
+  const add = async (file: File) => ({
+    title: file.name,
+    warnings: [],
+    removeHtml: async () => {
+      calls.push(file.name);
+      if (file.name === "a.png" && broken) throw new Error("the disk is full");
+    },
+  });
+  const field = fileImport("card", ".png", page, add, () => {});
+  Object.defineProperty(field, "files", { value: ["a.png", "b.png", "c.png"].map((name) => new File(["a"], name)) });
+  field.dispatchEvent(new Event("change"));
+  await new Promise((wait) => setTimeout(wait, 20));
+  press("Remove HTML").click();
+  await new Promise((wait) => setTimeout(wait, 20));
+  expect(calls).toEqual(["a.png", "b.png", "c.png"]);
+  expect(document.querySelectorAll("dialog[open]")).toHaveLength(1);
+  expect(document.querySelector("dialog")!.textContent).toContain("The HTML could not be removed from: a.png. The disk is full");
+  broken = false;
+  press("Remove HTML").click();
+  await new Promise((wait) => setTimeout(wait, 20));
+  expect(calls).toEqual(["a.png", "b.png", "c.png", "a.png"]);
+  expect(document.querySelectorAll("dialog[open]")).toHaveLength(0);
+});

@@ -4,8 +4,8 @@
 // and settings (find.ts), with the voices and languages of Settings › Voices as the server lists them when the
 // panel opens (`voiceLabels`). Nothing typed, a grey line says what it searches. Three hits a group, then "Show all [n]". A hit is a link, so a click opens it in the tab
 // in view, and Ctrl+click and a middle-click in a new tab, as tabs.ts catches them; "Open in a new tab" and
-// Ctrl+Enter are a Ctrl+click on it. The arrows move through the hits, Enter opens; Escape and a click outside
-// close, and it opens again with its words. A hit that names a row, a setting or a message has it scrolled to and
+// Ctrl+Enter are a Ctrl+click on it. The arrows move through the hits, Enter opens; Escape and a press outside
+// (dialogs.ts `pressedOutside`, listening only while open) close, and it opens again with its words. A hit that names a row, a setting or a message has it scrolled to and
 // marked a moment once its page is there (reveal.ts), the page's own search emptied where that hides a row.
 // Traps: tabs.ts stops a Ctrl+click on the document before it comes down to the panel, so the panel hears a hit
 // chosen on the window, first; a search answered after a newer one began is dropped. The magnifier's words are
@@ -18,7 +18,9 @@ import { initialOf } from "../format";
 import { account, elsewhere } from "../account";
 import { grouped, pageHits, shown, wordsOf, type Shown } from "./find";
 import { icon } from "../icons";
+import { pressedOutside } from "../dialogs";
 import { reveal, showMessage } from "../reveal";
+import { fitText } from "../text-fit";
 
 /** How many hits a group shows before "Show all". */
 const AT_ONCE = 3;
@@ -54,6 +56,8 @@ onLanguage(() => {
 /** Each magnifier's place, and the one the panel is open under. */
 const places: HTMLElement[] = [];
 let openUnder: HTMLElement | null = null;
+/** Ends the press-outside listening of the panel open now; a new one each time it opens. */
+let listening: AbortController | null = null;
 
 /** A magnifier, with `className` for where it stands. */
 export function searchButton(className: string): HTMLElement {
@@ -76,7 +80,11 @@ function show(place: HTMLElement | null): void {
   for (const one of places) one.querySelector("button")!.ariaExpanded = String(one === place);
   openUnder = place;
   panel.hidden = !place;
+  listening?.abort();
+  listening = null;
   if (!place) return;
+  listening = new AbortController();
+  pressedOutside(() => [place], () => show(null), listening.signal);
   place.append(panel);
   voiceLabels = askVoices();
   field.value = words;
@@ -147,7 +155,7 @@ function hitNode(hit: Shown): HTMLElement {
       : LETTERED.has(hit.kind)
         ? el("span", { className: "initial", ariaHidden: "true" }, initialOf(hit.name))
         : el("span", { className: "hico" }, icon(hit.shape, 14));
-  const link = el("a", { className: "ink-link flex ai-c g-10 f-grow minw0", href: hit.address, tabIndex: -1 }, round, el("span", { className: "ht" }, el("b", null, hit.name), el("span", null, hit.line)));
+  const link = el("a", { className: "ink-link flex ai-c g-10 f-grow minw0", href: hit.address, tabIndex: -1 }, round, el("span", { className: "ht" }, fitText(el("b", null, hit.name), { lines: 1 }), fitText(el("span", null, hit.line), { lines: 1 })));
   if (hit.reveal) link.dataset.reveal = hit.reveal;
   if (hit.message) link.dataset.message = hit.message;
   const out = el("button", { type: "button", className: "btn btn-quiet btn-icon btn-sm nt", ariaLabel: wording("search-panel-open-in-a-new"), title: wording("search-panel-open-in-a-new"), tabIndex: -1, onclick: () => inNewTab(link) }, icon("newtab", 16));
@@ -194,7 +202,6 @@ function listen(): void {
     } else return;
     event.preventDefault();
   };
-  document.addEventListener("pointerdown", (event) => openUnder && !openUnder.contains(event.target as Node) && show(null));
   document.addEventListener("keydown", (event) => {
     if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "k") return;
     event.preventDefault();

@@ -1,3 +1,17 @@
+# 0.5.1
+
+Fixes for faults found after 0.5.0.
+
+- The View menu's "App theme" and "Chat message colours" stay inside a narrow window.
+- Going back or forward to a card, lorebook or chat another tab shows switches to that tab.
+- A right-click menu closes when you go back or forward or switch tabs.
+- Deleting the open chat from the sidebar, or a lorebook in its editor, keeps the "moved to Trash" notice and its Undo.
+- Prompts changed, added or deleted in another window show at once; a prompt entry deleted and brought back with Undo keeps its earlier versions.
+- After another window adds or removes a part of a card, "Translate from" and the whole-card tools act on the right text.
+- A model download that broke off at its very end no longer starts again from the beginning.
+- Removing a voice no longer lets reading aloud start in the middle of it; when a file can't be removed, Cardwave says so, and Remove again finishes.
+- Lists of names use your language's separators.
+
 # 0.5.0
 
 SillyTavern presets can be imported as prompts, a card in another language can be translated when a chat opens, and characters made together follow a longer set of writing rules.

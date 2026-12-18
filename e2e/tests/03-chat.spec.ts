@@ -322,3 +322,20 @@ test("words selected in a message are quoted, go with the user's message and rea
   await page.reload();
   await expect(messages(page).nth(1).locator(".msg-quote")).toHaveText("lamp");
 });
+
+test("copying a reply's selection gives its line break as one line break, not a blank line", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await newChat(page);
+  provider.next(["First line\nSecond line\n\nThird line"]);
+  await send(page, "Say it");
+  await expect(newestText(page)).toContainText("Third line");
+  await newestText(page).evaluate((node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+  });
+  await page.keyboard.press("Control+C");
+  // Windows' clipboard has "\r\n" for each line end.
+  expect((await page.evaluate(() => navigator.clipboard.readText())).replaceAll("\r\n", "\n")).toBe("First line\nSecond line\n\nThird line");
+});

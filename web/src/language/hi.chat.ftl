@@ -383,6 +383,10 @@ format-seconds = { $seconds } सेकंड
 ## downloaded (models/downloaded.ts)
 
 downloaded-set-up = सेट अप करें
+downloaded-not-set-up = सेट नहीं है · { $size } डाउनलोड
+downloaded-ready = तैयार · { $name }
+downloaded-remove = हटाएँ
+downloaded-remove-ask = { $name } को इस कंप्यूटर से हटाएँ? दोबारा सेट अप करने पर यह फिर से डाउनलोड होगा।
 downloaded-text = { $toLowerCase }: { $action }
 downloaded-local = इस कंप्यूटर पर
 
@@ -423,6 +427,7 @@ kinds-this-computer = इस कंप्यूटर पर एक प्रो
 kinds-asking-the-provider = प्रोवाइडर से पूछा जा रहा है…
 kinds-own-on-this-computer = { $own } · इस कंप्यूटर पर
 kinds-none-of-the-kind = आपके किसी भी प्रोवाइडर के पास ऐसा मॉडल नहीं है जो यह कर सके।
+kinds-not-offered-now = अभी उपलब्ध नहीं
 
 ## language-line (models/language-line.ts, settings/app-language.ts)
 
@@ -453,7 +458,7 @@ provider-form-test-failed-own = टेस्ट विफल रहा: { $faile
 search-setup-not-downloaded = डाउनलोड नहीं किया गया
 search-setup-ready = तैयार
 search-setup-on-this-computer-download = { $name } · इस कंप्यूटर पर · { $bytes } डाउनलोड
-search-setup-the-librarys-search-then = तब लाइब्रेरी की खोज किरदारों को सिर्फ़ उनके शब्दों से नहीं, बल्कि वे किस बारे में हैं, उससे भी ढूँढती है।
+search-setup-the-librarys-search-then = तब लाइब्रेरी की खोज किरदारों को सिर्फ़ उनके सटीक शब्दों से नहीं, बल्कि इस आधार पर भी ढूँढती है कि वे किस बारे में हैं।
 search-setup-reading-left = { " " }· पढ़ा जा रहा है, { $left } बाकी
 search-setup-reading-left-2 = पढ़ा जा रहा है · { $left } बाकी
 
@@ -562,8 +567,6 @@ memories-so = इसलिए { $end }
 
 ## dictation-setup (voice/dictation-setup.ts)
 
-dictation-setup-on-this-computers-graphics = { $name } · इस कंप्यूटर के ग्राफ़िक्स कार्ड पर · { $bytes }
-dictation-setup-the-microphone-beside-the = फिर मैसेज फ़ील्ड के पास वाला माइक्रोफ़ोन आपकी कही बात लिखता है, हिंदी, अंग्रेज़ी और दूसरी भाषाओं में। आपकी कही बात इसी कंप्यूटर पर रहती है।
 
 ## make-voice (voice/make-voice.ts)
 

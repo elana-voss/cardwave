@@ -381,6 +381,10 @@ format-seconds = { $seconds }秒
 ## downloaded (models/downloaded.ts)
 
 downloaded-set-up = 設定
+downloaded-not-set-up = 未設定 · ダウンロード { $size }
+downloaded-ready = 準備完了 · { $name }
+downloaded-remove = 削除
+downloaded-remove-ask = このコンピューターから { $name } を削除しますか? 再び設定すると、もう一度ダウンロードされます。
 downloaded-text = { $toLowerCase }を{ $action }
 downloaded-local = このコンピューター上
 
@@ -421,6 +425,7 @@ kinds-this-computer = このコンピューターのプログラム
 kinds-asking-the-provider = プロバイダーに問い合わせ中…
 kinds-own-on-this-computer = { $own }・このコンピューター上
 kinds-none-of-the-kind = これができるモデルを持つプロバイダーはありません。
+kinds-not-offered-now = 現在は提供されていません
 
 ## language-line (models/language-line.ts, settings/app-language.ts)
 
@@ -451,7 +456,7 @@ provider-form-test-failed-own = テストに失敗しました：{ $failed }。�
 search-setup-not-downloaded = 未ダウンロード
 search-setup-ready = 準備完了
 search-setup-on-this-computer-download = { $name }・このコンピューター上・ダウンロード{ $bytes }
-search-setup-the-librarys-search-then = ライブラリの検索で、言葉だけでなく内容からキャラクターを探せるようになります。
+search-setup-the-librarys-search-then = ライブラリの検索で、正確な言葉だけでなく内容からキャラクターを探せるようになります。
 search-setup-reading-left = ・読み込み中、残り{ $left }
 search-setup-reading-left-2 = 読み込み中・残り{ $left }
 
@@ -556,8 +561,6 @@ memories-so = 結果：{ $end }
 
 ## dictation-setup (voice/dictation-setup.ts)
 
-dictation-setup-on-this-computers-graphics = { $name }・このコンピューターのグラフィックカード上・{ $bytes }
-dictation-setup-the-microphone-beside-the = するとメッセージ欄の横のマイクが、日本語や英語などで話した言葉を書き取ります。話した内容はこのコンピューターから出ません。
 
 ## make-voice (voice/make-voice.ts)
 

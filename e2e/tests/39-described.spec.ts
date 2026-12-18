@@ -74,21 +74,19 @@ test("Describe characters describes every character not described yet, for the l
 
   // The page: the summary, the content level as a chip, the tags without it, and the facts.
   await page.goto(`/#/library/${id}`);
-  await expect(page.locator(".hero-text .logline")).toHaveText(SUMMARY);
+  await expect(page.getByRole("textbox", { name: "One-line summary for the library", exact: true })).toHaveValue(SUMMARY);
   await expect(page.locator(".pills .pill")).toHaveText(["For everyone"]);
   const side = page.locator(".side");
-  expect(await side.locator("div", { has: page.getByRole("heading", { name: "Tags" }) }).locator("p").innerText()).toBe("neighbor\ncomfort\ngrump");
-  await expect(side.locator(".facts p")).toHaveText(/^[\d,]+ tokens$/);
+  expect(await side.locator(".tag-item textarea").evaluateAll((all) => all.map((one) => (one as HTMLTextAreaElement).value))).toEqual(["neighbor", "comfort", "grump"]);
+  await expect(side.locator(".facts p")).toHaveText(/^[\d,]+ tokens( · edited .+)?$/);
 
-  // The summary is written in place, and stays.
-  await page.locator(".hero-text .logline").click();
+  // The summary is a plain box, and stays.
   await page.getByRole("textbox", { name: "One-line summary for the library", exact: true }).fill("  A neighbor who grumbles and stays.  ");
   await page.getByRole("textbox", { name: "One-line summary for the library", exact: true }).evaluate((node) => (node as HTMLElement).blur());
-  await expect(page.locator(".hero-text .logline")).toHaveText("A neighbor who grumbles and stays.");
   await expect.poll(async () => (await (await request.get(`/api/cards/${id}`)).json()).summary).toBe("A neighbor who grumbles and stays.");
   // The page drawn anew, as for a greeting added, has it too.
   await page.getByRole("button", { name: "Add a first message" }).click();
-  await expect(page.locator(".hero-text .logline")).toHaveText("A neighbor who grumbles and stays.");
+  await expect(page.getByRole("textbox", { name: "One-line summary for the library", exact: true })).toHaveValue("A neighbor who grumbles and stays.");
 });
 
 test("a card put into the Trash while a text of it is written says so when the page is read again", async ({ page, request }) => {

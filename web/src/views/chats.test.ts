@@ -1,15 +1,20 @@
 // What the list of chats decides alone: a chat's activity heard (../chat/activity.ts) puts its row's mark right in
 // place, the row the same element, so a menu or the focus in the list stays, and the chats are not read anew. The
-// server is a stand-in (`listChats`).
+// server is a stand-in (`listChats`). A chat put in the Trash from the rail (shell/rail.ts) is seen here too, as
+// main.ts tells the page's screens what the rail did; the account's watchers stand still.
 import { expect, test, vi } from "vitest";
-import { listChats } from "../api/client";
+import { changeChat, listChats } from "../api/client";
 import type { ChatSummary } from "../api/generated/ChatSummary";
 import type { ServerEvent } from "../api/generated/ServerEvent";
 import { activityHeard } from "../chat/activity";
 import { useLanguage } from "../language/language";
 import { chatsView } from "./chats";
+import { el } from "../dom";
+import { makeRail } from "../shell/rail";
 
-vi.mock("../api/client", async (actual) => ({ ...(await actual<typeof import("../api/client")>()), listChats: vi.fn(), listCards: vi.fn(async () => []) }));
+vi.mock("../api/client", async (actual) => ({ ...(await actual<typeof import("../api/client")>()), listChats: vi.fn(), listCards: vi.fn(async () => []), changeChat: vi.fn(async () => ({})) }));
+vi.mock("../account", async (actual) => ({ ...(await actual<typeof import("../account")>()), watchAccount: vi.fn() }));
+vi.mock("../settings/accounts", async (actual) => ({ ...(await actual<typeof import("../settings/accounts")>()), watchAccounts: vi.fn() }));
 
 /** A chat of the list, with what its row shows. */
 const chat = (id: number, state: Partial<ChatSummary> = {}) =>
@@ -41,4 +46,27 @@ test("a chat's activity heard sets its row's mark and words in place, the row no
   ]);
   // The server heard again: what was heard of the chats is let go.
   activityHeard({ type: "hello", version: "1" } as ServerEvent);
+});
+
+test("the chat in view put in the Trash from the rail leaves for Chats, whose list drops its row and gets it back on Undo, which goes back to the chat", async () => {
+  useLanguage("en");
+  vi.mocked(listChats).mockResolvedValue([chat(1), chat(2)]);
+  location.hash = "#/chats/1";
+  document.body.replaceChildren(el("nav", { id: "rail" }), el("nav", { id: "topbar" }), el("div", { id: "veil", hidden: true }), el("main", { id: "view" }), el("div", { id: "toast" }));
+  // The screen the page shows, told what the rail did as main.ts tells it the server's events.
+  const list = chatsView(() => null);
+  document.querySelector("#view")!.replaceChildren(list.node);
+  makeRail(() => null, () => list, (event) => list.onEvent!(event)).mark("chats", "1");
+  const row = () => list.node.querySelector(`[data-key="1"]`);
+  const line = () => document.querySelector<HTMLAnchorElement>("#rail .rail-chats a");
+  await vi.waitFor(() => expect([row(), line()]).not.toContain(null));
+  line()!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }));
+  vi.mocked(listChats).mockResolvedValue([chat(2)]);
+  document.querySelector<HTMLElement>('.at-pointer [role="menuitem"]')!.click();
+  await vi.waitFor(() => expect(row()).toBeNull());
+  expect([vi.mocked(changeChat).mock.lastCall, location.hash]).toEqual([[1, { trashed: true }], "#/chats"]);
+  vi.mocked(listChats).mockResolvedValue([chat(1), chat(2)]);
+  document.querySelector<HTMLButtonElement>("#toast button")!.click();
+  await vi.waitFor(() => expect(row()).not.toBeNull());
+  expect(location.hash).toBe("#/chats/1");
 });

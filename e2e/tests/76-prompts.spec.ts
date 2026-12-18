@@ -76,9 +76,11 @@ test("a prompt is looked through and edited: an entry off, one moved, a text ent
   // A text entry of its own: added, named, its text written, then deleted.
   await button(page, "New entry").click();
   const name = page.getByLabel("Entry name", { exact: true });
+  // The entry is added by the server and opens when its answer comes: until then the field is the open entry's.
+  await expect(name).toHaveValue("New entry");
   await name.fill("Weather");
   await name.press("Enter");
-  await expect(page.locator(".entry-form h2.entry-name")).toHaveText("Weather");
+  await expect(page.locator(".entry-form h2.entry-name").getByRole("textbox", { name: "Entry name" })).toHaveValue("Weather");
   // The text is written where it stands, as a card's.
   await page.getByRole("region", { name: "Text" }).locator(".tb-body").click();
   await page.getByRole("textbox", { name: "Text" }).fill("It rains all day.");
@@ -186,4 +188,20 @@ test("Settings › Advanced has no group of prompt presets left", async ({ page 
   await expect(page.getByLabel("Temperature")).toBeVisible();
   await expect(page.getByText("Prompt presets")).toHaveCount(0);
   await expect(page.getByText("As in Settings")).toHaveCount(0);
+});
+
+test("a prompt's text entry is a box always written in: a click into it changes nothing on the page", async ({ page }) => {
+  await editorOf(page, "Story");
+  await button(page, "New entry").click();
+  const name = page.getByLabel("Entry name", { exact: true });
+  // The entry is added by the server and opens when its answer comes: until then the field is the open entry's.
+  await expect(name).toHaveValue("New entry");
+  await name.fill("Weather");
+  await name.press("Enter");
+  const box = page.getByRole("textbox", { name: "Text" });
+  await expect(box).toBeVisible();
+  const before = (await box.boundingBox())!;
+  await page.getByRole("region", { name: "Text" }).locator(".tb-body").click();
+  const after = (await box.boundingBox())!;
+  expect([after.x, after.y, after.width, after.height]).toEqual([before.x, before.y, before.width, before.height]);
 });

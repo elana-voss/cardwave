@@ -2,6 +2,8 @@
 // web/src/setup/models-step.ts), for a spec that prepares through `request`. Each answers the first refusal,
 // else what the server shows of it (`PUT /api/provider`, `GET /api/images`), so a spec asks its `status()`.
 // `setSettings` changes the settings and fails the spec itself, with the server's answer, where they are refused.
+// `inLanguage` runs a part of a spec in an app language and puts back the one read before, English where none was
+// set: the server cannot unset `app_language` (a null is "no change", cw-library settings.rs `change`).
 // `chatWith` starts a chat past the page (`POST /api/chats`) with a card's first character or the given ones,
 // fails the spec with the server's answer where it is refused, and answers the chat's id; what a spec adds to a chat
 // (a message, a patch, a lorebook) it does itself after it. `prompts` reads the prompts stored.
@@ -29,6 +31,17 @@ export async function setImages(request: APIRequestContext, own: { model: string
 export async function setSettings(request: APIRequestContext, data: object): Promise<void> {
   const set = await request.patch("/api/settings", { data });
   expect(set.status(), await set.text()).toBe(200);
+}
+
+/** Runs `run` with the app's language `code`, then puts back the language read before (English where none was set). */
+export async function inLanguage<T>(request: APIRequestContext, code: string, run: () => Promise<T>): Promise<T> {
+  const before: string | null = (await (await request.get("/api/settings")).json()).app_language;
+  await setSettings(request, { app_language: code });
+  try {
+    return await run();
+  } finally {
+    await setSettings(request, { app_language: before ?? "en" });
+  }
 }
 
 /** A character of a card as `POST /api/chats` names it: the card's version and the character's id there. */

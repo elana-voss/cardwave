@@ -4,7 +4,7 @@
 # Run from anywhere; running it again writes the same files.
 #
 # The drawings are the boards' SVG, copied here: the desktop's bubble with its white border (FULL) and the
-# taskbar's, which fills its square (TASK). Out: icon.ico (16 to 48 px from TASK, 64 to 256 px from FULL),
+# taskbar's, which fills its square (TASK). Out: icon.ico (16 to 80 px from TASK, 96 to 256 px from FULL),
 # Tauri's 32x32.png, 128x128.png, 128x128@2x.png (FULL), and the installer's sidebar.bmp
 # (164 x 314) and header.bmp (150 x 57), each also as @2x.bmp, which desktop/installer.nsh picks on a screen
 # at 150 % or more.
@@ -32,10 +32,12 @@ svg() {
 }
 
 # The icon at N px (tN.png from TASK, fN.png from FULL).
-draw() { svg "$1$2.svg" 128 128 "$(awk "BEGIN{print $2 / 128}")" "$3"; magick -background none "$1$2.svg" "PNG32:$1$2.png"; }
+draw() { svg "$1$2.svg" 128 128 "$(awk "BEGIN{print $2 / 128}")" "$3"; magick -background none "$1$2.svg" -define png:exclude-chunk=date,time "PNG32:$1$2.png"; }
 ICO=""
-for n in 16 20 24 30 32 36 40 48; do draw t "$n" "$TASK"; ICO="$ICO t$n.png"; done
-for n in 64 72 96 128 256; do draw f "$n" "$FULL"; ICO="$ICO f$n.png"; done
+# The taskbar takes Windows' large-icon size (32 px times the display scale) for the installed app: up to
+# 80 px (250 %) the taskbar's drawing; from 96 px (the desktop's middle size at 200 %) the desktop's.
+for n in 16 20 24 30 32 36 40 48 64 72 80; do draw t "$n" "$TASK"; ICO="$ICO t$n.png"; done
+for n in 96 128 256; do draw f "$n" "$FULL"; ICO="$ICO f$n.png"; done
 draw f 32 "$FULL"
 # shellcheck disable=SC2086 # ICO is a list of file names without spaces.
 magick $ICO "$ICONS/icon.ico"

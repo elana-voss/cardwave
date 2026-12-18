@@ -6,7 +6,8 @@ import { setSettings, chatWith } from "../stored";
 
 // The chat's side panel: who the user is in the chat (a persona chosen, and a new one made there), and the
 // chat's lorebooks as switches, of which one switched off stays out of the replies; a reply's statistics; and the
-// line where the AI's reading begins, shown while the panel is.
+// line where the AI's reading begins, shown while the panel is; in a narrow window a press on the chat closes it, one
+// on its button closes it once, one in its menus or a dialog opened from it does not, nor one after the chat is left.
 //
 // One database for the file. Every test starts a chat of its own, with one of the two cards made here. A part
 // of the side panel that is hidden is in the page still, so the parts shown are asked for with
@@ -323,6 +324,59 @@ test("in a narrow window the side panel lies over the messages only: its Close, 
   await page.keyboard.press("Escape");
   await expect(chatPanel(page)).toBeHidden();
   await expect(toggle).toBeFocused();
+});
+
+test("in a narrow window a press on the chat closes the side panel, one in the panel or the left navigation does not; wide, none does", async ({ page, request }) => {
+  await page.setViewportSize({ width: 800, height: 700 });
+  // A chat of two, whose panel has "Add a character".
+  await open(page, await chatWith(request, [{ version_id: versions.wren, character: "wren" }, { version_id: versions.moss, character: "moss-fenwick" }]));
+  const press = (target: ReturnType<Page["locator"]>) => target.first().dispatchEvent("pointerdown");
+  await button(page, "Show side panel").click();
+  await expect(chatPanel(page)).toBeVisible();
+  // Its button by pointer closes it once: the press on it is no press on the chat.
+  await button(page, "Hide side panel").click();
+  await expect(chatPanel(page)).toBeHidden();
+  await expect(button(page, "Show side panel")).toHaveAttribute("aria-pressed", "false");
+  await button(page, "Show side panel").click();
+  await expect(chatPanel(page)).toBeVisible();
+  await press(chatPanel(page).locator(".panel-label"));
+  await press(page.locator("#rail"));
+  await expect(chatPanel(page)).toBeVisible();
+  // A press in the panel's menu and in a dialog opened from the panel leaves it open.
+  const form = chatPanel(page).locator(".persona-form");
+  await pickFrom(persona(page), "New persona…");
+  await expect(form).toBeVisible();
+  await form.getByRole("button", { name: "Cancel" }).click();
+  await expect(chatPanel(page)).toBeVisible();
+  await chatPanelPart(page, "Characters").getByRole("button", { name: "Add a character" }).click();
+  const picker = page.getByRole("dialog", { name: "Add a character" });
+  await picker.getByLabel("Search characters").click();
+  await expect(chatPanel(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(picker).toHaveCount(0);
+  await expect(chatPanel(page)).toBeVisible();
+  await press(messages(page));
+  await expect(chatPanel(page)).toBeHidden();
+  // Wide, the panel lies beside the chat: a press on the chat leaves it open.
+  await page.setViewportSize({ width: 1100, height: 800 });
+  if (await chatPanel(page).isHidden()) await button(page, "Show side panel").click();
+  await expect(chatPanel(page)).toBeVisible();
+  await press(messages(page));
+  await expect(chatPanel(page)).toBeVisible();
+  // The chat left with the panel open over it, a press on the old chat changes nothing: handles, as a locator cannot
+  // see a node no longer in the page.
+  await page.setViewportSize({ width: 800, height: 700 });
+  if (await chatPanel(page).isHidden()) await button(page, "Show side panel").click();
+  await expect(chatPanel(page)).toBeVisible();
+  const [old, sheet, toggle] = await Promise.all([page.locator(".chat-main"), chatPanel(page), button(page, "Hide side panel")].map((one) => one.elementHandle()));
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/#/library");
+  await expect.poll(() => old!.evaluate((node) => node.isConnected)).toBe(false);
+  await old!.evaluate((node) => node.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
+  expect(await sheet!.evaluate((node) => (node as HTMLElement).hidden)).toBe(false);
+  expect(await toggle!.getAttribute("aria-pressed")).toBe("true");
+  expect(errors).toEqual([]);
 });
 
 test("in a chat longer than the context, a line over the oldest message the reply's prompt held shows while the panel does", async ({ page, request }) => {

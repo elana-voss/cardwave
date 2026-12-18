@@ -1,6 +1,8 @@
 /* The marks of a message's text in a character's chat and the companion (narration.ts draws them): code and quotation
-   blocks as every look shows them, and the two sets of colours the view menu picks, which apply only where the
-   chat's root carries data-text-set="light" or "dark" (Off: none, the look's own colours). The tokens are the boards'
+   blocks as every look shows them, and the three sets of colours the view menu picks, which apply only where the
+   chat's root carries data-text-set="grey", "light" or "dark" (Off: none, the look's own colours). Grey is one soft
+   grey for all the text, the theme's ink mixed toward the ground it stands on (the bubble's --fill, the page's in Plain),
+   so it follows every theme and look; the other two are fixed. The light and dark tokens are the boards'
    "Chat · text colours · light set" and "… dark set" (their text-colours-*-set.css). The rank (link over code over
    speech over bold and italics, docs/design.md) is drawn by the variables: a mark sets for what it holds the
    colours of what it outranks, so any nesting takes the colour of its highest mark. A variable set to "inherit"
@@ -20,6 +22,29 @@
   font-size: 0.9em;
 }
 
+/* Grey: every mark in the one grey (the owner, 2026-12-17): the ink 78 % toward a bubble's ground, which keeps WCAG AA 4.5 (e2e 05). */
+[data-text-set="grey"] {
+  --tc-ground: var(--fill);
+  --tc-share: 78%;
+  --tc-text: color-mix(in srgb, var(--ink) var(--tc-share), var(--tc-ground));
+  --tc-speech: var(--tc-text);
+  --tc-italics: var(--tc-text);
+  --tc-bold: var(--tc-text);
+  --tc-speech-bold: var(--tc-text);
+  --tc-link: var(--tc-text);
+  --tc-line: color-mix(in srgb, var(--tc-text) 55%, transparent);
+  --tc-code: var(--tc-text);
+  --tc-code-bg: color-mix(in srgb, var(--tc-text) 8%, transparent);
+  --tc-code-edge: transparent;
+  --tc-quote: var(--tc-text);
+  --tc-quote-bg: transparent;
+  --tc-quote-bar: color-mix(in srgb, var(--tc-text) 20%, transparent);
+}
+/* Plain has no bubble: its ground is the page's, which a look may brighten in a corner (Downtempo's), so the grey stays nearer the ink. */
+:is([data-chat="plain"] [data-text-set="grey"], [data-chat="plain"][data-text-set="grey"]) {
+  --tc-ground: var(--page);
+  --tc-share: 90%;
+}
 [data-text-set="light"] {
   --tc-text: inherit;
   --tc-speech: #00639a;

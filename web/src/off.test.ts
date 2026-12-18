@@ -2,7 +2,7 @@
 // stopped, `null` giving back its tooltip, and the tip inside a dialog. jsdom has no popover: `hidden` tells the tip
 // shown; and it does not reflect `ariaDisabled` from the attribute, so `isOff` is read.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isOff, offReason, setOff } from "./off";
+import { isOff, offReason, setOff, tipWith } from "./off";
 
 const tip = () => document.getElementById("off-tip");
 const shown = () => (tip()?.hidden === false ? tip()!.textContent : null);
@@ -114,5 +114,28 @@ describe("setOff", () => {
     // Drawn anew, the button leaves the page under the pointer, which gives it no pointerout.
     b.remove();
     await vi.waitFor(() => expect(shown()).toBeNull());
+  });
+});
+
+describe("tipWith", () => {
+  it("puts the native tooltip of the node or what holds it aside while the whole text shows, its words under it where they differ", () => {
+    const holder = button("Open Ann's page");
+    let cut = true;
+    const name = tipWith(document.createElement("span"), () => (cut ? "Ann of the very long name" : null));
+    holder.append(name);
+    name.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+    expect(shown()).toBe("Ann of the very long name\nOpen Ann's page");
+    expect(holder.getAttribute("title")).toBeNull();
+    name.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: document.body }));
+    expect(shown()).toBeNull();
+    expect(holder.title).toBe("Open Ann's page");
+    holder.title = "Ann of the very long name";
+    name.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+    expect(shown()).toBe("Ann of the very long name");
+    name.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: document.body }));
+    cut = false;
+    name.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+    expect(shown()).toBeNull();
+    expect(holder.title).toBe("Ann of the very long name");
   });
 });

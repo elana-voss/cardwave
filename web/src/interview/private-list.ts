@@ -14,6 +14,7 @@ import { textWords } from "../language/interview";
 import { wording } from "../language/language";
 import { labelled } from "../edit-form";
 import { pillWords } from "./answers";
+import { fitText } from "../text-fit";
 
 const UNKNOWN = "don't know";
 const MOST_NEVER = 3;
@@ -49,7 +50,7 @@ export function privateSent(state: PrivateState): InterviewPrivate {
 
 /** The closed line. */
 export function closedLine(press: () => void): HTMLElement {
-  const label = el("span", { className: "item-text" }, el("span", { className: "item-label" }, wording("interview-private-line")), el("span", { className: "meta" }, wording("interview-private-sub")));
+  const label = fitText(el("span", { className: "item-text" }, el("span", { className: "item-label" }, wording("interview-private-line")), el("span", { className: "meta" }, wording("interview-private-sub"))));
   const line = el("button", { type: "button", className: "item w100 bb ink-link private-line plain-button", ariaExpanded: "false", onclick: press }, label, el("span", { className: "c-grey flex" }, icon("down", 16)));
   return el("div", { className: "group" }, line);
 }

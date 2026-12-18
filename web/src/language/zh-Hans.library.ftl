@@ -101,8 +101,8 @@ card-texts-greeting-deleted-earlier-versions = 已删除第一条消息。之前
 card-texts-first-message = 第一条消息
 card-texts-delete-this-greeting = 删除这条首条消息
 card-texts-start-with-this-greeting = 用这条消息开始聊天
-card-texts-talkativeness = 在群聊中发言的频率
-card-texts-talkativeness-in-percent-from = 在群聊中发言的频率，以百分比表示，0 到 100
+card-texts-talkativeness = 健谈度
+card-texts-talkativeness-in-percent-from = 健谈度，以百分比表示，0 到 100
 card-texts-creator-notes = 作者备注
 
 ## card-tools (card/card-tools.ts)
@@ -146,6 +146,15 @@ card-folder-use = 使用此文件夹
 ## importing (library/importing.ts)
 
 importing-imported = 已导入
+importing-html-title = 移除 HTML?
+importing-html-cards = { $count ->
+    [1] 你导入的一张角色卡含有 HTML。
+   *[other] 你导入的角色卡中有 { $count } 张含有 HTML。
+}
+importing-html-kept = 移除会去掉标签和注释，保留其中的文字。角色卡的早期版本仍保留 HTML。
+importing-html-remove = 移除 HTML
+importing-html-keep = 保留
+importing-html-failed = 无法从以下角色卡中移除 HTML：{ $cards }。{ $reason }
 importing-importing-cards = 正在导入角色卡
 
 ## library-actions (library/library-actions.ts)
@@ -240,14 +249,18 @@ lorebook-entry-more-settings = 更多设置
 
 character-showcase = 展示
 character-details = 详情
-character-about = 简介
-character-by = 作者：
 character-facts = 资料
-character-tags-separated-by-commas = 标签，用逗号分隔
-character-add-tags = 添加标签
+character-fields = 字段
+character-show-fields = 显示字段
+character-hide-fields = 隐藏字段
+character-tag = 标签
+character-remove-tag = 删除标签 {$tag}
+character-add-tag = 添加标签
+character-tags-more = +{ $count } 个
 character-new-chat-needs = 写下名字和第一条消息即可开始聊天
 character-saved = 已保存
 character-name-in-the-chat = 聊天中的名字
+character-name-line = 聊天中的名字：{ $name }
 character-name = 标题中的角色
 character-creator = 作者
 character-add-creator = 添加作者
@@ -480,9 +493,7 @@ character-rating-sfw = 适合所有人
 character-rating-suggestive = 带暗示
 character-rating-nsfw = 成人向
 character-rating-nsfw-extreme = 成人向，极端
-character-as = 扮演：{ $name }
 character-by-2 = 作者：{ $creator }
-character-as-2 = 扮演：
 character-tokens = { $count ->
    *[other] { $shown } 个 token
 }
@@ -491,7 +502,7 @@ character-tokens = { $count ->
 
 card-page-scenario = 场景
 card-page-instructions-for-the-ai = 给 AI 的指令
-card-page-instructions-after-the-chat = 最新消息之后的指令
+card-page-instructions-after-the-chat = 结尾指示
 card-page-the-description = 角色是谁：外貌、过去、处境
 card-page-the-personality = 角色怎样思考、说话和行事
 card-page-the-scenario = 聊天在何时何地开始
@@ -547,6 +558,7 @@ card-text-what-should-change = 要怎么改？
 card-text-edited-by-you = 由你编辑
 card-text-restored = 已恢复
 card-text-translated = 已翻译
+card-text-html-removed = 已移除 HTML
 
 ## card-texts (card/card-texts.ts)
 
@@ -680,7 +692,7 @@ prompts-couldnt-load = 无法加载你的提示词。
 prompts-search = 搜索提示词
 prompts-name-or-entry = 名称或条目
 prompts-prefer-prompt = 优先使用卡片给 AI 的指示
-prompts-prefer-instructions = 优先使用卡片在最新消息之后的指示
+prompts-prefer-instructions = 优先使用卡片的结尾指示
 prompts-prefer-hint = 卡片有时，它们取代提示词里的
 prompts-came = { $count ->
    *[other] { $count } 个条目 · 开启 { $on } 个
@@ -697,7 +709,6 @@ prompt-new-entry = 新条目
 prompt-find-entry = 查找条目
 prompt-no-entry-found = 没有匹配的条目
 prompt-head-entry = 条目，按 AI 读取的顺序
-prompt-head-on = 开启
 prompt-on = 开启
 prompt-off = 关闭
 prompt-drag = 拖动以移动
@@ -706,11 +717,12 @@ prompt-default-line = Default 不能更改。复制它来制作你自己的。
 prompt-name = 提示词名称
 prompt-rename = 重命名
 prompt-gone = 此提示词已不存在。
+prompt-entry-gone = 此条目已在别处删除，你的更改未保存。
 prompt-entry-name = 条目名称
 prompt-entry-menu = 条目菜单
 prompt-delete-entry = 删除条目
 prompt-main = 给 AI 的指示
-prompt-post-history = 最新消息之后的指示
+prompt-post-history = 结尾指示
 prompt-special-about = 每个提示词都有它；可以清空和关闭，不能删除。
 prompt-role-system = 系统
 prompt-role-user = 你
@@ -727,9 +739,9 @@ prompt-empty = 空 · 这里不告诉 AI 任何内容
 prompt-empty-special = 空 · 这里不告诉 AI 任何内容，除非卡片有自己的指示
 prompt-card-may-replace = 卡片可替换此项
 prompt-may-replace-main = “优先使用卡片给 AI 的指示”开启时，卡片自己给 AI 的指示取代此文本
-prompt-may-replace-post = “优先使用卡片在最新消息之后的指示”开启时，卡片自己的指示取代此文本
+prompt-may-replace-post = “优先使用卡片的结尾指示”开启时，卡片自己的结尾指示取代此文本
 prompt-off-main = 所有提示词均关闭：“优先使用卡片给 AI 的指示”已关闭
-prompt-off-post = 所有提示词均关闭：“优先使用卡片在最新消息之后的指示”已关闭
+prompt-off-post = 所有提示词均关闭：“优先使用卡片的结尾指示”已关闭
 prompt-from-card = 来自卡片
 prompt-from-persona = 来自你的人设
 prompt-from-lorebooks = 来自设定集

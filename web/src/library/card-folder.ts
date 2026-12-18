@@ -1,7 +1,7 @@
 // The folder of cards (milestone 90), what first run's step "Cards" (setup/cards-step.ts) and Settings › Data
 // (settings/card-folder.ts) share: its line, "Cards folder" with the folder or what it is for and "Choose folder"
 // or "Change"; the folder chosen (`chooseFolder`): in the desktop app by the system's folder picker, in a browser
-// typed into dialogs.ts's dialog "Cards folder", its button "Use this folder"; the folder shown cut in the middle, whole as its tooltip; and the folder used (`useCardFolder`): stored in the settings, then
+// typed into dialogs.ts's dialog "Cards folder", its button "Use this folder"; the folder shown whole or, where its line cannot hold it, cut in the middle (text-fit.ts `middle`), whole as its tooltip; and the folder used (`useCardFolder`): stored in the settings, then
 // its cards imported, which the import panel follows (importing.ts). The folder is this computer's, so all of it
 // is this computer's account's alone.
 import { ApiError, changeSettings, importCardFolder } from "../api/client";
@@ -9,20 +9,19 @@ import type { Settings } from "../api/generated/Settings";
 import { inDesktop, pickFolder } from "../desktop";
 import { folderDialog } from "../dialogs";
 import { el, item } from "../dom";
-import { folderShort } from "../format";
 import { LABELS } from "../setting-labels";
 import { followFolderImport } from "./importing";
 import { wording } from "../language/language";
+import { fitText, setWords } from "../text-fit";
 
 
 /** The line "Cards folder": `show` has it say the folder, or without one what it is for, and its button what it does. */
 export function folderLine(choose: () => void) {
-  const says = el("span", { className: "meta" }, wording("card-folder-none"));
+  const says = fitText(el("span", { className: "meta" }, wording("card-folder-none")), { middle: true });
   const button = el("button", { type: "button", className: "btn btn-secondary on-box", onclick: choose }, wording("setup-choose-folder"));
   const node = item(LABELS.settings.cardsFolder, says, button);
   const show = (folder: string | null) => {
-    says.textContent = folder ? folderShort(folder) : wording("card-folder-none");
-    says.title = folder ?? "";
+    setWords(says, folder ?? wording("card-folder-none"));
     button.textContent = folder ? wording("password-change") : wording("setup-choose-folder");
     button.ariaLabel = folder ? wording("card-folder-change-the-cards-folder") : null;
   };

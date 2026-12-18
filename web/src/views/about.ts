@@ -21,6 +21,7 @@ import { desktop } from "../desktop";
 import logo from "../logo.png";
 import { clicksWithin } from "../settings/five-clicks";
 import { inline } from "../narration";
+import { fitText } from "../text-fit";
 
 /** A license's SPDX expression as the page says it: "MIT or Apache-2.0". */
 export function spoken(license: string): string {
@@ -109,14 +110,14 @@ export function aboutView(): View {
 
   /** Opens the panel with the texts `of` names. */
   const show = (title: string, about: string, texts: string[]) =>
-    sheet(node, title, el("div", { className: "flex f-col g-8" }, el("p", { className: "meta" }, about), ...texts.map((text) => el("pre", { className: "code mono" }, text))));
+    sheet(node, title, el("div", { className: "flex f-col g-8" }, el("p", { className: "meta" }, about), ...texts.map((text) => fitText(el("pre", { className: "code mono" }, text), { breaks: "keep" }))));
 
   /** A group whose lines stand in one box. */
   const boxed = (name: string, lines: HTMLElement[], aside?: HTMLElement) =>
     group(name, aside, el("div", { className: "group" }, ...lines));
 
   const line = (label: string, about: string, control?: HTMLElement) =>
-    el("div", { className: "item" }, el("div", { className: "item-text" }, el("span", { className: "item-label" }, label), el("span", { className: "meta" }, about)), control);
+    el("div", { className: "item" }, fitText(el("div", { className: "item-text" }, el("span", { className: "item-label" }, label), el("span", { className: "meta" }, about))), control);
 
   /** A model's or list's line, with "Licence" at its right. */
   const licensed = (all: Licenses) => (of: Licensed) => {
@@ -139,7 +140,7 @@ export function aboutView(): View {
   // What each version brought, in its place before the licenses' groups, which come after it.
   const news = el("div", { className: "group" });
   const versionLine = (one: Version) =>
-    el("div", { className: "item" }, el("div", { className: "item-text" }, el("span", { className: "item-label", onclick: counted }, wording("about-version", { version: one.version })), el("div", { className: "meta about-notes" }, ...one.notes)));
+    el("div", { className: "item" }, fitText(el("div", { className: "item-text" }, el("span", { className: "item-label", onclick: counted }, wording("about-version", { version: one.version })), el("div", { className: "meta about-notes" }, ...one.notes))));
   groups.append(group(wording("about-whats-new"), null, news));
 
   const libraries = (all: Licenses) => {
@@ -148,7 +149,7 @@ export function aboutView(): View {
     const libraryLine = (library: Library) => {
       const about = `${spoken(library.license)}${library.version ? ` · ${library.version}` : ""}`;
       const name = el("button", { type: "button", className: "row-link item-label", onclick: () => show(library.name, about, library.texts.map((at) => all.texts[at]!)) }, library.name);
-      return el("div", { className: "item rel" }, el("div", { className: "item-text" }, name, el("span", { className: "meta" }, about)));
+      return el("div", { className: "item rel" }, fitText(el("div", { className: "item-text" }, name, el("span", { className: "meta" }, about))));
     };
     const draw = () => {
       const shown = found(all.libraries, asked.q);

@@ -29,6 +29,7 @@ import { hasText, textWords } from "../language/interview";
 import { wording } from "../language/language";
 import { pageTitle } from "../library/list-screen";
 import { forget, keep, kept } from "../unsaved";
+import { fitText } from "../text-fit";
 
 const FIELD = "interview";
 
@@ -38,13 +39,13 @@ type Kept = { interview: Interview; draft: Draft; reading?: Reading | null };
 /** What stands where "Write the character" does: the writing's stop, a failure, a refusal. */
 type Problem = { failed: string } | { declined: string };
 
-const question = (words: string) => el("div", { className: "msg" }, el("div", { className: "bubble-row" }, el("div", { className: "bubble" }, el("p", {}, words))));
+const question = (words: string) => el("div", { className: "msg" }, el("div", { className: "bubble-row" }, el("div", { className: "bubble" }, fitText(el("p", {}, words), { breaks: "keep" }))));
 
 /** The user's answer in the thread; Skip and "I don't know" in grey. */
 function answer(said: Said): HTMLElement {
   const grey = said.words === null;
   const words = said.words ?? (said.dontKnow ? wording("interview-dont-know") : wording("interview-skip"));
-  const bubble = el("div", { className: grey ? "bubble c-grey" : "bubble" }, el("p", {}, words));
+  const bubble = el("div", { className: grey ? "bubble c-grey" : "bubble" }, fitText(el("p", {}, words), { breaks: "keep" }));
   return el("div", { className: "msg me" }, el("div", { className: "bubble-row jc-e" }, bubble));
 }
 

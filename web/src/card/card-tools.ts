@@ -6,8 +6,10 @@
 // the same label, the card as context). Each change waits by its text's place (`at`, as
 // card-texts.ts gives it to the text's block), shown inside the text by the block (card-block.ts, `WholeCard`)
 // with Keep and Undo; the line says how many wait, with Keep all, one save, and Undo all.
-// Traps: a place is a position (`greetings.2`), so a change waits only while its text reads as it was asked of
-// (`then`) in the same language; a text changed meanwhile gets no change, or loses the one waiting. One tool runs
+// Traps: a place is a text's block (`place`; a part not saved yet, its position), and a text is read and written by
+// it (`partOf`), never by its index alone, as a card read anew may have its parts in other places; a change waits
+// only while its text reads as it was asked of (`then`) in the same language; a text changed meanwhile gets no
+// change, or loses the one waiting. One tool runs
 // at a time, and none while changes wait or a translation of the card shows.
 import { rewrite } from "../api/client";
 import { setOff } from "../off";
@@ -21,8 +23,26 @@ import { menu } from "../dialogs";
 import { groupGreetingName, noteName, textName, usedIn } from "./modes";
 import { wording } from "../language/language";
 
-/** The place on the card of its text `kind`, the `at`th of its kind where it has several. */
-export const place = (kind: string, at?: number) => (at === undefined ? kind : `${kind}.${at}`);
+/**
+ * The place on the card of its text `kind`: where it has several, the part's block (`reference`), else, for a part
+ * not saved yet, the `at`th of its kind. A text's block and `places` build it alike.
+ */
+export const place = (kind: string, at?: number, reference?: string | null) => (reference ? `${kind}#${reference}` : at === undefined ? kind : `${kind}.${at}`);
+
+/**
+ * Where the part a text was drawn for stands in `list` now: found by its block (`reference`, as it was when drawn),
+ * so that a part another window took away or put before it meanwhile does not put another in its place; a part not
+ * saved yet, which has no block, by where it stood (`at`). -1 where its block is gone.
+ */
+export function standing(list: readonly EditText[] | undefined, reference: string | null, at: number): number {
+  return reference === null ? at : (list?.findIndex((part) => part.reference === reference) ?? -1);
+}
+
+/** The part of `list` a text was drawn for (`standing`); none where its block is gone. */
+export function partOf<P extends EditText>(list: P[] | undefined, reference: string | null, at: number): P | undefined {
+  const now = standing(list, reference, at);
+  return now < 0 ? undefined : list?.[now];
+}
 
 /** A text the whole card's tools change: its place, what the model is told it is, how it is read and written. */
 interface Place {
@@ -50,7 +70,17 @@ export function places(c: Card, all = false): Place[] {
     return parts.flatMap((part, at) =>
       used && !all && !usedIn(part, mode)
         ? []
-        : [{ at: place(kind, at), what: what(part, at, several), read: (card) => (card.characters[SHOWN]?.[kind] as EditText[] | undefined)?.[at]?.text ?? "", write: (card, text) => void ((card.characters[SHOWN][kind] as EditText[])[at].text = text) }],
+        : [
+            {
+              at: place(kind, at, part.reference),
+              what: what(part, at, several),
+              read: (card) => partOf(card.characters[SHOWN]?.[kind] as EditText[] | undefined, part.reference, at)?.text ?? "",
+              write: (card, text) => {
+                const own = partOf(card.characters[SHOWN]?.[kind] as EditText[] | undefined, part.reference, at);
+                if (own) own.text = text;
+              },
+            },
+          ],
     );
   };
   return [

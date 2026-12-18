@@ -17,6 +17,7 @@ import { icon } from "../icons";
 import { deleteItem, documentKind } from "../library/library-actions";
 import { failed, idle, show, startDrafting, type Screen } from "./screen";
 import { wording } from "../language/language";
+import { fitText } from "../text-fit";
 
 /** The words a picture was made from, which its message's text holds for the model. */
 export const wordsOf = (message: MessageView) => message.content.replace(/^\*\(sends a picture: ([^]*)\)\*$/, "$1");
@@ -104,7 +105,7 @@ export function attachmentNode(attached: Attachment, small = false): HTMLElement
     "div",
     { className: small ? "attached-file file small" : "attached-file file" },
     icon("document", 20),
-    el("div", { className: "attached-name flex f-col minw0" }, el("span", { className: "ellipsis" }, attached.name), el("span", { className: "meta fs-caption" }, documentKind(attached.name))),
+    el("div", { className: "attached-name flex f-col minw0" }, fitText(el("span", null, attached.name), { lines: 1 }), el("span", { className: "meta fs-caption" }, documentKind(attached.name))),
   );
 }
 

@@ -4,7 +4,7 @@ import type { ErrorBody } from "./ErrorBody";
 /**
  * What the pages are told of: a change they show anew, or a reply's step.
  */
-export type PageEvent = { "type": "hello", version: string, } | { "type": "account", name: string, local: boolean, picture: string | null, } | { "type": "lorebook", id: number, } | { "type": "presets" } | { "type": "card", id: number, } | { "type": "card_folder" } | { "type": "personas" } | { "type": "settings" } | { "type": "trash" } | { "type": "messages", chat_id: number, } | { "type": "chat", id: number, } | { "type": "activity", chat_id: number, 
+export type PageEvent = { "type": "hello", version: string, } | { "type": "account", name: string, local: boolean, picture: string | null, } | { "type": "lorebook", id: number, } | { "type": "prompt", id: number, } | { "type": "presets" } | { "type": "card", id: number, } | { "type": "card_folder" } | { "type": "personas" } | { "type": "settings" } | { "type": "trash" } | { "type": "messages", chat_id: number, } | { "type": "chat", id: number, } | { "type": "activity", chat_id: number, 
 /**
  * A reply is being written in it.
  */

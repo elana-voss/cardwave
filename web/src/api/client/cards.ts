@@ -101,6 +101,8 @@ export const keepUnsaved = async (field: string, text: string, closing = false) 
 };
 /** Imports a card file (CCV4 or SillyTavern PNG) as a new card, which keeps the file's name for its texts' imported drafts. */
 export const importCard = (file: File) => request<Imported>("POST", `/api/cards?name=${encodeURIComponent(file.name)}`, file);
+/** Removes the HTML of an imported card's texts, their words kept; each changed text keeps an earlier version. */
+export const removeHtml = (id: number) => request<CardVersion>("POST", `/api/cards/${id}/remove-html`);
 
 /** A file's bytes in base64. */
 const base64 = (file: Blob) =>

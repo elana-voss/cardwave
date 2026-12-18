@@ -130,7 +130,7 @@ pub(in crate::api) fn tell_activity(state: &AppState, user: i64, chat_id: i64) {
 }
 
 /// Tells the user's pages of a change of the chat `id`, but for the page `from` that made it.
-pub(super) fn told_chat(state: &AppState, user: i64, from: &Page, id: i64) {
+pub(in crate::api) fn told_chat(state: &AppState, user: i64, from: &Page, id: i64) {
     state.tell(user, from, &PageEvent::Chat { id });
 }
 

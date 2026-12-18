@@ -99,8 +99,8 @@ card-texts-greeting-deleted-earlier-versions = 已刪除第一則訊息。先前
 card-texts-first-message = 第一則訊息
 card-texts-delete-this-greeting = 刪除這則首則訊息
 card-texts-start-with-this-greeting = 用這則訊息開始聊天
-card-texts-talkativeness = 在群聊中發言的頻率
-card-texts-talkativeness-in-percent-from = 在群聊中發言的頻率，以百分比表示，0 到 100
+card-texts-talkativeness = 健談度
+card-texts-talkativeness-in-percent-from = 健談度，以百分比表示，0 到 100
 card-texts-creator-notes = 作者備註
 
 ## card-tools (card/card-tools.ts)
@@ -144,6 +144,15 @@ card-folder-use = 使用此資料夾
 ## importing (library/importing.ts)
 
 importing-imported = 已匯入
+importing-html-title = 移除 HTML?
+importing-html-cards = { $count ->
+    [1] 你匯入的一張角色卡含有 HTML。
+   *[other] 你匯入的角色卡中有 { $count } 張含有 HTML。
+}
+importing-html-kept = 移除會去掉標籤和註解，保留其中的文字。角色卡的較早版本仍保留 HTML。
+importing-html-remove = 移除 HTML
+importing-html-keep = 保留
+importing-html-failed = 無法從以下角色卡中移除 HTML：{ $cards }。{ $reason }
 importing-importing-cards = 正在匯入角色卡
 
 ## library-actions (library/library-actions.ts)
@@ -238,14 +247,18 @@ lorebook-entry-more-settings = 更多設定
 
 character-showcase = 展示
 character-details = 詳細資料
-character-about = 簡介
-character-by = 作者：
 character-facts = 資料
-character-tags-separated-by-commas = 標籤，以逗號分隔
-character-add-tags = 新增標籤
+character-fields = 欄位
+character-show-fields = 顯示欄位
+character-hide-fields = 隱藏欄位
+character-tag = 標籤
+character-remove-tag = 移除標籤 {$tag}
+character-add-tag = 新增標籤
+character-tags-more = +{ $count } 個
 character-new-chat-needs = 寫下名字和第一則訊息即可開始聊天
 character-saved = 已儲存
 character-name-in-the-chat = 聊天中的名字
+character-name-line = 聊天中的名字：{ $name }
 character-name = 標題中的角色
 character-creator = 作者
 character-add-creator = 新增作者
@@ -478,9 +491,7 @@ character-rating-sfw = 適合所有人
 character-rating-suggestive = 帶暗示
 character-rating-nsfw = 成人向
 character-rating-nsfw-extreme = 成人向，極端
-character-as = 扮演：{ $name }
 character-by-2 = 作者：{ $creator }
-character-as-2 = 扮演：
 character-tokens = { $count ->
    *[other] { $shown } 個 token
 }
@@ -489,7 +500,7 @@ character-tokens = { $count ->
 
 card-page-scenario = 情境
 card-page-instructions-for-the-ai = 給 AI 的指示
-card-page-instructions-after-the-chat = 最新訊息之後的指示
+card-page-instructions-after-the-chat = 結尾指示
 card-page-the-description = 角色是誰：外貌、過去、處境
 card-page-the-personality = 角色怎樣思考、說話和行事
 card-page-the-scenario = 聊天在何時何地開始
@@ -545,6 +556,7 @@ card-text-what-should-change = 要修改什麼？
 card-text-edited-by-you = 由你編輯
 card-text-restored = 已還原
 card-text-translated = 已翻譯
+card-text-html-removed = 已移除 HTML
 
 ## card-texts (card/card-texts.ts)
 
@@ -678,7 +690,7 @@ prompts-couldnt-load = 無法載入你的提示詞。
 prompts-search = 搜尋提示詞
 prompts-name-or-entry = 名稱或條目
 prompts-prefer-prompt = 優先使用卡片給 AI 的指示
-prompts-prefer-instructions = 優先使用卡片在最新訊息之後的指示
+prompts-prefer-instructions = 優先使用卡片的結尾指示
 prompts-prefer-hint = 卡片有時，它們取代提示詞裡的
 prompts-came = { $count ->
    *[other] { $count } 個條目 · 開啟 { $on } 個
@@ -695,7 +707,6 @@ prompt-new-entry = 新條目
 prompt-find-entry = 尋找條目
 prompt-no-entry-found = 沒有相符的條目
 prompt-head-entry = 條目，依 AI 讀取的順序
-prompt-head-on = 開啟
 prompt-on = 開啟
 prompt-off = 關閉
 prompt-drag = 拖曳以移動
@@ -704,11 +715,12 @@ prompt-default-line = Default 無法變更。複製它來製作你自己的。
 prompt-name = 提示詞名稱
 prompt-rename = 重新命名
 prompt-gone = 此提示詞已不存在。
+prompt-entry-gone = 此條目已在別處刪除，你的變更未儲存。
 prompt-entry-name = 條目名稱
 prompt-entry-menu = 條目選單
 prompt-delete-entry = 刪除條目
 prompt-main = 給 AI 的指示
-prompt-post-history = 最新訊息之後的指示
+prompt-post-history = 結尾指示
 prompt-special-about = 每個提示詞都有它；可以清空和關閉，不能刪除。
 prompt-role-system = 系統
 prompt-role-user = 你
@@ -725,9 +737,9 @@ prompt-empty = 空 · 這裡不告訴 AI 任何內容
 prompt-empty-special = 空 · 這裡不告訴 AI 任何內容，除非卡片有自己的指示
 prompt-card-may-replace = 卡片可取代此項
 prompt-may-replace-main = 「優先使用卡片給 AI 的指示」開啟時，卡片自己給 AI 的指示取代此文字
-prompt-may-replace-post = 「優先使用卡片在最新訊息之後的指示」開啟時，卡片自己的指示取代此文字
+prompt-may-replace-post = 「優先使用卡片的結尾指示」開啟時，卡片自己的結尾指示取代此文字
 prompt-off-main = 所有提示詞皆關閉：「優先使用卡片給 AI 的指示」已關閉
-prompt-off-post = 所有提示詞皆關閉：「優先使用卡片在最新訊息之後的指示」已關閉
+prompt-off-post = 所有提示詞皆關閉：「優先使用卡片的結尾指示」已關閉
 prompt-from-card = 來自卡片
 prompt-from-persona = 來自你的人設
 prompt-from-lorebooks = 來自設定集

@@ -34,6 +34,7 @@ import { type Catalogs, catalogs, countOf, local, modelKinds, providerName, thin
 import { field, keyStored, plain } from "../models/provider-form";
 import { keyStep } from "../setup/key-step";
 import { LABELS } from "../setting-labels";
+import { fitText } from "../text-fit";
 
 /** A provider's picked kinds, in the order of `modelKinds`. */
 const pickedAt = (view: ProvidersView, id: number) => modelKinds().flatMap(({ kind }) => view.kinds.filter((each) => each.kind === kind && each.provider_id === id));
@@ -170,7 +171,7 @@ export function workflowLine(page: Page, provider: EntryView, names: string[]): 
     }), { ariaLabel: wording("providers-workflow") });
   setOff(field.field, page.finding !== null || page.turning !== null ? wording("off-wait") : null);
   const note = workflowNote(provider.workflow);
-  return el("div", { className: "item item-sub workflow" }, el("div", { className: "item-text" }, el("span", { className: "item-label" }, wording("providers-workflow")), about, note && el("span", { className: "meta" }, note)), field.node);
+  return el("div", { className: "item item-sub workflow" }, fitText(el("div", { className: "item-text" }, el("span", { className: "item-label" }, wording("providers-workflow")), about, note && el("span", { className: "meta" }, note))), field.node);
 }
 
 /** The line of a provider no kind is at: how many models it has. */

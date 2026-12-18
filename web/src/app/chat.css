@@ -60,6 +60,15 @@ button.task-step {
 .chat-wrap {
   anchor-name: --message-field;
 }
+/* The translation offer sits flush with what surrounds it: square corners, its words at the left, its buttons at the right edge. */
+.translate-offer {
+  border-radius: 0;
+  /* Wrapped under its words, the buttons stay at the right edge. */
+  justify-content: flex-end;
+}
+.translate-offer > span {
+  flex: 1 1 auto;
+}
 .chat-dock:not(:has(> :not([hidden]))) {
   display: none;
 }
@@ -101,18 +110,13 @@ button.task-step {
   font-size: var(--fs-small);
   line-height: var(--lh-snug);
   color: color-mix(in srgb, var(--grey) 85%, var(--ink));
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 .quote-words {
   flex: 1;
   min-width: 0;
-  -webkit-line-clamp: 2;
   margin-top: var(--s6);
 }
 .msg-quote {
-  -webkit-line-clamp: 3;
   margin-bottom: var(--s6);
 }
 .chat-wrap .menu > .pop {
@@ -135,19 +139,21 @@ button.task-step {
   min-height: 32px;
   padding: 0 var(--s10);
 }
-.replier .btn > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .waiting-attachments {
   display: flex;
   flex-wrap: wrap;
   gap: var(--s8);
-  margin: 0 0 var(--s8) var(--s8);
+  margin: 0 var(--s8) var(--s8);
 }
+/* A tile narrows to the row; a long file name is cut (text-fit.ts) before the × over its corner. The × is a small
+   icon (`btn-xs`), so on a phone it keeps its 22 px and gets cardwave.css's 44 px reach around it, never a 44 px
+   round over the name; `.btn-icon` here outweighs that rule's `html .btn-icon.btn-xs` position. The row keeps the
+   ×'s 8 px past the corner on its right too: a tile as wide as the row (a long name) would else put the ×'s reach
+   7 px past a phone's window and widen the page. */
 .waiting-tile {
   position: relative;
+  min-width: 0;
+  max-width: 100%;
 }
 .attached-picture.small {
   display: block;
@@ -158,10 +164,10 @@ button.task-step {
 }
 .attached-file.small {
   min-height: 48px;
-  padding: 0 var(--s10);
+  padding: 0 calc(var(--s14) + var(--s8)) 0 var(--s10);
   border-radius: var(--r-md);
 }
-.waiting-tile > .remove {
+.waiting-tile > .remove.btn-icon {
   position: absolute;
   top: calc(-1 * var(--s8));
   right: calc(-1 * var(--s8));
@@ -176,9 +182,6 @@ button.task-step {
    as a sheet (under 960 px) over what is anchored `--panel-over` (the messages), else its screen's whole height:
    the bar over it and the message field under it stay in reach. A line of "Tools" sets its switches in. Reply length is a range over the board's
    track and dots: its knob the board's, the blue up to it (`--at`), greyed where it is not sent. */
-.side-panel .item-text {
-  overflow-wrap: anywhere;
-}
 /* The heading beside "Add lorebook" is the size of the panel's other headings, not a box's. */
 .side-panel .gh .panel-label {
   font-size: var(--fs-small);
@@ -303,10 +306,7 @@ button.task-step {
     opacity: 1;
   }
 }
-.bubble {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
+
 .me > .acts {
   margin: 0 var(--s36) 0 0;
 }
@@ -319,7 +319,6 @@ button.task-step {
 }
 /* A message edited in place keeps the bubble's words and line height, so they do not move. */
 .message-edit textarea {
-  field-sizing: content;
   min-height: 82px;
   font-size: var(--fs-lead);
   line-height: var(--lh-chat);
@@ -340,9 +339,20 @@ button.task-step {
   border-bottom: 2px solid var(--accent);
 }
 
-/* A message's text: its paragraphs as written; a reply without words yet says "…". */
-.text p {
-  white-space: pre-wrap;
+/* A message's text, also the companion's (fix 7, the owner, 2026-12-16: "keep 8 px for blank lines, 4 px for line breaks"): a line's
+   end starts a paragraph 4 px below (the `span.para` narration.ts puts after it), an empty line gives var(--s8), 8 px (6 px in compact
+   density). Only the chat and the companion; the card page and the library keep their own. A reply without words yet says "…". */
+:is(.text, .companion-say, .bubble) p .para {
+  display: block;
+  height: 4px;
+}
+:is(.text, .companion-say, .bubble) p + p,
+:is(.text, .companion-say, .bubble) blockquote + p {
+  margin-top: var(--s4);
+}
+:is(.text, .companion-say, .bubble) p.after-blank,
+:is(.text, .companion-say, .bubble) blockquote.after-blank {
+  margin-top: var(--s8);
 }
 .text:empty::before {
   content: "…";

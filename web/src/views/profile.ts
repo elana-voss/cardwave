@@ -20,6 +20,7 @@ import { initialOf } from "../format";
 import { passwordLine } from "../settings/password";
 import { accountTabs } from "../shell/account-tabs";
 import { LABELS } from "../setting-labels";
+import { fitText } from "../text-fit";
 
 /** The line "Picture": the letter until a picture is taken, "Change" and, with a picture, "Remove". */
 function pictureLine() {
@@ -43,7 +44,7 @@ function pictureLine() {
       announce(wording("profile-picture-removed"));
     });
   return {
-    node: el("div", { className: "item" }, el("div", { className: "item-text" }, el("span", { className: "item-label" }, LABELS.profile.picture), says), remove, change, picker, wrong),
+    node: el("div", { className: "item" }, fitText(el("div", { className: "item-text" }, el("span", { className: "item-label" }, LABELS.profile.picture), says)), remove, change, picker, wrong),
     /** Shows the account's picture, or its letter; it can be changed once the account is known. */
     show({ name, picture }: Account): void {
       says.textContent = picture ? wording("profile-your-picture") : wording("profile-no-picture", { letter: initialOf(name) });
@@ -53,9 +54,21 @@ function pictureLine() {
   };
 }
 
+/** Shows `kind` where there are other accounts, and `password` as the server says it is; a failure goes in `notice`. */
+function askKindAndPassword(kind: HTMLElement, password: ReturnType<typeof passwordLine>, notice: HTMLElement): void {
+  // Of this computer's account the password is the database's, which may be off; another's is its own, always on.
+  // Where the accounts are not known the kind is said, as it is true either way.
+  listAccounts()
+    .then((all) => (kind.hidden = all.length < 2))
+    .catch(() => (kind.hidden = false));
+  Promise.all([account(), getLock()])
+    .then(([{ local }, { password: on }]) => password.show(on || !local, !local))
+    .catch((error) => notice.append(failure(reason(error))));
+}
+
 export function profileView(): View {
   const initial = el("span", { className: "initial initial-lg", ariaHidden: "true" });
-  const called = el("span", { className: "profile-name fs-title semi" });
+  const called = fitText(el("span", { className: "profile-name fs-title semi" }), { lines: 1 });
   // What kind of account it is, said only where there are others to tell it from.
   const kind = el("span", { className: "meta", hidden: true });
   const notice = noticeBox();
@@ -72,7 +85,7 @@ export function profileView(): View {
   const save = el("button", { type: "submit", className: "btn btn-primary" }, wording("common-save"));
   const cancel = el("button", { type: "button", className: "btn btn-secondary" }, wording("common-cancel"));
   const wrong = el("div", { className: "item-wrong" });
-  const form = el("form", { className: "item renaming", hidden: true }, el("div", { className: "item-text" }, el("label", { className: "item-label", htmlFor: field.id }, LABELS.profile.name), field), save, cancel, wrong);
+  const form = el("form", { className: "item renaming", hidden: true }, fitText(el("div", { className: "item-text" }, el("label", { className: "item-label", htmlFor: field.id }, LABELS.profile.name), field)), save, cancel, wrong);
   // One rename at a time; why one failed stands under the line.
   const saving = oneAtATime(wrong);
 
@@ -131,18 +144,11 @@ export function profileView(): View {
     el(
       "div",
       { className: "page-col" },
-      el("div", { className: "profile-head flex ai-c g-16" }, initial, el("div", { className: "flex f-col" }, called, kind)),
+      el("div", { className: "profile-head flex ai-c g-16" }, initial, el("div", { className: "flex f-col minw0" }, called, kind)),
       group(wording("profile-account"), null, notice, el("div", { className: "group" }, line, form, picture.node, password.node)),
     ),
   );
-  // Of this computer's account the password is the database's, which may be off; another's is its own, always on.
-  // Where the accounts are not known the kind is said, as it is true either way.
-  listAccounts()
-    .then((all) => (kind.hidden = all.length < 2))
-    .catch(() => (kind.hidden = false));
-  Promise.all([account(), getLock()])
-    .then(([{ local }, { password: on }]) => password.show(on || !local, !local))
-    .catch((error) => notice.append(failure(reason(error))));
+  askKindAndPassword(kind, password, notice);
   // The account as it is known, and as it is after a change, made here or elsewhere. Where the server does not
   // say, the page says why and the name cannot be changed, until it does say.
   const watching = watchAccount(show);

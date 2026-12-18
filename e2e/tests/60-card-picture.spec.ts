@@ -82,8 +82,8 @@ test("a new card takes a picture before it is made, and is made with it", async 
   await pick(page, pictureFile([200, 300], 0x40));
   await shownWidth(page).toBe(200);
   await expect(page.getByRole("button", { name: "Earlier pictures" })).toHaveCount(0);
-  // The title, left for the picture, is written again by a click on it.
-  await page.getByRole("heading", { name: "Name the character" }).click();
+  // The title, left for the picture, is a plain box written by a click on it.
+  await page.getByRole("textbox", { name: "Title", exact: true }).click();
   await page.getByRole("textbox", { name: "Title", exact: true }).fill("The Lighthouse Keeper");
   await expect(page).toHaveURL(/#\/library\/\d+$/);
   await page.reload();

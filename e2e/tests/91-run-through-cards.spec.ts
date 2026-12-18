@@ -46,7 +46,7 @@ test.afterAll(() => api.close());
 const rail = (page: Page, name: string) => page.locator("#rail").getByRole("link", { name, exact: true });
 const newest = (page: Page) => messages(page).last();
 /** A text of the card on its page, by its name, as it shows while not written in. */
-const shows = (page: Page, name: string) => page.locator(".reading section.tb", { has: page.getByRole("heading", { name, exact: true }) }).locator(".tb-body");
+const shows = (page: Page, name: string) => page.locator(".reading section.tb", { has: page.getByRole("heading", { name, exact: true }) }).locator(".tb-body textarea");
 
 /** Opens the chat from the list of chats. */
 async function openChat(page: Page): Promise<void> {
@@ -66,16 +66,15 @@ test("the card is edited on its page, and the chat shows her new name in chats a
   await page.goto("/#/chats");
   await rail(page, "Characters").click();
   await page.getByRole("link", { name: "Aria", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Aria", level: 1 })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Aria");
   await shows(page, "Description").click();
   const description = page.getByRole("textbox", { name: "Description", exact: true });
   await description.fill(DESCRIPTION);
   await description.evaluate((node) => (node as HTMLElement).blur());
-  await expect(shows(page, "Description")).toHaveText(DESCRIPTION);
-  await page.locator(".side").getByText("Aria the Librarian", { exact: true }).click();
+  await expect(shows(page, "Description")).toHaveValue(DESCRIPTION);
   await page.getByRole("textbox", { name: "Name in the chat", exact: true }).fill(NAME);
   await page.getByRole("textbox", { name: "Name in the chat", exact: true }).press("Enter");
-  await expect(page.locator(".side")).toContainText(`Plays ${NAME}`);
+  await expect(page.getByRole("textbox", { name: "Name in the chat", exact: true })).toHaveValue(NAME);
 
   await openChat(page);
   await expect(messages(page).first()).toContainText(NAME);
@@ -147,6 +146,6 @@ test("the card is exported, moved to the Trash, and imported back as it was edit
   await (await chooser).setFiles({ name: "Aria.png", mimeType: "image/png", buffer: readFileSync(await file.path()) });
   await expect(toastText(page)).toHaveText(/^“Aria” imported\./);
   await page.getByRole("link", { name: "Aria", exact: true }).click();
-  await expect(page.locator(".side")).toContainText(`Plays ${NAME}`);
-  await expect(shows(page, "Description")).toHaveText(DESCRIPTION);
+  await expect(page.getByRole("textbox", { name: "Name in the chat", exact: true })).toHaveValue(NAME);
+  await expect(shows(page, "Description")).toHaveValue(DESCRIPTION);
 });

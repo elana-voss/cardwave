@@ -1,11 +1,15 @@
 // A card's page's state (`newCard`), which its parts share (views/character.ts, card-modes.ts, card-box.ts, and the
 // chat's split view, chat/split.ts), and what they all do with it: run a step after the saves that wait (`after`),
 // save a change (`save`), write a text where it stands (`editInPlace`), tell its AI tools what of it they are given as context (`context`), make a new card (`make`), and read the card (`load`, `refresh`), its texts in the language in view (`language`, remembered per card by
-// `languageKey`; card-languages.ts). The page sets `render` and `drawState`; the parts draw only from the state.
+// `languageKey`; card-languages.ts), and find the box the page scrolls in (`scroller`). The page sets `draw` and `update`; the parts draw only from the state.
 //
 // Traps: saves go one after the other, each writing into `edit` when its turn comes; once none waits the card is
-// read anew (`refresh`). What a text shows is read from `edit` by where it stands, as a save gives `edit` anew. A
-// redraw of the whole page waits for the saves and is left out while something is being written (`.in-place`).
+// read anew (`refresh`). What a text shows is read from `edit` by where it stands, as a save gives `edit` anew. A card
+// read anew (`show`) updates the values in the elements there; the page is drawn anew only when its shape (`shapeOf`)
+// changed, and not while something of it is in use (../in-use.ts: a field written in, an open menu, a text's own tools, or a pointer pressed): then once
+// the focus leaves it or the tools are put away, after the click a pressed pointer is about to make. Meanwhile the
+// texts read anew show in place as long as their places (`textPlaces`, the shape's first part) stay.
+// A page drawn anew gives the focus back to the control that had it (in-use.ts `focusKey`, `focusBack`): by its text's label and its name.
 import { account } from "../account";
 import { cardChatPictures, cardChats, cardExpressions, cardFigures, cardLorebooks, cardPrompt, createCard, getCard, getCardEdit, libraryLorebooks, listPersonas, promptNames, saveCardEdit, textDrafts } from "../api/client";
 import type { CardContext } from "../api/generated/CardContext";
@@ -29,6 +33,8 @@ import { sameMode, usedIn } from "./modes";
 import { pictureMade } from "./card-picture";
 import { wording } from "../language/language";
 import { inPlace, type InPlace } from "../in-place";
+import { afterRelease, focusKey, inUse, pointerPressed } from "../in-use";
+import { fitText } from "../text-fit";
 
 /** The card's one character (a card from before may have more): the one its page shows. */
 export const SHOWN = 0;
@@ -119,15 +125,20 @@ export interface Card {
   readonly page: CardPage;
   /** Aborted as the page is left: a text's AI tool on its way asks the model no more (`CardPage.gone`). */
   readonly leaving: AbortController;
-  /** Draws the page anew, the control named `focus` having the focus then. */
+  /** Draws the page anew, the control named `focus` having the focus then, and keeps its shape (`shape`). */
   render(focus?: string | null): void;
-  /** Draws the buttons, the side column, its folded line and the short rule, as the card is now. */
-  drawState(): void;
+  /** Draws the page, as who draws the card sets it; `render` calls it. */
+  draw(focus?: string | null): void;
+  /** Shows the card as it is now in the elements already there; the texts too where `texts` (their places may differ while `deferred`). */
+  update(texts?: boolean): void;
+  /** The shape the page was last drawn in (`shapeOf`), and whether a new one waits for nothing to be in use (`show`). */
+  shape: string;
+  deferred: boolean;
 }
 
 /**
  * A card's state, of the card `given` (none for a new card), drawn into `parts.body` under `parts.node`, where
- * `parts.notice` tells what failed; who draws it sets `render` and `drawState`.
+ * `parts.notice` tells what failed; who draws it sets `draw` and `update`.
  */
 export function newCard(given: number | null, parts: Pick<Card, "node" | "body" | "crumb" | "notice">): Card {
   const attempt = oneAtATime(parts.notice);
@@ -165,8 +176,8 @@ export function newCard(given: number | null, parts: Pick<Card, "node" | "body" 
     modesShown: null,
     ...parts,
     box: el("div", { className: "gbox box" }),
-    side: el("aside", { className: "side", ariaLabel: wording("card-page-card-info") }),
-    fold: el("p", { className: "fold-line" }),
+    side: fitText(el("aside", { className: "side", ariaLabel: wording("card-page-card-info") })),
+    fold: fitText(el("p", { className: "fold-line" })),
     actions: el("div", { className: "hero-acts" }),
     rule: el("span", { className: "short-rule" }),
     attempt,
@@ -183,8 +194,10 @@ export function newCard(given: number | null, parts: Pick<Card, "node" | "body" 
       gone: leaving.signal,
       opened: new Set(),
       short: () => c.details,
-      hint: () => wording("character-click-to-edit"),
+      plain: true,
       names: () => ({ char: person(c)?.name || c.detail?.card.names[0] || "", user: c.you }),
+      // A text's own tools put away: a new shape that waited for them is drawn.
+      idle: () => retry(c),
       restoreGreeting: async (text) => {
         await save(c, (card) => card.characters[SHOWN].greetings.push({ reference: null, text }), "restored");
         await after(c, () => {
@@ -193,11 +206,75 @@ export function newCard(given: number | null, parts: Pick<Card, "node" | "body" 
         });
       },
     },
+    render: (focus) => {
+      c.shape = shapeOf(c);
+      c.deferred = false;
+      c.draw(focus);
+    },
     // Set by who draws the card.
-    render: () => {},
-    drawState: () => {},
+    draw: () => {},
+    update: () => {},
+    shape: "",
+    deferred: false,
   };
+  // A new shape that waited is drawn once the focus leaves what was in use.
+  parts.body.addEventListener("focusout", () => retry(c));
   return c;
+}
+
+/**
+ * What of the card decides which elements its page has, as a key: the page is drawn anew when it changes (`show`),
+ * else its values are updated in the elements already there. Its first part is `textPlaces`; the rest leaves the
+ * texts where they are (the card read the first time, a new card made). The summary is a
+ * part of its own (character.ts), drawn where it goes.
+ */
+export const shapeOf = (c: Card): string => JSON.stringify([textPlaces(c), c.detail?.card.trashed ?? null, c.unmade]);
+
+/**
+ * What decides which text stands in which place of the page, as a key: while it is unchanged the texts read anew
+ * are shown in place even when the page waits to be drawn anew (`show`). The places count (a text per part of a mode,
+ * a greeting with words or not), not the words.
+ */
+function textPlaces(c: Card): string {
+  const one = person(c);
+  const places = one && [...textKinds().map(([kind]) => kind), "depth_prompts", "group_greetings"].map((kind) => (one[kind as Kind] as (EditText & { depth?: number })[]).map((part) => [part.modes ?? null, part.depth ?? null]));
+  const whole = c.given !== null || c.more || (!!one && written({ ...one, greetings: [], description: [], personality: [], scenario: [] }));
+  return JSON.stringify([
+    c.id,
+    c.details,
+    inMode(c),
+    c.language,
+    !!c.translating,
+    !!c.detail?.characters[SHOWN],
+    whole,
+    !!one,
+    modes(c),
+    c.edit.languages ?? null,
+    places,
+    one?.greetings.map((greeting) => !!greeting.text.trim()),
+    c.greetingAt,
+    c.adding,
+  ]);
+}
+
+/** Shows the card as read anew: its values in place, the page drawn anew only for a new shape and once nothing is in use and no pointer is pressed; the texts meanwhile in place where their places stay. */
+export function show(c: Card): void {
+  if (c.detail?.card.trashed || shapeOf(c) !== c.shape) {
+    if (!c.detail?.card.trashed && inUse(c.body)) {
+      c.deferred = true;
+      c.update(!!c.shape && JSON.parse(c.shape)[0] === textPlaces(c));
+      // Nothing in use to give up the focus: the pointer's release is what draws it.
+      return void (pointerPressed() && retry(c));
+    }
+    const at = document.activeElement;
+    return c.render(at instanceof HTMLElement && c.body.contains(at) ? focusKey(at) : null);
+  }
+  c.update(true);
+}
+
+/** Draws a shape that waited (`show`), after the click a pressed pointer is about to make. */
+function retry(c: Card): void {
+  if (c.deferred) afterRelease(() => c.deferred && !inUse(c.body) && show(c));
 }
 
 /** What of the card a text's AI tools are given as context: the name, and the texts of the mode in view, in the language in view. */
@@ -243,11 +320,10 @@ export const person = (c: Card) => c.edit.characters[SHOWN] as EditCharacter | u
 /** The card's modes, and the one in view: the one chosen, else the card's first; none without modes. */
 export const modes = (c: Card) => c.edit.modes ?? [];
 export const inMode = (c: Card) => modes(c).find((one) => sameMode(one, c.mode ?? "")) ?? modes(c)[0] ?? null;
-
-/** Draws the page anew, or only its state where a text is being written in it: a redraw would take the field away. */
-export function redrawIdle(c: Card): void {
-  if (c.body.querySelector(".in-place")) c.drawState();
-  else c.render();
+/** The box the page scrolls in: above 960 px the card's screen, page and Fields panel as one (app/card.css), else the page itself. */
+export function scroller(c: Card): HTMLElement {
+  const around = c.node.parentElement;
+  return around && getComputedStyle(around).overflowY === "auto" ? around : c.node;
 }
 
 /** A text of the card written where it stands (`inPlace`), with its hint "Click to edit". */
@@ -287,11 +363,9 @@ export async function save(c: Card, change: (card: CardEdit) => void, made?: str
     }
     c.notice.replaceChildren();
     if (!c.waiting && c.id !== null) await refresh(c);
-    // A card just made has its box and star once nothing is being written.
-    if (c.unmade && c.detail && !c.body.querySelector(".in-place")) {
-      c.unmade = false;
-      c.render();
-    } else c.drawState();
+    // A card just made has its box and star, drawn once nothing is in use (`show`).
+    if (c.unmade && c.detail) c.unmade = false;
+    show(c);
   });
   return saved;
 }
@@ -370,7 +444,6 @@ export async function load(c: Card): Promise<void> {
   // A card in the Trash has no texts to write.
   if (c.detail.card.trashed) c.edit = blank("");
   else await texts(c, card);
-  // Nothing being written is drawn over, but in a card in the Trash nothing is written.
-  if (c.detail.card.trashed || !c.body.querySelector(".in-place")) c.render();
-  else c.drawState();
+  // Nothing in use is drawn over (`show`).
+  show(c);
 }

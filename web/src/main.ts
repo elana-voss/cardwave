@@ -1,6 +1,6 @@
 // The app's start: which screen an address shows (`screen`, by address.ts's reading, made by the tabs, tabs.ts, each
 // tab's its own; first run hides the rail and the tabs, `drawn`), one file per screen in views/; every tab's screen
-// hears the server's events. `go` shows a new address in the tab in view, `open` a screen anew for a line of "Create".
+// hears the server's events and the rail's (`tellScreens`). `go` shows an address in the tab in view, `open` a screen anew for "Create".
 // `start` restores the tabs per account (`tabs.restore`) once the server's first word is heard (`listen`; a screen
 // made before it would read itself again then, redrawing its buttons under a click), and leads a start without an
 // address to first run while `GET /api/provider` answers `null`; it waits `START_WAIT` at most for each. `before` is
@@ -12,11 +12,13 @@
 // alone (`appWindow`), the tab in view; `#/companion` is the list of chats under the window that picks the companion;
 // the app looks for a newer version (settings/update.ts) and has the system tell a reply's end (chat/notify.ts); the
 // tab in view tells chat/activity.ts the chat in view (`chatShown`), which marks the others' activity. The user's own
-// CSS (own-css.ts) shows before the first screen.
+// CSS (own-css.ts) shows before the first screen. A right-click shows no browser menu but in a text field (`withoutBrowserMenu`).
 import { reread, setElsewhere, take } from "./account";
 import { signInScreen } from "./settings/accounts";
+import type { ServerEvent } from "./api/generated/ServerEvent";
 import { companionApp, connectEvents, getLock, getProvider, getSettings, getSignIn, getStatus, startedSignedIn, unlock } from "./api/client";
 import { appWindow, PAGE_WINDOW } from "./desktop";
+import { closeMenus, withoutBrowserMenu } from "./dialogs";
 import { clearNotice, type View } from "./dom";
 import { followComputer, onLanguage, setSystem } from "./language/language";
 import { restoredHeard, tellRestored } from "./settings/backup";
@@ -31,6 +33,7 @@ import { followKeyboard } from "./shell/keyboard";
 import { notifyHeard } from "./chat/notify";
 import { makeRail } from "./shell/rail";
 import { Tabs, type Tab } from "./shell/tabs";
+import { pageGone } from "./shell/gone";
 import { makeTitleBar } from "./shell/titlebar";
 import { remember, remembered } from "./storage";
 import { showChatLayout, showMessagePictures } from "./theme";
@@ -89,7 +92,12 @@ function open(address: string): View | null {
   return tabs.now().view;
 }
 
-const rail = makeRail(open, () => tabs.now().view);
+/** Tells every tab's screen, the ones out of view too, what happened: the server's events, and the rail's own changes. */
+function tellScreens(event: ServerEvent): void {
+  for (const tab of tabs.list) tab.view?.onEvent?.(event);
+}
+
+const rail = makeRail(open, () => tabs.now().view, tellScreens);
 
 /** Makes the screen the address names: `#/chats`, `#/chats/12`, `#/library`, `#/library/3`, `#/library/3/character/1`, `#/library/3/edit`, `#/library/3/edit/1`, `#/library/new`, `#/library/lorebooks`, `#/library/lorebooks/3`, `#/library/lorebooks/3/lore.x` (an entry by its reference, or `new`), `#/library/3/lorebook` (the card's own, its first; `#/library/3/lorebook.x` another), each with an entry after it as a library lorebook's, `#/library/personas`, `#/library/prompts`, `#/library/prompts/3` (a prompt, or `default`; `#/library/prompts/3/2` its entry by its place), `#/knowledge/memories`, `#/knowledge/documents`, `#/generator`, `#/interview`, `#/account/profile`, `#/account/server`, `#/settings`, `#/settings/trash`, `#/settings/advanced`, `#/settings/providers`, `#/settings/advanced/css`, `#/settings/tools/written`, `#/settings/tools/coding`, `#/settings/about`, `#/settings/voices`, `#/chats/12/tasks/3` (a coding task), `#/setup`. */
 function screen(address: string): View {
@@ -140,6 +148,7 @@ function drawn(tab: Tab): void {
   const { current, id } = addressOf(tab.address);
   chrome(current !== "setup");
   clearNotice();
+  closeMenus();
   main.replaceChildren(tab.view!.node);
   chatShown(tab.address);
   rail.mark(current === "settings" ? "account" : current, id);
@@ -148,7 +157,7 @@ function drawn(tab: Tab): void {
 
 /** The desktop app's window of one page ("Cardwave's CSS") has no tabs. */
 const alone = window.cardwaveDesktop?.window === PAGE_WINDOW;
-const tabs = new Tabs(screen, drawn, alone);
+const tabs = new Tabs(screen, drawn, alone, pageGone);
 /** Where the page keeps whether it was signed in to another account than this computer's, for when the app is locked. */
 const OTHER_ACCOUNT = "cardwave.other-account";
 /** The computer's language in use: the start and sign-in screens, which no change of language redraws, wait for it. */
@@ -252,6 +261,7 @@ function go(): void {
   if (!location.hash.startsWith("#/setup")) before = location.hash;
 }
 followKeyboard();
+withoutBrowserMenu();
 void start();
 
 /**
@@ -295,8 +305,7 @@ function listen(): Promise<void> {
     downloadsHeard(event);
     // A reply ready or failed, or a tool waiting, told by the system while the user is elsewhere.
     void notifyHeard(event);
-    // Every tab's screen hears it, the ones out of view too.
-    for (const view of views) view?.onEvent?.(event);
+    tellScreens(event);
   });
   return first;
 }

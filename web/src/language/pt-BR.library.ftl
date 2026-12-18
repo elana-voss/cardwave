@@ -99,8 +99,8 @@ card-texts-greeting-deleted-earlier-versions = Primeira mensagem excluída. As v
 card-texts-first-message = Primeira mensagem
 card-texts-delete-this-greeting = Excluir esta primeira mensagem
 card-texts-start-with-this-greeting = Começar um chat com esta mensagem
-card-texts-talkativeness = Com que frequência fala em um chat em grupo
-card-texts-talkativeness-in-percent-from = Com que frequência fala em um chat em grupo, em porcentagem, de 0 a 100
+card-texts-talkativeness = Loquacidade
+card-texts-talkativeness-in-percent-from = Loquacidade, em porcentagem, de 0 a 100
 card-texts-creator-notes = Notas do criador
 
 ## card-tools (card/card-tools.ts)
@@ -144,6 +144,16 @@ card-folder-use = Usar esta pasta
 ## importing (library/importing.ts)
 
 importing-imported = Importadas
+importing-html-title = Remover o HTML?
+importing-html-cards = { $count ->
+    [one] Uma ficha que você importou contém HTML.
+    [many] { $count } das fichas que você importou contêm HTML.
+   *[other] { $count } das fichas que você importou contêm HTML.
+}
+importing-html-kept = Remover tira as tags e os comentários e mantém as palavras deles. A versão anterior da ficha mantém o HTML.
+importing-html-remove = Remover o HTML
+importing-html-keep = Manter
+importing-html-failed = Não foi possível remover o HTML de: { $cards }. { $reason }
 importing-importing-cards = Importando fichas
 
 ## library-actions (library/library-actions.ts)
@@ -238,14 +248,18 @@ lorebook-entry-more-settings = Mais configurações
 
 character-showcase = Vitrine
 character-details = Detalhes
-character-about = Sobre
-character-by = por{ " " }
 character-facts = Fatos
-character-tags-separated-by-commas = Tags, separadas por vírgulas
-character-add-tags = Adicionar tags
+character-fields = Campos
+character-show-fields = Mostrar os campos
+character-hide-fields = Ocultar os campos
+character-tag = Tag
+character-remove-tag = Remover a tag {$tag}
+character-add-tag = Adicionar tag
+character-tags-more = +{ $count } mais
 character-new-chat-needs = Escreva um nome e uma primeira mensagem para começar um chat
 character-saved = Salvo
 character-name-in-the-chat = Nome no chat
+character-name-line = Nome no chat: { $name }
 character-name = o personagem do título
 character-creator = Criador
 character-add-creator = Adicionar criador
@@ -490,9 +504,7 @@ character-rating-sfw = Para todos
 character-rating-suggestive = Sugestivo
 character-rating-nsfw = Para adultos
 character-rating-nsfw-extreme = Para adultos, extremo
-character-as = Interpreta { $name }
 character-by-2 = por { $creator }
-character-as-2 = Interpreta{ " " }
 character-tokens = { $count ->
     [one] { $shown } token
     [many] { $shown } tokens
@@ -503,7 +515,7 @@ character-tokens = { $count ->
 
 card-page-scenario = Cenário
 card-page-instructions-for-the-ai = Instruções para a IA
-card-page-instructions-after-the-chat = Instruções depois das últimas mensagens
+card-page-instructions-after-the-chat = Instruções finais
 card-page-the-description = quem é o personagem: aparência, passado, situação
 card-page-the-personality = como o personagem pensa, fala e age
 card-page-the-scenario = onde e quando o chat começa
@@ -561,6 +573,7 @@ card-text-what-should-change = O que deve mudar?
 card-text-edited-by-you = Editado por você
 card-text-restored = Restaurado
 card-text-translated = Traduzido
+card-text-html-removed = HTML removido
 
 ## card-texts (card/card-texts.ts)
 
@@ -716,7 +729,7 @@ prompts-couldnt-load = Não foi possível carregar seus prompts.
 prompts-search = Buscar prompts
 prompts-name-or-entry = Nome ou entrada
 prompts-prefer-prompt = Preferir as instruções do cartão para a IA
-prompts-prefer-instructions = Preferir as instruções do cartão após as últimas mensagens
+prompts-prefer-instructions = Preferir as instruções finais do cartão
 prompts-prefer-hint = Onde um cartão as tem, elas tomam o lugar das do prompt
 prompts-came = { $count ->
     [one] { $count } entrada
@@ -735,7 +748,6 @@ prompt-new-entry = Nova entrada
 prompt-find-entry = Encontrar uma entrada
 prompt-no-entry-found = Nenhuma entrada corresponde
 prompt-head-entry = Entrada, na ordem em que a IA as lê
-prompt-head-on = Ligada
 prompt-on = Ligada
 prompt-off = Desligada
 prompt-drag = Arraste para mover
@@ -744,11 +756,12 @@ prompt-default-line = Default não pode ser alterado. Duplique-o para fazer o se
 prompt-name = Nome do prompt
 prompt-rename = Renomear
 prompt-gone = Este prompt não existe mais.
+prompt-entry-gone = Esta entrada foi excluída em outro lugar, então sua alteração não foi salva.
 prompt-entry-name = Nome da entrada
 prompt-entry-menu = Menu da entrada
 prompt-delete-entry = Excluir entrada
 prompt-main = Instruções para a IA
-prompt-post-history = Instruções após as últimas mensagens
+prompt-post-history = Instruções finais
 prompt-special-about = Todo prompt a tem; pode ser esvaziada e desligada, não excluída.
 prompt-role-system = Sistema
 prompt-role-user = Você
@@ -765,9 +778,9 @@ prompt-empty = Vazia · aqui nada é dito à IA
 prompt-empty-special = Vazia · aqui nada é dito à IA, a menos que o cartão tenha instruções próprias
 prompt-card-may-replace = O cartão pode substituir isto
 prompt-may-replace-main = As instruções próprias de um cartão para a IA tomam o lugar deste texto enquanto “Preferir as instruções do cartão para a IA” estiver ligado
-prompt-may-replace-post = As instruções próprias de um cartão após as últimas mensagens tomam o lugar deste texto enquanto “Preferir as instruções do cartão após as últimas mensagens” estiver ligado
+prompt-may-replace-post = As instruções finais próprias de um cartão tomam o lugar deste texto enquanto “Preferir as instruções finais do cartão” estiver ligado
 prompt-off-main = Desligado em todos os prompts: “Preferir as instruções do cartão para a IA” está desligado
-prompt-off-post = Desligado em todos os prompts: “Preferir as instruções do cartão após as últimas mensagens” está desligado
+prompt-off-post = Desligado em todos os prompts: “Preferir as instruções finais do cartão” está desligado
 prompt-from-card = Do cartão
 prompt-from-persona = Da sua persona
 prompt-from-lorebooks = Dos lorebooks

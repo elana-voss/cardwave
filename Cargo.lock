@@ -703,7 +703,7 @@ dependencies = [
 
 [[package]]
 name = "cardwave-desktop"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "anyhow",
  "cardwave-server",
@@ -726,7 +726,7 @@ dependencies = [
 
 [[package]]
 name = "cardwave-server"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -1237,7 +1237,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
 dependencies = [
  "quote",
- "syn 2.0.119",
+ "syn 3.0.6",
 ]
 
 [[package]]
@@ -1248,7 +1248,7 @@ checksum = "914a755b7c2d4af2bdcff7ce1739e2db9a1b81a9b07123d8015786ae03c0980d"
 
 [[package]]
 name = "cw-accounts"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "anyhow",
  "argon2",
@@ -1265,7 +1265,7 @@ dependencies = [
 
 [[package]]
 name = "cw-ccv4"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -1274,6 +1274,7 @@ dependencies = [
  "cw-core",
  "cw-prompt",
  "fancy-regex",
+ "html-escape",
  "regex",
  "serde",
  "serde_json",
@@ -1284,7 +1285,7 @@ dependencies = [
 
 [[package]]
 name = "cw-chat"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -1316,7 +1317,7 @@ dependencies = [
 
 [[package]]
 name = "cw-coding"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "anyhow",
  "cw-core",
@@ -1342,7 +1343,7 @@ dependencies = [
 
 [[package]]
 name = "cw-core"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1356,7 +1357,7 @@ dependencies = [
 
 [[package]]
 name = "cw-dictation"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "anyhow",
  "cw-core",
@@ -1366,7 +1367,7 @@ dependencies = [
 
 [[package]]
 name = "cw-faces"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "anyhow",
  "image",
@@ -1380,7 +1381,7 @@ dependencies = [
 
 [[package]]
 name = "cw-find"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "anyhow",
  "cw-ccv4",
@@ -1400,7 +1401,7 @@ dependencies = [
 
 [[package]]
 name = "cw-key"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
@@ -1415,7 +1416,7 @@ dependencies = [
 
 [[package]]
 name = "cw-library"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -1445,7 +1446,7 @@ dependencies = [
 
 [[package]]
 name = "cw-modelfiles"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "anyhow",
  "cw-core",
@@ -1460,7 +1461,7 @@ dependencies = [
 
 [[package]]
 name = "cw-nodes"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "cw-core",
  "rand 0.9.5",
@@ -1471,7 +1472,7 @@ dependencies = [
 
 [[package]]
 name = "cw-platform"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1493,7 +1494,7 @@ dependencies = [
 
 [[package]]
 name = "cw-pocket"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "anyhow",
  "half",
@@ -1513,7 +1514,7 @@ dependencies = [
 
 [[package]]
 name = "cw-prompt"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "chrono",
  "cw-core",
@@ -1527,7 +1528,7 @@ dependencies = [
 
 [[package]]
 name = "cw-provider"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -1551,7 +1552,7 @@ dependencies = [
 
 [[package]]
 name = "cw-sandbox"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "anyhow",
  "cw-core",
@@ -1566,7 +1567,7 @@ dependencies = [
 
 [[package]]
 name = "cw-search"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "anyhow",
  "cw-ccv4",
@@ -1578,7 +1579,7 @@ dependencies = [
 
 [[package]]
 name = "cw-store"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "anyhow",
  "cw-accounts",
@@ -1605,7 +1606,7 @@ dependencies = [
 
 [[package]]
 name = "cw-voice"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "anyhow",
  "cw-core",
@@ -1625,7 +1626,7 @@ dependencies = [
 
 [[package]]
 name = "cw-whisper"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "anyhow",
  "cw-core",
@@ -1918,7 +1919,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2173,7 +2174,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2876,6 +2877,12 @@ checksum = "6c49c37c09c17a53d937dfbb742eb3a961d65a994e6bcdcf37e7399d0cc8ab5e"
 dependencies = [
  "digest 0.10.7",
 ]
+
+[[package]]
+name = "html-escape"
+version = "0.2.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c9356095b4b41197bba32173600e1582792cda618f65d12f68e2e77d273413c5"
 
 [[package]]
 name = "html5ever"
@@ -3912,7 +3919,7 @@ dependencies = [
  "png 0.18.1",
  "serde",
  "thiserror 2.0.21",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4087,7 +4094,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4954,7 +4961,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ad9c5423459fa2f729b8d9235fab810aa29628b171467744fc86d21460ad70d"
 dependencies = [
  "anyhow",
- "itertools 0.13.0",
+ "itertools 0.14.0",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -5077,7 +5084,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5583,7 +5590,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5641,7 +5648,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -6252,7 +6259,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
 dependencies = [
  "libc",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7154,7 +7161,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7639,7 +7646,7 @@ dependencies = [
  "png 0.18.1",
  "serde",
  "thiserror 2.0.21",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7712,7 +7719,7 @@ checksum = "f2f6fb2847f6742cd76af783a2a2c49e9375d0a111c7bef6f71cd9e738c72d6e"
 dependencies = [
  "memoffset",
  "tempfile",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -8322,7 +8329,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -8343,7 +8350,7 @@ dependencies = [
  "objc2-foundation",
  "objc2-quartz-core",
  "raw-window-handle",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
  "windows-version",
 ]
 
@@ -8733,7 +8740,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d6f32a0ff4a9f6f01231eb2059cc85479330739333e0e58cadf03b6af2cca10"
 dependencies = [
  "cfg-if",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

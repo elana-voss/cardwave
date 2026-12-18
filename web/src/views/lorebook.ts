@@ -7,11 +7,11 @@
 //
 // The entry's column, saved part by part as it is left, is ../lorebook/lorebook-entry.ts's; the header's AI tools for the
 // whole lorebook are ../lorebook/lore-tools.ts's. A switch in the list is saved at once. The event `lorebook` (of one of
-// the library), `card` (of a card's own) and a drop of the server have it read anew (`refresh`): the column is drawn anew only where its
-// entry reads otherwise, and not while a field in it is written in (then when it is left). A reading older than
+// the library), `card` (of a card's own) and a drop of the server have it read anew (`refresh`): the column's parts show it in place, what is
+// in use kept; it is drawn anew only for another entry or none, not while in use (then when that ends). A reading older than
 // one taken is dropped (`reload`). What it decides without showing is ../lorebook/entry.ts.
 // The header: "Lorebook settings" (../lorebook/lorebook-dialog.ts), the AI tools, and of one of the library the star and
-// "…" (Archive, Export, Delete; deleted, the editor gives way to the list), of a card's own "…" with Copy to
+// "…" (Archive, Export, Delete; deleted, the editor gives way to the list, carrying the notice and its Undo), of a card's own "…" with Copy to
 // library, Move to library and Export (../card/lore-own.ts; moved, the editor gives way to the library's lorebook).
 import { changeLorebook, describeLorebook, exportLorebook, getLorebookEdit, type LoreOf } from "../api/client";
 import { setOff } from "../off";
@@ -27,9 +27,10 @@ import { lorebookAddress, ownLines } from "../card/lore-own";
 import { loreTools } from "../lorebook/lore-tools";
 import { libraryNames } from "../lorebook/known-by";
 import { aboutDialog } from "../lorebook/lorebook-dialog";
-import { address, current, drawEntry, saveEntry, under, type Book } from "../lorebook/lorebook-entry";
+import { address, current, drawEntry, drawIfChanged, saveEntry, under, type Book } from "../lorebook/lorebook-entry";
 import { wording } from "../language/language";
 import { cardTitle } from "../card-title";
+import { fitText } from "../text-fit";
 
 /** The editor's header and list, which its drawing reaches beside the entry's column. */
 interface Editor extends Book {
@@ -62,9 +63,7 @@ export function lorebookView(of: LoreOf): View {
   });
   // A change made elsewhere while a field was written in shows once it is left.
   b.column.addEventListener("focusout", (event) => {
-    if (b.column.contains(event.relatedTarget as Node | null)) return;
-    const given = current(b);
-    if (b.drawn !== undefined && (given && JSON.stringify(given)) !== b.drawn) requestAnimationFrame(() => drawEntry(b));
+    if (!b.column.contains(event.relatedTarget as Node | null)) requestAnimationFrame(() => void drawIfChanged(b));
   });
   return {
     node: b.node,
@@ -85,7 +84,7 @@ export function lorebookView(of: LoreOf): View {
 function editor(of: LoreOf): Editor {
   const base = lorebookAddress(of);
   const asked = { q: "" };
-  const name = el("a", { className: "cut here", href: base }, wording("page-lorebook"));
+  const name = fitText(el("a", { className: "here", href: base }, wording("page-lorebook")), { lines: 1 });
   const path = crumbs(name);
   const about = headButton(wording("lorebook-lorebook-settings"), "btn btn-quiet btn-fit", () => describe(b), "edit");
   setOff(about, wording("off-wait"));
@@ -176,10 +175,11 @@ async function reload(b: Editor): Promise<void> {
 /** The path: "Lorebooks / [name]", or of a card's own "Characters / [card] / [name] · this card's own". */
 function drawPath(b: Editor, read: LorebookEdit): void {
   const card = read.card;
+  // A card's own: its name and the grey "· this character's own" are one line cut with "…" (text-fit.ts), as the
+  // path's last step, which narrows on a phone (cardwave.css), not a step of their own that runs past its box.
   const path = card
-    ? crumbs([wording("page-characters"), "#/library"], el("a", { className: "cut", href: `#/library/${card.card_id}` }, cardTitle(card.title)), b.name)
-    : crumbs([wording("page-lorebooks"), "#/library/lorebooks"], b.name);
-  if (card) path.append(el("span", { className: "meta" }, wording("lorebook-this-cards-own")));
+    ? crumbs([wording("page-characters"), "#/library"], fitText(el("a", { href: `#/library/${card.card_id}` }, cardTitle(card.title)), { lines: 1 }), fitText(el("span", null, fitText(el("b", null, b.name), { lines: 1 }), fitText(el("span", { className: "meta" }, wording("lorebook-this-cards-own")), { lines: 1 })), { lines: 1 }))
+    : crumbs([wording("page-lorebooks"), "#/library/lorebooks"], fitText(el("b", null, b.name), { lines: 1 }));
   b.crumbs.replaceChildren(...path.childNodes);
 }
 
@@ -192,14 +192,14 @@ function entryLine(b: Editor, entry: EditEntry): HTMLElement {
     const set = await b.attempt(() => saveEntry(b, entry.reference, { enabled: on }), entry.label);
     if (!set) toggle.checked = entry.enabled;
   };
-  const link = el("a", { className: "entry-link ink-link item-text", href: address(b, entry.reference) }, el("span", { className: "entry-label item-label" }, entry.label), el("span", { className: "meta ellipsis" }, under(b, entry)));
+  const link = fitText(el("a", { className: "entry-link ink-link item-text", href: address(b, entry.reference) }, el("span", { className: "entry-label item-label" }, entry.label), fitText(el("span", { className: "meta" }, under(b, entry)), { lines: 1 })));
   link.dataset.reference = entry.reference;
   return panelLine(entry.reference, link, toggle);
 }
 
 /** The line of the new entry while it is named: "New entry", marked. */
 function newLine(b: Editor): HTMLElement {
-  const link = el("a", { className: "entry-link ink-link item-text", href: address(b, NEW) }, el("span", { className: "entry-label item-label" }, wording("lorebook-new-entry")));
+  const link = fitText(el("a", { className: "entry-link ink-link item-text", href: address(b, NEW) }, el("span", { className: "entry-label item-label" }, wording("lorebook-new-entry"))));
   link.dataset.reference = NEW;
   return panelLine(NEW, link, null);
 }
@@ -233,7 +233,7 @@ function show(b: Editor): void {
 
 /**
  * Reads the lorebook anew, after a change made in another window or after a drop: the list shows it as it reads
- * now, and so does the column where its entry reads otherwise, unless a field in it is written in.
+ * now, and so does the column where its entry reads otherwise, unless it is in use (`drawIfChanged`).
  */
 async function refresh(b: Editor): Promise<void> {
   await reload(b);
@@ -243,10 +243,7 @@ async function refresh(b: Editor): Promise<void> {
     b.notice.replaceChildren();
     return show(b);
   }
-  const given = current(b);
-  if ((given && JSON.stringify(given)) === b.drawn) return;
-  if (b.column.contains(document.activeElement)) return;
-  drawEntry(b);
+  return drawIfChanged(b);
 }
 
 /** `refresh`, with why it failed over the entry until a reading does not fail. */
@@ -275,11 +272,23 @@ function drawMarks(b: Editor, read: LorebookEdit): void {
     return;
   }
   const id = b.of.library;
+  /** The editor's address it left when moved to the Trash, which the notice's Undo goes back to. */
+  let left = "";
   const put = undoable(read.name, act, async (flags) => {
     await changeLorebook(id, flags);
-    // Moved to the Trash, it has no editor: the list of lorebooks is shown, where the notice's Undo is.
-    if (flags.trashed) location.hash = "#/library/lorebooks";
-    else await reload(b);
+    // Moved to the Trash, it has no editor: the list of lorebooks is shown, where the notice and its Undo go along.
+    if (flags.trashed) {
+      left = location.hash;
+      location.hash = "#/library/lorebooks";
+      return true;
+    }
+    if (left) {
+      location.hash = left;
+      left = "";
+      return false;
+    }
+    await reload(b);
+    return false;
   });
   b.marks.replaceChildren(tools, starButton(read, (favorite) => changeLorebook(id, { favorite }), act), menu(wording("lorebook-lorebook-menu"), [archiveLine(read.archived, put), exportLine, deleteLine(put)]));
 }

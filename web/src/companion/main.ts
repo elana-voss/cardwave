@@ -4,19 +4,13 @@
 // reply in a chat with the companion's card, once it stands again after the hand handled it, and now and then while
 // idle (react.ts), else it walks of its own (plan.ts, `wander`); it sleeps after `SLEEP_MS` unused.
 // A double-click opens the compact chat (chat.ts), a right-click its menu ("Sit still"), which the chat's More shows
-// too; its tooltip says both. The figure is the card's
-// and its chat's mode (`companionFigure`), else the base figure of Settings (`companion.figure`), as tall as its size
-// there says, a share of the window's height (`companion.size`, `sizeTo`), resized at once. All it is told
-// runs through `Companion` (live.ts), which tells the server what the figure does; a bubble shows what it says, drawn and coloured as the compact chat's. What
-// it says, and a reply in the compact chat no voice reads, moves its lips (lips.ts); a voice, its loudness.
-//
-// The desktop app shows the page in a see-through, always-on-top window over the work area (desktop/src/main.rs)
-// that lets clicks through: the program tells the cursor (`companionCursor`), the page answers whether it is on
-// the figure, chat or menu, or the hand holds it (`companion_over`). "Hide until tomorrow" keeps the day in the
-// settings and starts the page anew, showing nothing until midnight. The user's own CSS restyles it (own-css.ts);
-// its words are in the app's language, read again when the settings change (app-language.ts); the root's
-// `data-text-set` the message colours chosen in the main window (theme.ts).
-//
+// too; the browser's own menu shows nowhere (`withoutBrowserMenu`). The figure is the card's and its chat's mode
+// (`companionFigure`), else the base figure of Settings (`companion.figure`), as tall as `companion.size` says (`sizeTo`).
+// All it is told runs through `Companion` (live.ts), which tells the server what the figure does; a bubble shows what it
+// says, drawn and coloured as the compact chat's, and what it says moves its lips (lips.ts), a voice's loudness too.
+// The desktop app shows the page in a see-through, always-on-top window over the work area (desktop/src/main.rs); the
+// user's own CSS restyles it (own-css.ts), its words are the app's language (app-language.ts), the message colours
+// those chosen in the main window (theme.ts). "Hide until tomorrow" keeps the day in the settings (`untilTomorrow`).
 // Traps: a click outside the menu goes to another window, so the menu closes on `blur`. The page asks the server
 // as the window's account.
 import { changeCompanion, companionFigure, companionSaid, connectEvents, figureFileUrl, getSettings, planMoves } from "../api/client";
@@ -25,7 +19,7 @@ import type { Companion as CompanionSettings } from "../api/generated/Companion"
 import type { Occasion } from "../api/generated/Occasion";
 import type { BodyPart } from "../api/generated/BodyPart";
 import type { Figure as CardFigure } from "../api/generated/Figure";
-import { contextMenu, type MenuItem } from "../dialogs";
+import { contextMenu, withoutBrowserMenu, type MenuItem } from "../dialogs";
 import { desktop, inDesktop, nameWindow } from "../desktop";
 import logo from "../logo.png";
 import { Body, LONGEST_TICK, SIZE, beside, shaking, sizeTo, stateOf, throwOf, type Mood, type Sample } from "./body";
@@ -344,7 +338,8 @@ function handle(scene: Scene, use: () => void, touch: (part: BodyPart | null) =>
   return clicks;
 }
 
-/** Answers the desktop app whether the cursor is on what the window shows, told when that changes. */
+/** Answers the desktop app whether the cursor is on what the window shows (the figure, chat or menu, or the hand holds it:
+ * `companion_over`), told when that changes; the window lets clicks through, the program telling the cursor (`companionCursor`). */
 function answerCursor(scene: Scene): void {
   const { figure } = scene;
   const canvas = figure.canvas;
@@ -441,4 +436,5 @@ function untilTomorrow(): void {
   setTimeout(() => location.reload(), midnight.getTime() - Date.now());
 }
 
+withoutBrowserMenu();
 void start();

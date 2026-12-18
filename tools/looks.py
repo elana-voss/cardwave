@@ -5,7 +5,8 @@ Each look is carried over as it is, its fonts aside: written as the user's own C
 `data-theme="<id>"`. Its `:root` block becomes `:root:where([data-theme=…])`, as heavy as `:root`, and every other
 selector gets `:where(:root[data-theme=…])` before it, which weighs nothing: the looks stand last in the app's
 stylesheet and so win by order, as they did after it, and the user's own CSS, after them, still wins over them.
-Its base64 fonts are left out; the fontsource packages' files stand in (FONTS).
+Its base64 fonts are left out; the fontsource packages' files stand in (FONTS). A selector the app's own parts share
+gets them beside it (WIDENED), and `:not(:disabled)` also leaves out off.ts's greyed buttons (`aria-disabled`).
 
 The themes are web/src/theme.ts's `Theme`, their source: the looks are those but the system's, light and dark, and
 the line of web/public/early.js that lists them (`EARLY_LINE`) is written here too."""
@@ -29,6 +30,9 @@ FONTS = (
     ("Michroma", 400, "michroma"), ("Exo 2", 400, "exo-2"), ("Exo 2", 600, "exo-2"),
     ("Racing Sans One", 400, "racing-sans-one"), ("Yellowtail", 400, "yellowtail"),
 )
+# What the app marks as a look's own selector marks, where the look has no word for it: the card page's Fields list
+# marks its field as the left navigation marks its page (milestone 249).
+WIDENED = {":is(.nav, .nav-chat, .rail-ic)[aria-current=page]": (".field-link[aria-current]",)}
 HEAD = """/* The five looks of the theme menu (theme.ts), written by tools/looks.py from the page "Cardwave Themes"'s files: do
    not edit here. Each applies under the root's data-theme="<its id>" and sets its own colour scheme; none sets a size,
    so Compact works on each. Their selectors weigh what they did as the user's own CSS, which still wins over them.
@@ -65,7 +69,9 @@ def scoped(selectors: str, look: str) -> str:
             new = [where, f"{where} *"]
         else:
             assert not one.startswith((":root", "html")), one
-            new = [f"{where} {one}"]
+            # A button greyed by off.ts is aria-disabled, not disabled (milestone 191).
+            one = one.replace(":not(:disabled)", ":not(:disabled, [aria-disabled=true])")
+            new = [f"{where} {one}"] + [f"{where} {also}" for also in WIDENED.get(one, ())]
         out += [n for n in new if n not in out]
     return ", ".join(out)
 

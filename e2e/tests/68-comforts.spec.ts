@@ -188,14 +188,10 @@ test("what was typed and not saved comes back: the message field, a message bein
 
   const { id: cardId } = await card(request, "Tern Rock");
   await page.goto(`/#/library/${cardId}`);
-  const description = page.getByRole("region", { name: "Description" }).locator(".tb-body");
-  await description.click();
   sent = unsaved(page);
   await page.getByRole("textbox", { name: "Description", exact: true }).fill("A keeper of the light, unsaved.");
   await sent;
   await page.reload();
-  await expect(description.locator(".md")).toHaveText("A lighthouse keeper.");
-  await description.click();
   await expect(page.getByRole("textbox", { name: "Description", exact: true })).toHaveValue("A keeper of the light, unsaved.");
 
   // A save that fails leaves the words to come back.
@@ -205,7 +201,6 @@ test("what was typed and not saved comes back: the message field, a message bein
   await failed;
   await page.unroute("**/api/cards/*/edit");
   await page.reload();
-  await description.click();
   await expect(page.getByRole("textbox", { name: "Description", exact: true })).toHaveValue("A keeper of the light, unsaved.");
 });
 

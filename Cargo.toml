@@ -8,7 +8,7 @@ resolver = "3"
 members = ["server", "desktop", "crates/cw-core", "crates/cw-nodes", "crates/cw-platform", "crates/cw-faces", "crates/cw-whisper", "crates/cw-pocket", "crates/cw-prompt", "crates/cw-ccv4", "crates/cw-key", "crates/cw-accounts", "crates/cw-modelfiles", "crates/cw-provider", "crates/cw-search", "crates/cw-voice", "crates/cw-dictation", "crates/cw-library", "crates/cw-sandbox", "crates/cw-coding", "crates/cw-chat", "crates/cw-find", "crates/cw-store"]
 
 [workspace.package]
-version = "0.5.0"
+version = "0.5.1"
 edition = "2024"
 license = "UNLICENSED"
 publish = false
@@ -70,6 +70,8 @@ getrandom = "0.3"
 # AES-256-GCM (the password seal) and, from 223 2C, ML-DSA-87: cw-key alone. The features rustls already builds it with.
 aws-lc-rs = { version = "1.19", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }
 regex = "1"
+# HTML entities decoded where an imported card's HTML is removed (cw-ccv4 edit/html.rs).
+html-escape = "0.2"
 unicode-normalization = "0.1"
 # Lorebook keys are JavaScript regexes; this engine has their lookaround and backreferences.
 fancy-regex = "0.17"

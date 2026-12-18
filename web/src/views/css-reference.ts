@@ -8,6 +8,7 @@
 import { wording } from "../language/language";
 import { copyText, crumbs, el, group, noticeBox, oneAtATime, searchField, type View } from "../dom";
 import { isOwnCss } from "../settings/own-css";
+import { fitText } from "../text-fit";
 
 /** A variable with its value in the light theme and in the dark one, which are the same where it has one. */
 export interface Variable {
@@ -90,7 +91,7 @@ function rootRule(): string {
 const found = (all: Variable[], typed: string) => all.filter(({ name }) => name.includes(typed.trim().toLowerCase()));
 
 /** A line of a box: a name in mono over what it says. */
-const line = (name: string, about: string) => el("div", { className: "item" }, el("div", { className: "item-text" }, el("span", { className: "item-label mono" }, name), el("span", { className: "meta" }, about)));
+const line = (name: string, about: string) => el("div", { className: "item" }, fitText(el("div", { className: "item-text" }, el("span", { className: "item-label mono" }, name), el("span", { className: "meta" }, about))));
 
 export function cssReferenceView(): View {
   const all = variables(rootRule());
@@ -110,7 +111,7 @@ export function cssReferenceView(): View {
     const notice = noticeBox();
     const attempt = oneAtATime(notice);
     const copy = el("button", { type: "button", className: "btn btn-quiet btn-fit", ariaLabel: wording("cssref-copy-of", { title }), onclick: () => attempt(() => copyText(css, wording("cssref-copied"))) }, wording("cssref-copy"));
-    return el("div", { className: "flex f-col g-8" }, el("div", { className: "flex ai-c jc-sb" }, el("span", { className: "semi" }, title), copy), notice, el("pre", { className: "code mono" }, css));
+    return el("div", { className: "flex f-col g-8" }, el("div", { className: "flex ai-c jc-sb" }, el("span", { className: "semi" }, title), copy), notice, fitText(el("pre", { className: "code mono" }, css), { breaks: "keep" }));
   };
   const node = el(
     "section",

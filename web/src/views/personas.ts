@@ -17,6 +17,7 @@ import { deleteLine, undoable } from "../library/library-actions";
 import { type Asked, emptyLine, keyed, listScreen, readList } from "../library/list-screen";
 import { personaForm, type PersonaSave } from "../library/persona-form";
 import { wording } from "../language/language";
+import { fitText } from "../text-fit";
 
 /** What the list was last asked for. Kept while the app runs, so coming back shows the same list. */
 const asked: Asked = { q: "", show: "all" };
@@ -29,17 +30,17 @@ function personaRow(persona: Persona, lines: MenuItem[], edit: () => void): HTML
     "li",
     { className: "item row item-roomy ai-s card-row" },
     el("span", { className: "initial", ariaHidden: "true" }, persona.picture ? el("img", { src: persona.picture, alt: "" }) : initialOf(persona.name)),
-    el(
+    fitText(el(
       "div",
       { className: "item-text item-text-spaced" },
       el(
         "div",
         { className: "row-head flex ai-b g-8 wrap" },
-        el("span", { className: "row-title ttl" }, persona.name),
+        fitText(el("span", { className: "row-title ttl" }, persona.name), { lines: 1 }),
         persona.is_default && el("span", { className: "meta" }, wording("panel-persona-default")),
       ),
-      persona.description && el("p", { className: "excerpt two-lines" }, persona.description),
-    ),
+      persona.description && fitText(el("p", { className: "excerpt" }, persona.description), { lines: 2 }),
+    )),
     el(
       "div",
       { className: "flex ai-c g-4 f-none" },

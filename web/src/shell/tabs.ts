@@ -3,20 +3,23 @@
 // the tab in view's screen is in `#view` (main.ts's `drawn`) and its address in the address bar, the others' out of
 // the page. `go` shows an address in the tab in view, `open` in a new tab, `newTab` the start view; both show instead
 // the tab that already holds the page (`samePage`: a lorebook's entries are one page); a move to another tab is a step
-// of the browser's history, so Back shows the tab before. Ctrl+click and a middle-click on a link of the app open it
-// in a new tab, and in the desktop app Ctrl+T, Ctrl+W, Ctrl+Tab and Ctrl+Shift+Tab are the tabs' (`listen`). The tabs,
-// their titles and each one's scroll are kept in the browser per account (`restore`), each restored tab's screen made
-// when it is first shown. A screen names its tab by `titled` (dom.ts), else the tab is named after its page
-// (`pageOf`). `fit` says how wide the tabs are and how many show. Traps: a page out of the document loses its scroll,
-// so a tab that leaves view holds it (`held`); a page made anew at a start is drawn as its answers come, so its scroll
-// is put back by each part's key for a while, until the user moves it (`putBack`); a screen reads the address as it is
-// made, so it is made after the address is set (`draw`). When the language changes, every tab's screen is made anew,
-// with its scroll and what the user typed kept (`relanguage`, typed.ts).
-import { type View } from "../dom";
+// of the browser's history. Ctrl+click and a middle-click on a link open it in a new tab, and in the desktop app
+// Ctrl+T, Ctrl+W, Ctrl+Tab and Ctrl+Shift+Tab are the tabs' (`listen`). The tabs, their titles and scroll are kept
+// per account (`restore`), each screen made when first shown. A screen names its tab by `titled` (dom.ts), else the
+// tab is named after its page (`pageOf`). `fit` says how wide the tabs are and how many show. Traps: a page out of
+// the document loses its scroll, so a tab that leaves view holds it (`held`); a page made anew at a start is drawn as
+// its answers come, so its scroll is put back by each part's key until the user moves it (`putBack`); a screen reads
+// the address as it is made, so it is made after the address is set (`draw`). When the language changes, every tab's
+// screen is made anew, scroll and typed words kept (`relanguage`, typed.ts). Each tab keeps its last 50 pages
+// (trail.ts), which `travel` goes through (Alt+Left/Right, side buttons, the title bar's arrows), skipping a gone page
+// (`gone`) and showing the tab that holds a page another tab has (as `go`); presses in a row run in turn, the box in use is left first, Alt+arrow in a field on a Mac is the system's.
+import { type View, writtenIn } from "../dom";
 import { remember, remembered } from "../storage";
+import { letGo } from "../text-fit";
 import { inDesktop } from "../desktop";
 import type { IconName } from "../icons";
 import { pageAt } from "./pages";
+import { nearest, reaches, record, trailOf, type Trail } from "./trail";
 import { keyOf, partOf, PUT_BACK_MS, putTyped, type Typed, typedIn, watchTyping } from "./typed";
 
 /**
@@ -65,6 +68,8 @@ export interface Tab {
   scroll: Scroll[];
   /** What the user typed in its screen, put back when the screen is made anew in another language. */
   typed: Typed | null;
+  /** The pages it showed, for the title bar's back and forward arrows (trail.ts). */
+  trail: Trail;
 }
 
 /** What is kept of a tab for the next start. */
@@ -129,7 +134,7 @@ function putBack(node: HTMLElement, scroll: Scroll[], done: () => void): void {
 function tabOf(address: string, from?: Kept): Tab {
   const page = pageOf(address);
   const named = Boolean(from?.named);
-  return { address, view: null, title: named ? from!.title : page.title, named, picture: from?.picture ?? null, shape: page.shape, held: [], scroll: from?.scroll ?? [], typed: null };
+  return { address, view: null, title: named ? from!.title : page.title, named, picture: from?.picture ?? null, shape: page.shape, held: [], scroll: from?.scroll ?? [], typed: null, trail: trailOf(address) };
 }
 
 /**
@@ -151,6 +156,8 @@ export class Tabs {
     private readonly make: (address: string) => View,
     private readonly drawn: (tab: Tab) => void,
     private readonly alone = false,
+    /** Is the page at an address gone (moved to the Trash): back and forward skip it. */
+    private readonly gone: (address: string) => Promise<boolean> = async () => false,
   ) {
     watchTyping();
     if (alone) return;
@@ -203,11 +210,50 @@ export class Tabs {
     // A screen that shows the new address itself stays: a lorebook's editor from one entry to the next.
     if (now.view && (now.address !== address || heard) && now.view.moved?.()) {
       now.address = address;
+      record(now.trail, address);
       return this.told();
     }
-    drop(now);
-    Object.assign(now, tabOf(address), { view: null });
-    this.draw(now, false);
+    this.replace(now, address, true);
+  }
+
+  /** Is there a page before (`by` -1) or after (1) the one the tab in view shows. */
+  can(by: 1 | -1): boolean {
+    return reaches(this.shown.trail, by);
+  }
+
+  /** The travel under way and those after it, which run one after the other as each reads the trail the last left. */
+  private travelling: Promise<void> = Promise.resolve();
+
+  /** Shows the nearest page before or after, in the tab in view, skipping those gone; nothing where there is none. */
+  travel(by: 1 | -1): Promise<void> {
+    this.travelling = this.travelling.then(() => this.travelBy(by)).catch(() => undefined);
+    return this.travelling;
+  }
+
+  private async travelBy(by: 1 | -1): Promise<void> {
+    // A box being written in leaves first, which saves its words before its screen goes.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    const tab = this.shown;
+    const at = await nearest(tab.trail, by, this.gone);
+    if (tab !== this.shown || !this.list.includes(tab)) return this.told();
+    if (at < 0) return this.told();
+    const address = tab.trail.pages[at];
+    // A page another tab holds is shown there, as `go` does; this tab's pages stay where they were.
+    const holder = this.holding(address);
+    if (holder && holder !== tab) return this.go(address);
+    tab.trail.at = at;
+    // Going forward adds a step of the browser's history; going back takes the place of the one it leaves.
+    if (location.hash !== address) (by > 0 ? history.pushState : history.replaceState).call(history, null, "", address);
+    this.replace(tab, address, false);
+  }
+
+  /** Makes `tab`'s screen anew for `address`; `noted` puts it in the tab's pages. */
+  private replace(tab: Tab, address: string, noted: boolean): void {
+    const trail = tab.trail;
+    drop(tab);
+    Object.assign(tab, tabOf(address), { view: null, trail });
+    if (noted) record(trail, address);
+    this.draw(tab, false);
   }
 
   /** Shows `address` in a new tab; the tab that holds it, where one does, as it is where it is the page it shows. */
@@ -259,7 +305,10 @@ export class Tabs {
       if (holder) this.shown = holder;
       else Object.assign(this.shown, tabOf(asked));
     }
-    if (asked) this.shown.address = asked;
+    if (asked) {
+      this.shown.address = asked;
+      this.shown.trail = trailOf(asked);
+    }
     this.draw(this.shown, false);
   }
 
@@ -385,13 +434,21 @@ export class Tabs {
   }
 }
 
-/** A tab's screen is done with: it is told it was left, and what it drew no longer counts as in a tab (tools.ts). */
+/** A tab's screen is done with: it is told it was left, what it drew no longer counts as in a tab (tools.ts), and
+ *  its fitted fields and texts are let go (text-fit.ts `letGo`). */
 function drop(tab: Tab): void {
   tab.view?.left?.();
   tab.view?.node.removeAttribute("data-tab");
+  if (tab.view) letGo(tab.view.node);
 }
 
 /** The link of the app that an event is on: one whose address is a page of the app. */
+/** Whether Alt+arrow is the system's here: on a Mac it moves by a word in a field being written in. */
+export function movesWords(event: KeyboardEvent): boolean {
+  const mac = /^(Mac|iPhone|iPad)/.test((navigator as Navigator & { userAgentData?: { platform: string } }).userAgentData?.platform ?? navigator.platform);
+  return mac && writtenIn(event.target);
+}
+
 const linkOf = (event: MouseEvent) => (event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href^='#/']") : null);
 
 /**
@@ -412,6 +469,23 @@ function listen(tabs: Tabs): void {
   document.addEventListener("click", (event) => catching(event, event.button === 0 && (event.ctrlKey || event.metaKey) && ready()), true);
   document.addEventListener("auxclick", (event) => catching(event, event.button === 1 && ready()), true);
   document.addEventListener("mousedown", (event) => event.button === 1 && linkOf(event) && ready() && event.preventDefault(), true);
+  // Back and forward through the tab's pages: Alt+Left and Alt+Right, and the mouse's side buttons (3 and 4), whose own
+  // step of the browser's or webview's history is cancelled so they are handled once, on the button's release.
+  document.addEventListener("keydown", (event) => {
+    if (!ready() || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
+    if (movesWords(event)) return;
+    event.preventDefault();
+    void tabs.travel(event.key === "ArrowLeft" ? -1 : 1);
+  }, true);
+  const side = (event: MouseEvent) => (event.button === 3 || event.button === 4) && ready();
+  for (const type of ["mousedown", "mouseup", "auxclick"]) {
+    document.addEventListener(type, (event) => {
+      if (!side(event as MouseEvent)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (type === "mouseup") void tabs.travel((event as MouseEvent).button === 3 ? -1 : 1);
+    }, true);
+  }
   document.addEventListener("keydown", (event) => {
     if (!on() || !inDesktop() || !event.ctrlKey || event.altKey || event.metaKey) return;
     const key = event.key.toLowerCase();

@@ -17,6 +17,7 @@ import { announce, el, item, noticeBox, oneAtATime, reason, toast } from "../dom
 import { askFirst, dialog } from "../dialogs";
 import { desktop, inDesktop } from "../desktop";
 import { settingSwitch } from "./setting-lines";
+import { fitText } from "../text-fit";
 
 /** What the desktop app's check found: this version, and the newer one with its notes where there is one. */
 interface Checked {
@@ -89,7 +90,7 @@ function said(found: Checked): Said {
 /** Opens the window `what` says in `home`. */
 function showUpdate(home: HTMLElement, what: Said): HTMLDialogElement {
   const body = el("div", { className: "update-body dlg-body" }, ...what.lines.map((line, n) => el("p", { className: n ? "meta m0" : "m0" }, line)));
-  if (what.notes) body.append(el("p", { className: "m0" }, el("b", null, wording("update-whats-new"))), el("p", { className: "update-notes m0" }, what.notes));
+  if (what.notes) body.append(el("p", { className: "m0" }, el("b", null, wording("update-whats-new"))), fitText(el("p", { className: "update-notes m0" }, what.notes), { breaks: "keep" }));
   const plain = what.offers && !what.breaks;
   const close = el("button", { type: "button", className: plain ? "btn btn-secondary" : "primary btn btn-primary" }, what.offers ? wording("update-close") : wording("update-ok"));
   const foot = el("div", { className: "dfoot dialog-foot" }, close);

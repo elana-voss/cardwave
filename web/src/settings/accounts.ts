@@ -17,6 +17,7 @@ import { initialOf } from "../format";
 import { icon } from "../icons";
 import logo from "../logo.png";
 import { startForgotten, startScreen } from "./password";
+import { fitText } from "../text-fit";
 
 /** The most characters a name may have, as the server has it (`NAME_LIMIT` in `crates/cw-accounts/src/users.rs`). */
 export const NAME_LIMIT = 40;
@@ -145,7 +146,7 @@ export function signInScreen(accounts: AccountLine[]): HTMLElement {
     }
     if (accounts.length === 1) return picked(accounts[0]);
     const lines = accounts.map((line) =>
-      el("button", { type: "button", className: "item row w100 account-choice", onclick: () => picked(line) }, el("span", { className: "initial", ariaHidden: "true" }, initialOf(line.name)), el("span", { className: "item-text" }, el("span", { className: "item-label" }, line.name), line.local && el("span", { className: "meta" }, wording("account-this-computer"))), icon("right")),
+      el("button", { type: "button", className: "item row w100 account-choice", onclick: () => picked(line) }, el("span", { className: "initial", ariaHidden: "true" }, initialOf(line.name)), fitText(el("span", { className: "item-text" }, el("span", { className: "item-label" }, line.name), line.local && el("span", { className: "meta" }, wording("account-this-computer")))), icon("right")),
     );
     node.replaceChildren(el("div", { className: "start-column flex f-col ai-c g-20" }, picture(), el("h1", null, wording("account-choose")), el("div", { className: "group start-accounts" }, ...lines)));
     lines[0].focus();

@@ -1,15 +1,17 @@
 // The sweep of every screen (specs 98-sweep-<area>-<language>, each `sweepSpec` of an `AREAS` part, in English or
-// German; `openers` opens each part a screen's buttons open): `seed` makes one of everything, `addresses` names every screen of
-// web/src/main.ts by its address, `watch` notes each console error and failed request and `settle` waits for
-// the page's requests, `look` measures the page as it is: wider than the window, a control outside it, small text
-// under contrast 4.5 (WCAG's large text, 24 px or 18.66 px bold, is left out, as are disabled controls), and in
-// German an English text of en*.ftl (`english`), but in words marked another `lang`. `sweep` passes a screen through the widths and both themes.
+// German; `openers` opens each part a screen's buttons open): `seed` makes one of everything, `addresses` names every
+// screen of web/src/main.ts by its address, `watch` notes each console error and failed request and `settle` waits
+// for the page's requests, `look` measures the page as it is (`lookLayout`: overflow, edges, icons, contrast, English
+// in German; `lookPlaces`: a text past its box or over a sibling part, a field's words cut without "…"), and `sweep`
+// passes a screen through the widths and both themes.
 //
 // Traps: contrast is computed from the computed styles: the colours through a canvas (so oklch and color-mix are
-// read as drawn), the background the first opaque one up the tree, layers and opacity blended; text over a
-// picture or gradient is left out. A request the page cancels as it moves on (ERR_ABORTED, WebKit's "Load request cancelled") is no failure. The
-// event stream is never "pending". A menu closes when the window changes its size, so `sweep` opens it again. A test written here
-// has this file as `info.file`: test.ts keys a spec file's server by the title path.
+// read as drawn), the background the first opaque one up the tree, layers and opacity blended; text over a picture or
+// gradient is left out. A request the page cancels as it moves on (ERR_ABORTED, WebKit's "Load request cancelled") is
+// no failure. The event stream is never "pending". A menu closes when the window changes its size, so `sweep` opens
+// it again. A test written here has this file as `info.file`: test.ts keys a spec file's server by the title path.
+// The long sweep (98-sweep-long-<area>-<seed 248..251>, -german of seed 248, -look and -large, `SweepLook`): `seed`
+// writes long-text.ts's texts of the file's seed; SWEEP_SEED=<n> overrides it, SWEEP_OUT=<file> collects the findings.
 import { appendFileSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { APIRequestContext, Page, Request } from "@playwright/test";
@@ -17,12 +19,55 @@ import { composer, expect, menuItem, messages, test } from "./test";
 import { cardFile, pictureFile } from "./card";
 import { NOTHING, startFakeProvider, type FakeProvider } from "./fake-provider";
 import { chatWith, setImages, setSettings } from "./stored";
+import { longTexts, runSeed, type Texts } from "./long-text";
 
 export const WIDTHS = [1440, 960, 800, 390] as const;
+/** The long sweep's widths: also 1100 (a card's Fields panel open beside the page), the 600 px fold and the narrowest
+ * phone (docs/design.md, the 600 px and 320 px boards). */
+export const LONG_WIDTHS = [1440, 1100, 960, 800, 600, 390, 320] as const;
+/** The pages `look` measures each text's and control's place on (milestone 248): every sweep's, short and long. */
+const PLACES = new WeakSet<Page>();
 export type Scheme = "light" | "dark";
 
+/**
+ * A look the long sweep also runs in (milestone 248), its findings named by it: `widest-font` every screen in the
+ * theme whose fonts set a sample widest (`widestTheme`), `large-compact` at 390 and 320 px with the root's text at
+ * 24 px (Chrome's largest choice) and Compact on. One colour scheme each: a look of its own sets its colours.
+ */
+export type SweepLook = "widest-font" | "large-compact";
+const LARGE_TEXT = "24px";
+
+/** Of web/src/theme.ts's themes, the one whose body text and heading together draw a sample widest, measured on `page`. */
+async function widestTheme(page: Page): Promise<string> {
+  const source = readFileSync(resolve(import.meta.dirname, "../web/src/theme.ts"), "utf8");
+  const list = /export type Theme = ([^;]+);/.exec(source)?.[1].match(/"[\w-]+"/g)?.map((one) => one.slice(1, -1)) ?? [];
+  if (!list.length) throw new Error("no Theme list in web/src/theme.ts");
+  const widths = await page.evaluate(async (themes) => {
+    const root = document.documentElement;
+    const sample = "Wide Mmm Www 0123456789 The quick brown fox jumps over the lazy dog";
+    const body = document.body.appendChild(Object.assign(document.createElement("span"), { textContent: sample }));
+    const heading = document.body.appendChild(Object.assign(document.createElement("h1"), { textContent: sample }));
+    heading.style.display = "inline";
+    const out: [string, number][] = [];
+    for (const theme of themes) {
+      root.dataset.theme = theme;
+      await document.fonts.load(`16px ${getComputedStyle(body).fontFamily}`);
+      await document.fonts.load(`32px ${getComputedStyle(heading).fontFamily}`);
+      out.push([theme, body.getBoundingClientRect().width + heading.getBoundingClientRect().width]);
+    }
+    body.remove();
+    heading.remove();
+    return out;
+  }, list);
+  return widths.reduce((most, one) => (one[1] > most[1] ? one : most))[0];
+}
+
+/** The codes of the app's languages, by their .ftl files of the library (`en`, `pt-BR`, …). */
+export const languageCodes = (): string[] =>
+  readdirSync(resolve(import.meta.dirname, "../web/src/language")).flatMap((name) => /^([\w-]+)\.library\.ftl$/.exec(name)?.[1] ?? []);
+
 /** The single-line texts of a language's .ftl files (`en`, `de`) by their keys, an attribute's as `key.attribute`. */
-function ftl(code: string): Map<string, string> {
+export function ftl(code: string): Map<string, string> {
   const dir = resolve(import.meta.dirname, "../web/src/language");
   const all = new Map<string, string>();
   for (const file of readdirSync(dir).filter((name) => name.startsWith(`${code}.`) && name.endsWith(".ftl"))) {
@@ -81,13 +126,234 @@ export function watch(page: Page): { problems: string[]; settle: () => Promise<v
   return { problems, settle };
 }
 
-/** What is wrong with the page as it is now, a line each; `english` only in German. */
-export async function look(page: Page, english: string[] | null, part?: string): Promise<string[]> {
+/** A box on the page, as getBoundingClientRect gives it. */
+type Box = { left: number; right: number; top: number; bottom: number };
+
+/**
+ * The page's measures for `lookLayout` and `lookPlaces`, run in the page (`installKit` sets them on `window.sweepKit`):
+ * a page.evaluate callback reaches nothing of this file.
+ */
+function layoutKit() {
+  const W = innerWidth;
+  const H = innerHeight;
+  const CONTROLS = "button, a[href], input:not([type=hidden]), select, textarea, summary, [role=button], [role=tab], [role=switch], [role=menuitem]";
+  /** The parts `part` names, or the whole page, and what in them `selector` finds. */
+  const roots = (part: string | null) => (part ? [...document.querySelectorAll(part)] : [document.body]);
+  const all = (part: string | null, selector: string) => roots(part).flatMap((root) => [...root.querySelectorAll(selector)]);
+  const shown = (one: Element) => {
+    const r = one.getBoundingClientRect();
+    return r.width > 1 && r.height > 1 && getComputedStyle(one).visibility !== "hidden";
+  };
+  const name = (one: Element) => {
+    const cls = typeof one.className === "string" && one.className ? `.${one.className.trim().split(/\s+/).slice(0, 2).join(".")}` : "";
+    const words = (one.getAttribute("aria-label") || one.textContent || "").trim().replace(/\s+/g, " ").slice(0, 30);
+    return `${one.tagName.toLowerCase()}${cls}${words ? ` "${words}"` : ""}`;
+  };
+  /** Held by an ancestor that scrolls or clips that way and itself ends inside the window. */
+  const held = (one: Element, side: "overflowX" | "overflowY") => {
+    for (let up = one.parentElement; up && up !== document.body; up = up.parentElement) {
+      if (getComputedStyle(up)[side] === "visible") continue;
+      const r = up.getBoundingClientRect();
+      return side === "overflowX" ? r.right <= W + 1 && r.left >= -1 : r.bottom <= H + 1;
+    }
+    return false;
+  };
+  const union = (boxes: Box[]): Box => ({ left: Math.min(...boxes.map((b) => b.left)), right: Math.max(...boxes.map((b) => b.right)), top: Math.min(...boxes.map((b) => b.top)), bottom: Math.max(...boxes.map((b) => b.bottom)) });
+  const meet = (a: Box, b: Box): Box => ({ left: Math.max(a.left, b.left), right: Math.min(a.right, b.right), top: Math.max(a.top, b.top), bottom: Math.min(a.bottom, b.bottom) });
+  const tag = (one: Element) => `${one.tagName.toLowerCase()}${typeof one.className === "string" && one.className.trim() ? `.${one.className.trim().split(/\s+/).slice(0, 2).join(".")}` : ""}`;
+  const where = (one: Element) => {
+    const path = [tag(one)];
+    for (let up = one.parentElement; up && up !== document.body && path.length < 3; up = up.parentElement) if (typeof up.className === "string" && up.className.trim()) path.unshift(tag(up));
+    return path.join(" > ");
+  };
+  const FLOATS = "dialog[open], [role=menu], [role=listbox], [popover], [role=tooltip], .tip";
+  /** The layer a part lies in: its nearest float, sticky bar or box laid over the page; null for the page itself. */
+  const layer = (one: Element): Element | null => {
+    for (let up: Element | null = one; up && up !== document.body; up = up.parentElement) {
+      if (up.matches(FLOATS)) return up;
+      const style = getComputedStyle(up);
+      if (style.position === "sticky" || (/absolute|fixed/.test(style.position) && Number.parseInt(style.zIndex, 10) > 0)) return up;
+    }
+    return null;
+  };
+  const scrolls = (overflow: string) => overflow === "auto" || overflow === "scroll";
+  const dots = (one: Element) => /…|\\2026/.test(getComputedStyle(one, "::after").content) || /…/.test(getComputedStyle(one.parentElement ?? one, "::after").content);
+  /** Where a text's lines or a control's box leave their place, or null. */
+  const placed = (one: Element, b: Box, control: boolean): string | null => {
+    if (control && /absolute|fixed/.test(getComputedStyle(one).position)) return null;
+    for (let up: Element | null = control ? one.parentElement : one; up && up !== document.body; up = up.parentElement) {
+      const style = getComputedStyle(up);
+      if (style.display === "contents") continue;
+      const r = up.getBoundingClientRect();
+      const box = up === one ? "its own box" : where(up);
+      const side = Math.round(Math.max(r.left - b.left, b.right - r.right) - 2);
+      const down = Math.round(Math.max(r.top - b.top, b.bottom - r.bottom) - 3);
+      if (side > 0 && style.overflowX === "visible") return `runs past ${box} sideways by ${side} px`;
+      if (side > 0 && scrolls(style.overflowX) && !control && !up.closest("pre")) return `makes ${box} scroll sideways by ${side} px`;
+      if (side > 0 && !scrolls(style.overflowX) && style.textOverflow !== "ellipsis") return `cut sideways without "…" by ${box} by ${side} px`;
+      if (down > 0 && style.overflowY === "visible") return `runs past ${box} down by ${down} px`;
+      if (down > 0 && !scrolls(style.overflowY) && ["none", ""].includes(style.getPropertyValue("-webkit-line-clamp")) && !dots(up)) return `cut down without "…" by ${box} by ${down} px`;
+      if (style.overflowX !== "visible" || style.overflowY !== "visible" || /absolute|fixed/.test(style.position)) return null;
+    }
+    return null;
+  };
+  /** What of a box its clipping ancestors show. */
+  const seen = (one: Element, b: Box): Box => {
+    let left = b;
+    for (let up: Element | null = one; up && up !== document.body; up = up.parentElement) {
+      const style = getComputedStyle(up);
+      if (style.overflowX !== "visible" || style.overflowY !== "visible") left = meet(left, up.getBoundingClientRect());
+      if (/fixed/.test(style.position)) break;
+    }
+    return left;
+  };
+  /** The boxes of an element's own text's words: a line's last space hangs past its box under pre-wrap (a chat
+   * message, a cut field's copy), drawn as nothing, so it is never measured. */
+  const words = (one: Element): Box[] => [...one.childNodes].filter((node) => node.nodeType === 3 && node.textContent!.trim()).flatMap((node) => {
+    const runs = [...node.textContent!.matchAll(/\S+/g)];
+    return runs.flatMap((run) => {
+      const range = document.createRange();
+      range.setStart(node, run.index!);
+      range.setEnd(node, run.index! + run[0].length);
+      return [...range.getClientRects()];
+    });
+  }).filter((r) => r.width > 0.5 && r.height > 0.5);
+  return { W, H, CONTROLS, roots, all, shown, name, held, union, meet, where, layer, scrolls, dots, placed, seen, words };
+}
+type Kit = ReturnType<typeof layoutKit>;
+
+/** Sets `layoutKit`'s measures on the page as it is now (a page drawn anew has none). */
+async function installKit(page: Page): Promise<void> {
+  await page.evaluate(`window.sweepKit = (${layoutKit.toString()})(); 0`);
+}
+
+/**
+ * What is wrong with the page's layout as it is now, a line each: wider than the window, a control outside it, a
+ * dialog's text or control under 8 px from its edge, an icon off its label's line by over 1.5 px.
+ */
+async function lookLayout(page: Page, part?: string): Promise<string[]> {
+  await installKit(page);
+  const found = await page.evaluate((part) => {
+    const { W, H, CONTROLS, roots: rootsOf, all: allOf, shown, name, held } = (window as unknown as { sweepKit: Kit }).sweepKit;
+    const roots = rootsOf(part);
+    const all = (selector: string) => allOf(part, selector);
+    const found: string[] = [];
+    if (document.documentElement.scrollWidth > W) found.push(`page ${document.documentElement.scrollWidth} px wide`);
+    for (const one of all(CONTROLS)) {
+      if (!shown(one)) continue;
+      const r = one.getBoundingClientRect();
+      if (getComputedStyle(one).position === "fixed" && r.left >= W) continue;
+      const across = (r.right > W + 1 || r.left < -1) && !held(one, "overflowX");
+      const down = one.closest("dialog[open], [role=menu]") && r.bottom > H + 1 && !held(one, "overflowY");
+      if (across || down) found.push(`outside the window: ${name(one)} at ${Math.round(r.left)}..${Math.round(r.right)}, ${Math.round(r.bottom)}`);
+    }
+    // A dialog's text and controls keep off its edge (fix 10 of milestone 246): at least 8 px from its left and right sides.
+    for (const box of [...document.querySelectorAll("dialog[open]")].filter((one) => roots.some((root) => root === one || root.contains(one)))) {
+      const edge = box.getBoundingClientRect();
+      const words = (one: Element) => [...one.childNodes].some((node) => node.nodeType === 3 && node.textContent!.trim());
+      for (const one of box.querySelectorAll(`${CONTROLS}, *`)) {
+        if (!shown(one) || one.closest(".sr, .visually-hidden") || (!one.matches(CONTROLS) && !words(one))) continue;
+        // What is drawn: a text cut by a box that clips it (`.pic-chat`'s "…") ends at that box's side.
+        const r = one.getBoundingClientRect();
+        let [left, right] = [r.left, r.right];
+        for (let up = one.parentElement; up && up !== box; up = up.parentElement) {
+          const s = getComputedStyle(up);
+          if (s.overflowX === "visible" || s.textOverflow !== "ellipsis") continue;
+          const u = up.getBoundingClientRect();
+          [left, right] = [Math.max(left, u.left), Math.min(right, u.right)];
+        }
+        if (left - edge.left < 8 || edge.right - right < 8) found.push(`touches its dialog's edge: ${name(one)} at ${Math.round(left - edge.left)}..${Math.round(edge.right - right)}`);
+      }
+    }
+    // An icon beside a label is centred on the label's line (fix 11 of milestone 246): the icon box's middle within 1.5 px of the text's.
+    for (const one of document.querySelectorAll("button, a, [role=button], .textbtn")) {
+      if (!shown(one) || !roots.some((root) => root === one || root.contains(one))) continue;
+      const mark = [...one.children].find((part) => part.tagName.toLowerCase() === "svg");
+      const word = [...one.childNodes].find((node) => node.nodeType === 3 && node.textContent!.trim());
+      if (!mark || !word) continue;
+      const text = document.createRange();
+      text.selectNodeContents(word);
+      const t = text.getBoundingClientRect();
+      const m = mark.getBoundingClientRect();
+      if (Math.abs((m.top + m.bottom) / 2 - (t.top + t.bottom) / 2) > 1.5) found.push(`icon not centred on its label: ${name(one)} off by ${Math.round(((m.top + m.bottom) - (t.top + t.bottom)) * 5) / 10}`);
+    }
+    return found;
+  }, part ?? null);
+  return [...new Set([...found, ...(PLACES.has(page) ? await lookPlaces(page, part) : [])])];
+}
+
+/**
+ * A text and a control stay in their place (milestone 248, on the pages `PLACES` holds): each text node's
+ * lines (Range.getClientRects) and each control's box end inside their own element and every box it sits in, up to
+ * the first that scrolls or is placed apart (absolute, fixed); a control itself placed apart (a tile's corner ×, a
+ * slider's 44 px reach over its track) is placed on purpose, only what it lies over counts. A box that clips (overflow hidden or clip) may cut
+ * them only when it cuts with "…" (text-overflow: ellipsis sideways, line-clamp down); a box that scrolls may hold
+ * a text past its edge down, never sideways (a `pre` may; controls may, a row of them scrolls). A field's words
+ * wider or taller than it is, while not written in, are cut with "…" (text-overflow, or a "…" its box adds by
+ * ::after) or scroll. No text or control lies over another that is neither its ancestor nor its descendant, each
+ * cut to what its clipping boxes show (a text's own box among them); pictures drop out, and an open menu, popover,
+ * dialog or tip, a sticky bar, and a box laid over the page (absolute or fixed with a z-index above 0, as the chat's
+ * panel as a sheet under 960 px) is a layer, compared only within itself; an empty button placed absolute or fixed
+ * (a cover that picks, as `.pic-choose`) is no part. Hover-only tools (opacity 0) count as shown. Glyphs may stand
+ * 3 px above or below their box, so a field's words cut down by up to 3 px (an input's line within its height)
+ * pass; a box may stand 2 px past a side (the Fields list's mark lies over its rail).
+ * A finding names the place as `tag.class` of the part and its two nearest ancestors with a class, no words.
+ */
+async function lookPlaces(page: Page, part?: string): Promise<string[]> {
+  return page.evaluate((part) => {
+    const { CONTROLS, all: allOf, shown, union, meet, where, layer, scrolls, dots, placed, seen, words } = (window as unknown as { sweepKit: Kit }).sweepKit;
+    const all = (selector: string) => allOf(part, selector);
+    const found: string[] = [];
+    const parts: { one: Element; lines: Box[]; all: Box; layer: Element | null }[] = [];
+    for (const one of all("*")) {
+      if (!shown(one) || one.closest("svg, .sr, .visually-hidden, [aria-hidden=true]")) continue;
+      const control = one.matches(CONTROLS) && !one.matches("input[type=checkbox], input[type=radio]");
+      const lines = control ? [one.getBoundingClientRect()] : words(one);
+      if (!lines.length) continue;
+      const wrong = placed(one, union(lines), control);
+      if (wrong) found.push(`out of its place: ${where(one)} ${wrong}`);
+      if (one.matches("input:not([type]), input[type=text], input[type=search], input[type=url], input[type=email], textarea") && document.activeElement !== one) {
+        // A cut field (text-fit.ts's `.fit-box`) not written in shows its copy, clamped with "…", over its own
+        // words drawn transparent: the words seen are the copy's, so the copy is what is measured. Sideways, the copy's
+        // words themselves (`words`): its scrollWidth, or a range over all its text, runs a few px past its box by the
+        // clamp's "…" or a line's hanging space while every word is inside.
+        const copy = one.parentElement?.matches(".fit-box") ? one.parentElement.querySelector<HTMLElement>(":scope > .fit-copy") : null;
+        const field = copy && getComputedStyle(copy).visibility === "visible" ? copy : (one as HTMLElement);
+        const style = getComputedStyle(field);
+        const past = (node: HTMLElement) => {
+          const box = node.getBoundingClientRect();
+          return Math.max(0, ...words(node).map((r) => Math.max(r.right - box.right, box.left - r.left)));
+        };
+        const side = Math.round(field === copy ? past(copy) : field.scrollWidth - field.clientWidth);
+        const down = Math.round(field.scrollHeight - field.clientHeight);
+        const clamped = style.webkitLineClamp !== "none" && style.webkitLineClamp !== "";
+        if (side > 1 && !scrolls(style.overflowX) && style.textOverflow !== "ellipsis") found.push(`out of its place: ${where(one)} its words cut sideways without "…" by ${side} px`);
+        if (down > 3 && !scrolls(style.overflowY) && !clamped && !dots(field)) found.push(`out of its place: ${where(one)} its words cut down without "…" by ${down} px`);
+      }
+      if (one.matches("img, video, canvas")) continue;
+      if (control && one.matches("button, [role=button]") && !one.childElementCount && !one.textContent!.trim() && /absolute|fixed/.test(getComputedStyle(one).position)) continue;
+      const kept = lines.map((line) => seen(one, line)).filter((line) => line.right - line.left > 2 && line.bottom - line.top > 2);
+      if (kept.length) parts.push({ one, lines: kept, all: union(kept), layer: layer(one) });
+    }
+    for (let a = 0; a < parts.length; a++) {
+      for (let b = a + 1; b < parts.length; b++) {
+        const [one, other] = [parts[a], parts[b]];
+        const both = meet(one.all, other.all);
+        if (both.right - both.left <= 2 || both.bottom - both.top <= 2 || one.layer !== other.layer) continue;
+        if (one.one.contains(other.one) || other.one.contains(one.one)) continue;
+        const over = one.lines.flatMap((m) => other.lines.map((t) => meet(m, t))).find((m) => m.right - m.left > 2 && m.bottom - m.top > 2);
+        if (over) found.push(`over another part: ${where(one.one)} and ${where(other.one)} by ${Math.round(over.right - over.left)}x${Math.round(over.bottom - over.top)} px`);
+      }
+    }
+    return [...new Set(found)];
+  }, part ?? null);
+}
+
+/** What `look` finds in the words: English in German, and contrast under 4.5. */
+async function lookText(page: Page, english: string[] | null, part?: string): Promise<string[]> {
   return page.evaluate(([english, part]) => {
     const roots = part ? [...document.querySelectorAll(part)] : [document.body];
     const all = (selector: string) => roots.flatMap((root) => [...root.querySelectorAll(selector)]);
-    const W = innerWidth;
-    const H = innerHeight;
     const found: string[] = [];
     const shown = (one: Element) => {
       const r = one.getBoundingClientRect();
@@ -98,25 +364,6 @@ export async function look(page: Page, english: string[] | null, part?: string):
       const words = (one.getAttribute("aria-label") || one.textContent || "").trim().replace(/\s+/g, " ").slice(0, 30);
       return `${one.tagName.toLowerCase()}${cls}${words ? ` "${words}"` : ""}`;
     };
-    /** Held by an ancestor that scrolls or clips that way and itself ends inside the window. */
-    const held = (one: Element, side: "overflowX" | "overflowY") => {
-      for (let up = one.parentElement; up && up !== document.body; up = up.parentElement) {
-        if (getComputedStyle(up)[side] === "visible") continue;
-        const r = up.getBoundingClientRect();
-        return side === "overflowX" ? r.right <= W + 1 && r.left >= -1 : r.bottom <= H + 1;
-      }
-      return false;
-    };
-    if (document.documentElement.scrollWidth > W) found.push(`page ${document.documentElement.scrollWidth} px wide`);
-    const CONTROLS = "button, a[href], input:not([type=hidden]), select, textarea, summary, [role=button], [role=tab], [role=switch], [role=menuitem]";
-    for (const one of all(CONTROLS)) {
-      if (!shown(one)) continue;
-      const r = one.getBoundingClientRect();
-      if (getComputedStyle(one).position === "fixed" && r.left >= W) continue;
-      const across = (r.right > W + 1 || r.left < -1) && !held(one, "overflowX");
-      const down = one.closest("dialog[open], [role=menu]") && r.bottom > H + 1 && !held(one, "overflowY");
-      if (across || down) found.push(`outside the window: ${name(one)} at ${Math.round(r.left)}..${Math.round(r.right)}, ${Math.round(r.bottom)}`);
-    }
     const paint = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
     const rgba = (colour: string) => {
       paint.clearRect(0, 0, 1, 1);
@@ -178,38 +425,77 @@ export async function look(page: Page, english: string[] | null, part?: string):
   }, [english, part ?? null] as const);
 }
 
+/**
+ * What is wrong with the page's layout and words: `lookLayout`'s and, on PLACES pages, `lookPlaces`' findings; small
+ * text under contrast 4.5 (WCAG's large text, 24 px or 18.66 px bold, is left out, as are disabled controls), and in
+ * German an English text of en*.ftl (`english`), but in words marked another `lang`.
+ */
+export async function look(page: Page, english: string[] | null, part?: string): Promise<string[]> {
+  return [...new Set([...(await lookLayout(page, part)), ...(await lookText(page, english, part))])];
+}
+
 /** The ids `seed` made, for `addresses`. */
 export interface Seeded { card: number; chat: number; plain: number; lorebook: number; entry: string; prompt: number }
 
 /**
  * One of everything: a card with its lorebook and its chat, which has a memory (18 messages and one reply the helper remembers
  * from), a document attached and a tool the model wrote; two archived chats with more pictures than its page's row holds; a chat without a character, a lorebook with an entry
- * and a persona. The provider is stored first, so no screen leads to first run.
+ * and a persona. The provider is stored first, so no screen leads to first run; with `long` it is named long.
  */
-export async function seed(page: Page, request: APIRequestContext, api: FakeProvider): Promise<Seeded> {
+export async function seed(page: Page, request: APIRequestContext, api: FakeProvider, long?: Texts): Promise<Seeded> {
+  // Each text a user writes or a card brings: as it is, or long (`long`, the long sweep's texts) after its short words.
+  const t = (short: string, most?: number) => (long ? long(short, most) : short);
   const ok = async (response: Promise<{ status(): number; json(): Promise<any>; text(): Promise<string> }>) => {
     const done = await response;
     expect(done.status(), await done.text()).toBeLessThan(300);
     return done.json().catch(() => null);
   };
   await ok(request.put("/api/provider", { data: { base_url: api.url, model: "tide-1", api_key: "sk-test", sampling: {} } }));
-  api.models(["tide-1", "tide-2"]);
-  const mira = await ok(request.post("/api/cards", { data: cardFile({ name: "Mira", first_mes: "The lamp is lit.", character_book: { name: "Lighthouse", entries: [{ keys: ["lamp"], content: "The lamp burns oil.", enabled: true, insertion_order: 0, id: 0 }] } }) }));
-  const chat = (await ok(request.post("/api/chats", { data: { characters: [{ version_id: mira.version_id, character: "mira" }] } }))).chat.id;
+  if (long) {
+    // The provider's name, as its row and the model pickers show it.
+    const [first] = (await ok(request.get("/api/provider-list"))).providers as { id: number }[];
+    await ok(request.patch(`/api/provider-list/${first.id}`, { data: { base_url: api.url, name: t("Tide", 60) } }));
+  }
+  api.models(["tide-1", long ? t("tide-2", 200) : "tide-2"]);
+  const texts = long ? {
+    description: t("Mira keeps the light."), personality: t("Calm."), scenario: t("A storm."), mes_example: t("<START>\n{{char}}: The lamp."),
+    creator_notes: t("Notes."), system_prompt: t("Stay in the story."), post_history_instructions: t("Be brief."), creator: t("Ana"),
+    character_version: t("1", 60), alternate_greetings: [t("The sea is calm.")], tags: [t("coast", 80), t("lamp", 80), t("night", 80)],
+  } : {};
+  const mira = await ok(request.post("/api/cards", { data: cardFile({ name: t("Mira", 200), first_mes: t("The lamp is lit."), ...texts, character_book: { name: t("Lighthouse", 64), entries: [{ name: long ? t("Lamp", 64) : undefined, keys: [t("lamp", 64)], content: t("The lamp burns oil."), enabled: true, insertion_order: 0, id: 0 }] } }) }));
+  const chat = await chatWith(request, mira.card_id);
+  if (long) {
+    await ok(request.put(`/api/chats/${chat}/title`, { data: { title: t("Mira", 100) } }));
+    await ok(request.put("/api/account", { data: { name: t("Ada", 40) } }));
+    // A summary is only edited on a described card: the fake worker answers the classifier, the writer and the needs.
+    const classified = { verdict: "classified", characters: [{ name: "Mira", gender: "female", age: "adult" }], pairing: "unspecified", engine: "comfort", multi_mode: false, per_greeting: [], frame: "neighbor", frame_display: "neighbor", rating: "sfw", content_flags: [], archetype: ["keeper"], mechanism: "keeps the light" };
+    api.next([JSON.stringify(classified)]);
+    api.next([JSON.stringify({ title: t("The Keeper", 100), logline: t("She keeps the light."), summary: t("Mira keeps a lighthouse.") })]);
+    api.next([JSON.stringify({ verdict: "classified", needs: [{ need: "keep_company", quote: "", level: 0 }] })]);
+    await ok(request.post("/api/describe"));
+    await expect.poll(async () => (await (await request.get(`/api/cards/${mira.card_id}`)).json()).summary, { timeout: 20_000 }).toBeTruthy();
+    await ok(request.put(`/api/cards/${mira.card_id}/summary`, { data: { summary: t("A keeper of a lighthouse.") } }));
+    const edit = await ok(request.get(`/api/cards/${mira.card_id}/edit`));
+    // The modes' names are the user's words: never an English text of the app's (en*.ftl's "Roleplay"), which the
+    // German sweep's English check would take for an untranslated label when the seed keeps the short text.
+    await ok(request.put(`/api/cards/${mira.card_id}/edit`, { data: { ...edit, modes: [t("Lamp watch", 80), t("Sea guide", 80)] } }));
+    await setSettings(request, { plain_prompt: t("Answer plainly."), tools: { excluded_names: t("shell", 400) } });
+    await ok(request.post("/api/presets", { data: { name: t("Calm", 60) } }));
+  }
   const plain = (await ok(request.post("/api/chats", { data: { characters: [] } }))).chat.id;
-  const lorebook = (await ok(request.post("/api/lorebooks/new", { data: { name: "Harbour Lore" } }))).id;
-  const entry = (await ok(request.post(`/api/lorebooks/${lorebook}/entries`, { data: { name: "Gulls", keywords: ["birds"], content: "They steal chips." } }))).reference;
-  await ok(request.post("/api/personas", { data: { name: "Ada", description: "A keeper of the light." } }));
-  for (let n = 2; n <= 18; n++) await ok(request.post(`/api/chats/${chat}/messages`, { data: { content: `Message ${n}.` } }));
+  const lorebook = (await ok(request.post("/api/lorebooks/new", { data: { name: t("Harbour Lore", 64) } }))).id;
+  const entry = (await ok(request.post(`/api/lorebooks/${lorebook}/entries`, { data: { name: t("Gulls", 64), keywords: [t("birds", 64)], content: t("They steal chips.") } }))).reference;
+  await ok(request.post("/api/personas", { data: { name: t("Ada", 64), description: t("A keeper of the light.") } }));
+  for (let n = 2; n <= 18; n++) await ok(request.post(`/api/chats/${chat}/messages`, { data: { content: t(`Message ${n}.`) } }));
   await ok(request.put(`/api/chats/${chat}/reply`, { data: { reply_length: 350, code_mode: true } }));
 
   await page.goto(`/#/chats/${chat}`);
   const field = composer(page);
-  api.remembers("PRESENT: Mira, User\nFACTS:\nuser | sister | The user's sister is called Ana. | personal | Mira | current\nEVENTS:");
-  api.calls("make_tool", { name: "word_count", description: "Counts the words of a text.", parameters: { type: "object", properties: { text: { type: "string" } } }, code: "export default function word_count({ text }) {\n  return text.trim().split(/\\s+/).length;\n}" });
+  api.remembers(`PRESENT: Mira, User\nFACTS:\nuser | sister | ${t("The user's sister is called Ana.", 400)} | personal | Mira | current\nEVENTS:`);
+  api.calls("make_tool", { name: "word_count", description: t("Counts the words of a text.", 300), parameters: { type: "object", properties: { text: { type: "string" } } }, code: "export default function word_count({ text }) {\n  return text.trim().split(/\\s+/).length;\n}" });
   api.calls("word_count", { text: "the lamp is lit" });
-  api.next(["It has four words."]);
-  await field.fill("My sister Ana comes tonight. How many words are in “the lamp is lit”?");
+  api.next([long ? long("It has four words.") : "It has four words."]);
+  await field.fill(t("My sister Ana comes tonight. How many words are in “the lamp is lit”?"));
   await field.press("Enter");
   await page.locator(".tool-ask").getByRole("button", { name: "Allow" }).click();
   await expect(messages(page).last()).toContainText("It has four words.");
@@ -218,7 +504,7 @@ export async function seed(page: Page, request: APIRequestContext, api: FakeProv
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: "Attach, or let the AI write" }).click();
   await menuItem(page, "Attach picture or document").click();
-  await (await chooser).setFiles({ name: "Coast notes.txt", mimeType: "text/plain", buffer: Buffer.from("The tide turns at nine.") });
+  await (await chooser).setFiles({ name: `${t("Coast notes", 190)}.txt`, mimeType: "text/plain", buffer: Buffer.from("The tide turns at nine.") });
   await expect.poll(async () => JSON.stringify(await (await request.get("/api/documents")).json())).toContain("Coast notes");
   // Archived, and drawn at a provider deleted after, so no other screen changes.
   await ok(setImages(request, { model: "gpt-image-1", base_url: api.url, api_key: "sk-images" }));
@@ -233,7 +519,12 @@ export async function seed(page: Page, request: APIRequestContext, api: FakeProv
   }
   const offered = (await ok(request.get("/api/provider-list"))).providers as { id: number }[];
   await ok(request.delete(`/api/provider-list/${Math.max(...offered.map(({ id }) => id))}`));
-  const prompt = (await ok(request.post("/api/prompt-presets", { data: { name: "Story" } }))).id as number;
+  const prompt = (await ok(request.post("/api/prompt-presets", { data: { name: t("Story", 60) } }))).id as number;
+  if (long) {
+    const preset = await ok(request.post(`/api/prompt-presets/${prompt}/entries`, { data: { name: t("Scene", 100) } }));
+    const added = (preset.entries as { id: number; name: string }[]).find(({ name }) => name.startsWith("Scene"))!;
+    await ok(request.patch(`/api/prompt-presets/${prompt}/entries/${added.id}`, { data: { entry: { ...added, text: t("Set the scene in the lighthouse.") } } }));
+  }
   return { card: mira.card_id, chat, plain, lorebook, entry, prompt };
 }
 
@@ -280,15 +571,16 @@ export const addresses = (ids: Seeded): Record<string, string> => ({
  * A coding task needs a team run, which no test has, so the page is answered one task (as spec 53 does): two
  * steps done, the verdict and one changed file.
  */
-export async function taskRoute(page: Page, chat: number): Promise<void> {
+export async function taskRoute(page: Page, chat: number, long?: Texts): Promise<void> {
+  const t = (short: string, most?: number) => (long ? long(short, most) : short);
   const at = "2026-11-16T10:00:00Z";
   const step = (id: number, who: object, what: object, detail: object) => ({ id, who, what, detail, state: "done", output: [], files: [], checkpoint: null, undone: false, started_at: at, ended_at: at });
   const task = {
-    id: 7, chat_id: chat, chat_title: "Mira", message_id: 3, goal: "Add an export of chats as Markdown", folder: "C:\Projects\harbour",
+    id: 7, chat_id: chat, chat_title: t("Mira", 100), message_id: 3, goal: t("Add an export of chats as Markdown"), folder: t("C:\Projects\harbour", 260),
     crew: { team: "balanced", workers: 1, audit: "end", planner_model: "tide-1", worker_model: "tide-1", auditor_model: "tide-1", permissions: { read: "allow", write: "allow", commands: "ask", install: "ask", web: "never" } },
-    state: "done", planned: 1, verdict: { passed: true, tests_passed: 4, tests_total: 4, failures: [], notes: "" }, error: null, started_at: at, ended_at: at,
+    state: "done", planned: 1, verdict: { passed: true, tests_passed: 4, tests_total: 4, failures: [], notes: t("") }, error: null, started_at: at, ended_at: at,
     steps: [step(1, { role: "planner" }, { code: "planned", steps: 1 }, { code: "show_plan" }), step(2, { role: "auditor" }, { code: "verdict", passed: true, tests_passed: 4, tests_total: 4 }, { code: "none" })],
-    files: [{ path: "src/export/markdown.ts", added: 24, removed: 0, diff: "" }],
+    files: [{ path: t("src/export/markdown.ts", 260), added: 24, removed: 0, diff: "" }],
     ask: null,
   };
   await page.route("**/api/coding/tasks/7", (route) => route.fulfill({ json: task }));
@@ -429,16 +721,26 @@ export const AREAS = {
  * that window is swept with the screen, the list's buttons are under "chats". A picture is attached only to a screen
  * with a finding. Debug: SWEEP_ONLY=<names,> sweeps only those; SWEEP_OUT=<file> writes the findings (and in
  * `<file>.tried` the buttons whose parts each screen opened, those DENY names and those that opened nothing) instead of failing.
+ * With a `long` seed every text `seed` writes is long (e2e/long-text.ts) of that seed (SWEEP_SEED overrides it), and a
+ * failure names the seed to run it again.
  */
-export function sweepSpec(names: readonly string[], german: boolean): void {
+export function sweepSpec(names: readonly string[], german: boolean, longSeed?: number, look?: SweepLook): void {
   test.describe.configure({ mode: "serial" });
   let api: FakeProvider;
   let ids: Seeded;
+  const long = longSeed !== undefined;
+  const seedNo = runSeed(longSeed);
+  const said = long ? `long texts of SWEEP_SEED=${seedNo}${look ? `, look ${look}` : ""}` : undefined;
   const texts = german ? Array.from(english()) : null;
+  let theme = "";
   test.beforeAll(async ({ browser, request }) => {
     api = await startFakeProvider();
     const page = await browser.newPage();
-    ids = await seed(page, request, api);
+    ids = await seed(page, request, api, long ? longTexts(seedNo) : undefined);
+    if (look === "widest-font") {
+      await page.goto("/");
+      theme = await widestTheme(page);
+    }
     await page.close();
     if (german) await setSettings(request, { app_language: "de" });
   });
@@ -455,20 +757,32 @@ export function sweepSpec(names: readonly string[], german: boolean): void {
     if (only && !only.includes(name)) continue;
     test(`the screen ${name}`, async ({ page }, info) => {
       const { problems, settle } = watch(page);
-      await taskRoute(page, ids.chat);
+      PLACES.add(page);
+      const widths = look === "large-compact" ? ([390, 320] as const) : long ? LONG_WIDTHS : WIDTHS;
+      const schemes: readonly Scheme[] = look ? ["light"] : ["light", "dark"];
+      if (look) await page.addInitScript(([theme, size]) => {
+        if (theme) localStorage.setItem("theme", theme);
+        if (!size) return;
+        localStorage.setItem("density", "compact");
+        // The script runs before the root exists: the text size is set as soon as it does.
+        const sized = () => document.documentElement && (document.documentElement.style.fontSize = size);
+        if (!sized()) new MutationObserver((_, watcher) => sized() && watcher.disconnect()).observe(document, { childList: true });
+      }, [theme, look === "large-compact" ? LARGE_TEXT : ""] as const);
+      await taskRoute(page, ids.chat, long ? longTexts(seedNo + 1) : undefined);
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto(addresses(ids)[name]);
       await settle();
-      const screen = await sweep(page, settle, texts, WIDTHS, ["light", "dark"]);
-      const opened = name === "companion" ? { found: [], tried: [], denied: [], rest: [] } : await openers(page, settle, addresses(ids)[name], texts, WIDTHS, ["light", "dark"], name === "chats");
+      const screen = await sweep(page, settle, texts, widths, schemes);
+      const opened = name === "companion" ? { found: [], tried: [], denied: [], rest: [] } : await openers(page, settle, addresses(ids)[name], texts, widths, schemes, name === "chats");
       const found = [...screen.found, ...opened.found];
       const picture = screen.picture ?? ("picture" in opened ? opened.picture : undefined);
       if (picture) await info.attach(name, { body: picture, contentType: "image/png" });
-      if (out) appendFileSync(`${out}.tried`, `${german ? "de " : ""}${name}: ${opened.tried.length} ${JSON.stringify(opened.tried)} denied ${JSON.stringify(opened.denied)} opened nothing ${JSON.stringify(opened.rest)}
+      const named = `${german ? "de " : ""}${look ? `${look === "widest-font" ? theme : look} ` : ""}${name}`;
+      if (out) appendFileSync(`${out}.tried`, `${named}: ${opened.tried.length} ${JSON.stringify(opened.tried)} denied ${JSON.stringify(opened.denied)} opened nothing ${JSON.stringify(opened.rest)}
 `);
-      if (out) appendFileSync(out, [...problems, ...found].map((line) => `${german ? "de " : ""}${name}: ${line}
+      if (out) appendFileSync(out, [...problems, ...found].map((line) => `${named}: ${line}
 `).join(""));
-      else expect([...problems, ...found]).toEqual([]);
+      else expect([...problems, ...found], said).toEqual([]);
     });
   }
 }

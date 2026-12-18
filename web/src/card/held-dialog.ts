@@ -6,7 +6,7 @@
 import type { Card } from "./card-page";
 import { setOff } from "../off";
 import { announce, el, fileField, noticeBox, oneAtATime } from "../dom";
-import { dialog } from "../dialogs";
+import { dialog, fixedList } from "../dialogs";
 import { icon } from "../icons";
 import { wording } from "../language/language";
 
@@ -50,7 +50,7 @@ export interface Held<T extends { id: number; name: string; cards: number }> {
 /** Opens the dialog over the card page `c`; `redraw` draws its box anew. */
 export async function heldDialog<T extends { id: number; name: string; cards: number }>(c: Card, redraw: (focus: string) => void, h: Held<T>): Promise<void> {
   const why = noticeBox();
-  const list = el("div", { className: "flex f-col g-4" });
+  const list = fixedList(el("div", { className: "flex f-col g-4" }));
   const add = setOff(el("button", { type: "button", className: "btn btn-primary" }, wording("account-add-button")), wording("off-choose-first"));
   const fromFile = el("button", { type: "button", className: "btn btn-secondary" }, h.many ? wording("held-dialog-from-files") : wording("held-dialog-from-a-file"));
   const cancel = el("button", { type: "button", className: "btn btn-secondary" }, wording("common-cancel"));

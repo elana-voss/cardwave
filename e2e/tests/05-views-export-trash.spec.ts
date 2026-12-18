@@ -235,18 +235,98 @@ test("the switch \"Include earlier versions of each text\" puts each text's earl
   await setSettings(request, { export_format: "sillytavern_v3", export_history: false });
 });
 
-test("Chat message colours picked in the view menu mark a character's chat at once and stay at the next start", async ({ page, request }) => {
+test("Chat message colours picked in the view menu mark a character's chat at once and stay at the next start; Grey until one is picked, and a picked Off stays", async ({ page, request }) => {
   const chat = await chatWith(request, ids.vera);
   await page.goto(`/#/chats/${chat}`);
   const root = page.locator("section.chat");
   await expect(root).toBeVisible();
-  await expect(root).not.toHaveAttribute("data-text-set");
+  await expect(root).toHaveAttribute("data-text-set", "grey");
   await chooseView(page, "Dark", "Chat message colours");
   await expect(root).toHaveAttribute("data-text-set", "dark");
   await page.reload();
   await expect(page.locator("section.chat")).toHaveAttribute("data-text-set", "dark");
   await chooseView(page, "Off", "Chat message colours");
   await expect(page.locator("section.chat")).not.toHaveAttribute("data-text-set");
+  await page.reload();
+  await expect(page.locator("section.chat")).toBeVisible();
+  await expect(page.locator("section.chat")).not.toHaveAttribute("data-text-set");
+});
+
+/** The lowest contrast of Grey's text in a message's bubble (the user's too) or, in Plain, on the page, in each theme and layout; the gradient of a ground is taken at each of its stops. */
+async function greyContrast(page: Page): Promise<{ ratio: number; text: string; ink: string }> {
+  return page.evaluate(() => {
+    const paint = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+    const rgba = (colour: string) => {
+      paint.clearRect(0, 0, 1, 1);
+      paint.fillStyle = "#000";
+      paint.fillStyle = colour;
+      paint.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = paint.getImageData(0, 0, 1, 1).data;
+      return [r, g, b, a / 255];
+    };
+    const over = (top: number[], under: number[]) => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])).concat(1);
+    const light = (c: number[]) => {
+      const [r, g, b] = c.slice(0, 3).map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    /** The images of a `background-image`, the first on top: each by the colours of its stops. */
+    const images = (value: string): number[][][] => {
+      const found: string[] = [];
+      for (let depth = 0, start = 0, at = 0; at <= value.length; at++) {
+        if (value[at] === "(") depth++;
+        else if (value[at] === ")") depth--;
+        else if ((value[at] === "," && depth === 0) || at === value.length) {
+          found.push(value.slice(start, at));
+          start = at + 1;
+        }
+      }
+      return found.map((image) => [...image.matchAll(/rgba?\([^)]*\)|color\([^)]*\)|#[0-9a-f]{3,8}/gi)].map((stop) => rgba(stop[0])));
+    };
+    /** Every colour the ground under `from` can be: the layers up the tree, an image taken at each of its stops. */
+    const grounds = (from: Element): number[][] => {
+      const layers: number[][][] = [];
+      for (let up: Element | null = from; up; up = up.parentElement) {
+        const style = getComputedStyle(up);
+        const colour = rgba(style.backgroundColor);
+        if (style.backgroundImage !== "none") layers.push(...images(style.backgroundImage));
+        layers.push([colour]);
+        if (colour[3] >= 1) break;
+      }
+      return layers.reduceRight((under, layer) => under.flatMap((c) => layer.map((fill) => over(fill, c))), [rgba("Canvas")]);
+    };
+    const one = document.querySelector<HTMLElement>("section.chat .msg:not(.me) .text")!;
+    const msg = one.closest(".msg")!;
+    let ratio = Infinity;
+    for (const mine of [false, true]) {
+      msg.classList.toggle("me", mine);
+      const text = rgba(getComputedStyle(one).color);
+      for (const ground of grounds(one)) {
+        const [a, b] = [light(over(text, ground)), light(ground)];
+        ratio = Math.min(ratio, (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05));
+      }
+    }
+    msg.classList.remove("me");
+    return { ratio, text: getComputedStyle(one).color, ink: getComputedStyle(one).getPropertyValue("--ink") };
+  });
+}
+
+test("Grey text keeps contrast 4.5 on every ground: each theme and look, Bubbles and Plain", async ({ page, request }) => {
+  const chat = await chatWith(request, ids.vera);
+  await page.goto(`/#/chats/${chat}`);
+  const looks: [string, "light" | "dark"][] = [["system", "light"], ["system", "dark"], ["light", "light"], ["dark", "dark"], ["downtempo", "dark"], ["outrun", "dark"], ["retrowave", "light"], ["neonwave-dark", "dark"], ["neonwave-light", "light"]];
+  const low: string[] = [];
+  for (const [theme, scheme] of looks) {
+    for (const layout of ["bubbles", "plain"]) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.evaluate(([theme, layout]) => { localStorage.setItem("theme", theme); localStorage.setItem("chat-layout", layout); localStorage.removeItem("text-set"); }, [theme, layout]);
+      await page.reload();
+      await expect(page.locator("section.chat")).toHaveAttribute("data-text-set", "grey");
+      await expect(page.locator("section.chat .msg .text").first()).toBeVisible();
+      const { ratio, text } = await greyContrast(page);
+      if (!(ratio >= 4.5)) low.push(`${theme}/${scheme}/${layout} ${ratio.toFixed(2)} ${text}`);
+    }
+  }
+  expect(low).toEqual([]);
 });
 
 // The Gallery.

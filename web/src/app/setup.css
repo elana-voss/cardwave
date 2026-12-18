@@ -21,6 +21,12 @@
   align-self: flex-start;
   min-height: 100%;
 }
+/* The page and its column narrow with the window, as `.main` does: a one-line cut text (text-fit.css `.fit-line`)
+   would hold them at its whole words' width (the German setup at 320 px, 248). */
+.setup.fr-main,
+.setup > .fr-col {
+  min-width: 0;
+}
 /* A download's state at its line's right, in a column as wide in each line, right after its bar's end. */
 .download-state {
   width: 80px;

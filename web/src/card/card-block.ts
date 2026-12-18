@@ -6,8 +6,9 @@
 // such texts: a lorebook entry's Content (lorebook-entry.ts), a prompt entry's text (`noAiTools`). A text given
 // its place (`at`) shows the change the whole card's AI tools (`CardPage.whole`, card-tools.ts) have waiting for
 // it, with Keep and Undo (`offer`). A draft, a tool's change and that one all show against the text by `against`;
-// the two lists open by `popOpen`. Trap: what a text shows is held in its block while its save waits (`put`), as
-// the page's card has it only once saved.
+// the two lists open by `popOpen`, one at a time, closed on a press outside by the app's rule (`pressedOutside`). A long text is cut by text-fit.ts until "Show all" (`data-shown`): three lines
+// and "…" in the Details view, a fade elsewhere. Trap: what a text shows is held in its block while its save waits (`put`), as
+// the page's card has it only once saved. A card read anew shows by `redrawTexts`, which leaves a text in use alone.
 import { rewrite } from "../api/client";
 import { setOff } from "../off";
 import type { AiTool } from "../api/generated/AiTool";
@@ -17,11 +18,13 @@ import type { Rewrite } from "../api/generated/Rewrite";
 import type { TextDraft } from "../api/generated/TextDraft";
 import type { TextDrafts } from "../api/generated/TextDrafts";
 import { textTools, madeBy, marked, markdown, named, type Names } from "./card-text";
-import { el, escapeFree, failure, reason, type Child } from "../dom";
+import { el, escapeFree, failure, reason, writtenIn, type Child } from "../dom";
+import { pressedOutside } from "../dialogs";
 import { dayAt, dayMonth } from "../format";
 import { icon } from "../icons";
-import { inPlace } from "../in-place";
+import { inPlace, plainBox, type PlainBox } from "../in-place";
 import { wording } from "../language/language";
+import { fitText } from "../text-fit";
 
 /** What a text block is given of its page: of a card's, a change is made to a `CardEdit`. */
 export interface CardPage<T = CardEdit> {
@@ -53,8 +56,10 @@ export interface CardPage<T = CardEdit> {
   context?(): CardContext;
   /** The names `{{char}}` and `{{user}}` read as; none, they show as written. */
   names?(): Names;
-  /** A text's tooltip while not written in ("Click to edit", `InPlace.hint`): the card page's alone. */
-  hint?(): string;
+  /** Its texts are plain boxes (`plainBox`), always written in and never cut short: the card page's alone. */
+  plain?: boolean;
+  /** Told when a text's own tools are put away (its menu shut, its change kept or undone): a redraw put off may run. */
+  idle?(): void;
 }
 
 /** What a text's AI tool asks of the server, alone as within the whole card's tools (card-tools.ts), so the two agree. */
@@ -126,17 +131,23 @@ interface Block {
   ai: HTMLButtonElement | null;
   /** Its drafts' button; none without a reference or while the card is not made. */
   clock: HTMLButtonElement | null;
+  /** What closes the list now open under it (`popOpen`), none while none is. */
+  open: ((back: boolean) => void) | null;
   /** The text as it shows. */
   now(): string;
   /** Saves `text` as the text, "restored" for an earlier draft gone back to, an AI tool's key for its change. */
   put(text: string, made?: string): Promise<boolean>;
   /** What the text shows (`shown`). */
   show(): HTMLElement[];
+  /** Shows the text anew, a plain box kept where it is, so its focus stays. */
+  redraw(): void;
+  /** The text's plain box, where its page has them (`CardPage.plain`). */
+  box: PlainBox | null;
 }
 
-/** A text block's frame: its name in its head, with what else `head` holds, over `body`, the block's `.tb-body`. */
+/** A text block's frame: its name in its head (one line, "…" where the head's tools leave too little room), with what else `head` holds, over `body`, the block's `.tb-body`. */
 export function readBlock(label: string, body: HTMLElement, head: Child[] = []): HTMLElement {
-  return el("section", { className: "tb", ariaLabel: label }, el("div", { className: "tb-head" }, el("h2", { className: "tb-name" }, label), ...head), body);
+  return el("section", { className: "tb", ariaLabel: label }, el("div", { className: "tb-head" }, fitText(el("h2", { className: "tb-name" }, label), { lines: 1 }), ...head), body);
 }
 
 /**
@@ -151,7 +162,8 @@ export function textBlock<T = CardEdit>(page: CardPage<T>, spec: BlockSpec<T>): 
   const exists = page.card() !== null;
   const button = (label: string, shape: "clock" | "sparkle") =>
     el("button", { type: "button", className: "btn btn-quiet btn-icon btn-sm", ariaLabel: label, title: label, ariaExpanded: "false" }, icon(shape, 16));
-  const clamp = spec.clamp || !!page.short?.();
+  // A plain box grows with its words, so the page scrolls as one.
+  const clamp = !page.plain && (spec.clamp || !!page.short?.());
   const clock = spec.reference && exists ? button(wording("card-block-earlier-versions-of", { label: spec.label }), "clock") : null;
   const ai = exists && !page.noAiTools ? button(wording("card-block-ai-tools-for", { label: spec.label }), "sparkle") : null;
   const body = el("div", { className: "tb-body" });
@@ -161,53 +173,70 @@ export function textBlock<T = CardEdit>(page: CardPage<T>, spec: BlockSpec<T>): 
     foot: el("div", { className: "tb-foot", hidden: true }),
     clock,
     ai,
+    open: null,
     now: () => held ?? spec.read(),
     put: async (text, made) => {
       held = text;
       const saved = await page.save((card) => spec.write(card, text), made);
       held = null;
-      if (!b.section.classList.contains("is-edit")) b.content.replaceChildren(...b.show());
+      if (!typing(b.content)) b.redraw();
       return saved;
     },
     show: () => shown(page, b, spec, clamp),
+    redraw: () => {
+      const parts = b.show();
+      if (parts.length !== 1 || parts[0] !== body.firstChild || body.childNodes.length !== 1) body.replaceChildren(...parts);
+    },
+    box: null,
   };
   const { section, content, foot } = b;
   section.append(foot);
-  // What the whole card's tools have for it shows as it comes, unless it is being written or its own tools are open.
-  if (spec.at && page.whole)
-    page.whole.watch(spec.at, () => {
-      if (!section.classList.contains("is-edit") && (!section.classList.contains("is-open") || section.classList.contains("offered"))) content.replaceChildren(...b.show());
-    });
+  // What the whole card's tools have for it, and the card read anew, show as they come, unless it is being written or
+  // its own tools are open (`free`).
+  const refresh = () => {
+    if (free(b)) b.redraw();
+  };
+  redraws.set(section, refresh);
+  if (spec.at && page.whole) page.whole.watch(spec.at, refresh);
   const allButton = el("button", { type: "button", className: "textbtn", hidden: true }, wording("card-block-show-all"));
   allButton.onclick = () => {
     page.opened.add(spec.label);
-    content.querySelector(".md")?.classList.remove("clamp");
+    const md = content.querySelector<HTMLElement>(".md");
+    if (md) md.dataset.shown = "";
     allButton.hidden = true;
   };
   /** "Show all" is there while a long text is cut off. */
   const clamped = () => {
-    const md = content.querySelector<HTMLElement>(".md.clamp");
+    const md = content.querySelector<HTMLElement>(".md.fit:not([data-shown])");
     allButton.hidden = !md || md.scrollHeight <= md.clientHeight + 1;
   };
-  const start = inPlace(content, {
-    label: spec.label,
-    multiline: true,
-    hint: page.hint?.(),
-    value: b.now,
-    show: b.show,
-    input: spec.input,
-    commit: async (text) => {
-      const saved = await b.put(text.trim());
-      spec.saved?.();
-      return saved;
-    },
-    blocked: () => section.classList.contains("is-open"),
-    keep: () => page.unsaved?.(spec.reference?.() ?? spec.label) ?? null,
-    editing: (on) => {
-      section.classList.toggle("is-edit", on);
-      if (!on) requestAnimationFrame(clamped);
-    },
-  });
+  const commit = async (text: string) => {
+    const saved = await b.put(text.trim());
+    spec.saved?.();
+    return saved;
+  };
+  const keep = () => page.unsaved?.(spec.reference?.() ?? spec.label) ?? null;
+  const empty = spec.empty ?? wording("card-block-empty-click-to-write", { what: spec.what });
+  // Left untouched, a change the whole card's tools have waiting for it shows (`offer`).
+  b.box = page.plain ? plainBox({ label: spec.label, value: b.now, input: spec.input, commit, keep, placeholder: empty, left: refresh }) : null;
+  const box = b.box;
+  const start = box
+    ? () => box.field.focus()
+    : inPlace(content, {
+        label: spec.label,
+        multiline: true,
+        value: b.now,
+        show: b.show,
+        input: spec.input,
+        commit,
+        blocked: () => section.classList.contains("is-open"),
+        keep,
+        editing: (on) => {
+          section.classList.toggle("is-edit", on);
+          if (!on) requestAnimationFrame(clamped);
+        },
+      });
+  if (box) b.redraw();
   if (clamp) section.append(el("div", null, allButton));
   if (spec.under) section.append(spec.under);
   requestAnimationFrame(clamped);
@@ -221,21 +250,52 @@ export function textBlock<T = CardEdit>(page: CardPage<T>, spec: BlockSpec<T>): 
 function shown<T>(page: CardPage<T>, b: Block, spec: BlockSpec<T>, clamp: boolean): HTMLElement[] {
   const { section, content, foot, ai, clock } = b;
   const text = b.now();
-  const offered = spec.at && page.whole && !section.classList.contains("is-edit") ? page.whole.offer(spec.at, text) : null;
+  const offered = spec.at && page.whole && !typing(content) ? page.whole.offer(spec.at, text) : null;
   if (offered && offered !== "working") return [offer(page, b, spec.at ?? "", text, offered)];
   if (section.classList.contains("offered")) {
     section.classList.remove("offered", "is-open");
     foot.hidden = true;
-    content.tabIndex = 0;
+    rest(b);
     if (clock) setOff(clock, null);
   }
   // An empty text has nothing for the AI tools to change.
   if (ai && !section.classList.contains("is-open")) setOff(ai, text.trim() ? null : wording("off-write-first"));
+  // A plain box is grey and closed while the whole card's tools have still to change it.
+  if (b.box) {
+    b.box.field.readOnly = !!offered;
+    b.box.field.classList.toggle("working", !!offered);
+    b.box.redraw();
+    return [b.box.field];
+  }
   if (!text.trim()) return [el("p", { className: "empty" }, spec.empty ?? wording("card-block-empty-click-to-write", { what: spec.what }))];
   // Grey while the whole card's tools have still to change it.
   const md = el("div", { className: offered ? "md working" : "md" }, ...markdown(page.names ? named(text, page.names()) : text));
-  if (clamp && !page.opened.has(spec.label)) md.classList.add("clamp");
+  // The Details view: three lines and "…"; elsewhere a fade over 10.5 lines (15.75em at 14 px, 1.5 line height).
+  if (clamp && !page.opened.has(spec.label)) fitText(md, page.short?.() ? { lines: 3, whole: "button" } : { lines: 10.5, fade: true, whole: "button" });
   return [md];
+}
+
+/** The texts' blocks by their section, each with what shows it anew where nothing of it is in use (`redrawTexts`). */
+const redraws = new WeakMap<HTMLElement, () => void>();
+
+/** Shows every text block in `root` anew as its page's card is now, each in use left as it is. */
+export function redrawTexts(root: ParentNode): void {
+  for (const section of root.querySelectorAll<HTMLElement>("section.tb")) redraws.get(section)?.();
+}
+
+/** Has `section`, a block of the page that is no text block (`readBlock`), shown anew with the texts by `redraw`. */
+export const redrawsWith = (section: HTMLElement, redraw: () => void) => void redraws.set(section, redraw);
+
+/** Whether a field of `node` has the focus: it is being written in. */
+const typing = (node: HTMLElement) => document.activeElement instanceof HTMLElement && node.contains(document.activeElement) && writtenIn(document.activeElement);
+
+/** Whether nothing of the text is in use: it is not written in, and its own tools are shut, unless a change of the whole card's tools waits in it. */
+const free = (b: Block) => !typing(b.content) && (!b.section.classList.contains("is-open") || b.section.classList.contains("offered"));
+
+/** The text's place takes the focus again once nothing is shown against it: a plain box's field takes it alone. */
+function rest(b: Block): void {
+  if (b.box) b.content.removeAttribute("tabindex");
+  else b.content.tabIndex = 0;
 }
 
 /** The whole card's change of the text at `at`, inside it against `text`, with Keep and Undo; neither tool opens meanwhile. */
@@ -247,11 +307,11 @@ function offer<T>(page: CardPage<T>, b: Block, at: string, text: string, change:
     page.whole?.settle(at);
     // `put` holds the new text at once, so the text shows it while it is saved.
     void b.put(change.text, change.made);
-    b.content.replaceChildren(...b.show());
+    b.redraw();
   };
   const undo = () => {
     page.whole?.settle(at);
-    b.content.replaceChildren(...b.show());
+    b.redraw();
   };
   return against(b, text, change.text, changeSaid(change.said), [wording("card-block-keep"), keep], [wording("card-block-undo"), undo]);
 }
@@ -269,21 +329,29 @@ function against(b: Block, now: string, then: string, said: (count: number) => s
     el("button", { type: "button", className: "btn btn-secondary", onclick: secondary[1] }, secondary[0]),
   );
   b.foot.hidden = false;
-  return el("div", { className: "md changes" }, el("p", null, ...words));
+  return el("div", { className: "md changes" }, fitText(el("p", null, ...words), { breaks: "keep" }));
 }
 
 /** What a text's foot says of a change by `said`, with how many changes it has. */
 const changeSaid = (said: string) => (count: number) => wording("card-block-change-said", { said, counted: wording("card-block-changes", { count }) });
 
 /**
- * Opens `list` under the text of `b`, its `button` expanded: a press outside the text closes it, as Escape does
- * with the focus back on the button (`close(true)`). Answers what ends the listening, which `close` aborts.
+ * Opens `list` under the text of `b`, its `button` expanded, after closing the text's other list: a press outside
+ * the list, its button and the text's foot (a version's "Restore this version" and Cancel) closes it by the app's
+ * rule (`pressedOutside`), as Escape does with the focus back on the button (`close(true)`). Answers what ends the
+ * listening, which `close` aborts; leaving the page (`gone`) ends it too.
  */
-function popOpen(b: Block, button: HTMLButtonElement, list: HTMLElement, close: (back: boolean) => void): AbortController {
+function popOpen(b: Block, button: HTMLButtonElement, list: HTMLElement, close: (back: boolean) => void, gone: AbortSignal): AbortController {
+  b.open?.(false);
   b.section.append(list);
   button.ariaExpanded = "true";
   const listening = new AbortController();
-  document.addEventListener("pointerdown", (event) => !b.section.contains(event.target as Node) && close(false), { signal: listening.signal });
+  b.open = close;
+  listening.signal.addEventListener("abort", () => {
+    if (b.open === close) b.open = null;
+  });
+  const signal = AbortSignal.any([listening.signal, gone]);
+  pressedOutside(() => [list, button, b.foot], () => close(false), signal);
   b.section.addEventListener(
     "keydown",
     (event) => {
@@ -291,7 +359,7 @@ function popOpen(b: Block, button: HTMLButtonElement, list: HTMLElement, close: 
       event.preventDefault();
       close(true);
     },
-    { signal: listening.signal },
+    { signal },
   );
   return listening;
 }
@@ -312,12 +380,13 @@ function draftsMenu<T>(page: CardPage<T>, b: Block, clock: HTMLButtonElement, re
     section.classList.remove("is-open");
     listening?.abort();
     listening = null;
-    content.replaceChildren(...b.show());
-    content.tabIndex = 0;
+    b.redraw();
+    rest(b);
     if (back) clock.focus();
+    page.idle?.();
   };
   const line = (top: Node | string, under: string, action: () => void) =>
-    el("button", { type: "button", role: "menuitem", className: "two", onclick: action }, el("span", { className: "l1" }, top), el("span", { className: "sub" }, under));
+    el("button", { type: "button", role: "menuitem", className: "two", onclick: action }, el("span", { className: "l1" }, top), fitText(el("span", { className: "sub" }, under)));
   /** Shows `then` against the text, from the list's line `chosen`, with what brings it back. */
   const view = (chosen: HTMLElement, then: string, said: string, back: () => Promise<unknown>) => {
     for (const other of list.querySelectorAll("[aria-checked]")) other.removeAttribute("aria-checked");
@@ -356,7 +425,7 @@ function draftsMenu<T>(page: CardPage<T>, b: Block, clock: HTMLButtonElement, re
     const of = reference();
     const card = page.card();
     list.replaceChildren(el("p", { className: "sub none" }, of ? "…" : wording("card-block-no-earlier-versions-yet")));
-    listening = popOpen(b, clock, list, close);
+    listening = popOpen(b, clock, list, close, page.gone);
     section.classList.add("is-open");
     if (of && card !== null)
       void page.attempt(async () => {
@@ -393,7 +462,7 @@ function aiTools<T>(page: CardPage<T>, b: Block, button: HTMLButtonElement, labe
   const busy = (on: boolean) => {
     section.classList.toggle("is-open", on);
     setOff(button, on && !listening ? wording("off-wait") : b.now().trim() ? null : wording("off-write-first"));
-    if (clock) setOff(clock, on ? wording("off-wait") : null);
+    if (clock) setOff(clock, on && !listening ? wording("off-wait") : null);
   };
   const shut = () => {
     list.remove();
@@ -404,14 +473,18 @@ function aiTools<T>(page: CardPage<T>, b: Block, button: HTMLButtonElement, labe
   const close = (back: boolean) => {
     shut();
     busy(false);
+    // A card read anew while the menu was open was not drawn over it: its text shows now.
+    b.redraw();
     if (back) button.focus();
+    page.idle?.();
   };
   /** Shows the text as it is again. */
   const end = () => {
     busy(false);
     foot.hidden = true;
-    content.replaceChildren(...b.show());
-    content.tabIndex = 0;
+    b.redraw();
+    rest(b);
+    page.idle?.();
   };
   /** Runs the tool `one`, given `given`, on the text or, for "Translate from …", on `from`'s words. */
   const run = async (one: ToolEntry, given: string, from?: string) => {
@@ -419,7 +492,10 @@ function aiTools<T>(page: CardPage<T>, b: Block, button: HTMLButtonElement, labe
     busy(true);
     const text = b.now();
     const stopping = new AbortController();
-    content.querySelector(".md, .empty")?.classList.add("working");
+    const words = content.querySelector(".md, .empty, .plain");
+    words?.classList.add("working");
+    // A plain box is not written in while the model writes.
+    if (words instanceof HTMLTextAreaElement) words.readOnly = true;
     content.tabIndex = -1;
     foot.replaceChildren(el("span", { className: "meta" }, one.working), el("button", { type: "button", className: "btn btn-secondary", onclick: () => stopping.abort() }, wording("gen-stop")));
     foot.hidden = false;
@@ -451,9 +527,10 @@ function aiTools<T>(page: CardPage<T>, b: Block, button: HTMLButtonElement, labe
   };
   button.onclick = () => {
     if (listening) return close(true);
-    if (section.classList.contains("is-open")) return;
+    // Taken by a tool's work or change, not by the clock's list, which `popOpen` closes.
+    if (section.classList.contains("is-open") && !b.open) return;
     list.replaceChildren(...toolLines(run, ask, source));
-    listening = popOpen(b, button, list, close);
+    listening = popOpen(b, button, list, close, page.gone);
     busy(true);
   };
 }

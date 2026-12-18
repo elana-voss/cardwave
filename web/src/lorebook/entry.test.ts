@@ -69,7 +69,7 @@ describe("matches", () => {
 describe("keys", () => {
   function field(list: string[]): { input: HTMLInputElement; told: () => number; pills: () => string[]; node: HTMLElement } {
     let told = 0;
-    const node = keys("Keywords", "Add a keyword", list, () => told++);
+    const node = keys("Keywords", "Add a keyword", list, () => told++).node;
     document.body.append(node);
     return {
       node,
@@ -162,7 +162,7 @@ describe("keys", () => {
 
   test("what goes with the keywords stands under the field", () => {
     const hint = document.createElement("p");
-    const node = keys("Secondary keywords", "Add a keyword", [], () => {}, hint);
+    const node = keys("Secondary keywords", "Add a keyword", [], () => {}, hint).node;
     expect(node.lastElementChild).toBe(hint);
   });
 });

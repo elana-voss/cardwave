@@ -381,6 +381,10 @@ format-seconds = { $seconds } dtk
 ## downloaded (models/downloaded.ts)
 
 downloaded-set-up = Siapkan
+downloaded-not-set-up = Belum disiapkan · unduhan { $size }
+downloaded-ready = Siap · { $name }
+downloaded-remove = Hapus
+downloaded-remove-ask = Hapus { $name } dari komputer ini? Menyiapkannya lagi akan mengunduhnya lagi.
 downloaded-text = { $action } { $toLowerCase }
 downloaded-local = Di komputer ini
 
@@ -421,6 +425,7 @@ kinds-this-computer = Program di komputer ini
 kinds-asking-the-provider = Menanyai penyedia…
 kinds-own-on-this-computer = { $own } · di komputer ini
 kinds-none-of-the-kind = Tidak ada penyediamu yang punya model untuk ini.
+kinds-not-offered-now = tidak ditawarkan sekarang
 
 ## language-line (models/language-line.ts, settings/app-language.ts)
 
@@ -451,7 +456,7 @@ provider-form-test-failed-own = Tes gagal: { $failed }. Pilih model lain, atau u
 search-setup-not-downloaded = Belum diunduh
 search-setup-ready = Siap
 search-setup-on-this-computer-download = { $name } · di komputer ini · unduhan { $bytes }
-search-setup-the-librarys-search-then = Pencarian pustaka lalu menemukan karakter menurut isinya, tidak hanya menurut kata-katanya.
+search-setup-the-librarys-search-then = Pencarian pustaka lalu menemukan karakter menurut isinya, tidak hanya menurut kata-katanya yang persis.
 search-setup-reading-left = { " " }· membaca, sisa { $left }
 search-setup-reading-left-2 = Membaca · sisa { $left }
 
@@ -556,8 +561,6 @@ memories-so = jadi { $end }
 
 ## dictation-setup (voice/dictation-setup.ts)
 
-dictation-setup-on-this-computers-graphics = { $name } · di kartu grafis komputer ini · { $bytes }
-dictation-setup-the-microphone-beside-the = Mikrofon di samping kolom pesan lalu menuliskan apa yang kamu ucapkan, dalam bahasa Indonesia, Inggris, dan bahasa lain. Ucapanmu tetap di komputer ini.
 
 ## make-voice (voice/make-voice.ts)
 

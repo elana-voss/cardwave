@@ -17,6 +17,7 @@ import type { IconName } from "../icons";
 import { saveEntry, type Book } from "./lorebook-entry";
 import { wording } from "../language/language";
 import { comma } from "../format";
+import { fitText } from "../text-fit";
 
 /** An AI change of an entry that waits for Keep: what the foot says of it, what makes its version, the entry as changed. */
 export interface Proposal {
@@ -172,7 +173,7 @@ export function proposalBox(b: Book, entry: EditEntry): HTMLElement | null {
   return el(
     "section",
     { className: "lore-change flex f-col g-4", ariaLabel: wording("lore-tools-ai-change") },
-    change.content !== undefined && el("div", { className: "md changes" }, el("p", null, ...marked(entry.content, change.content).words)),
+    change.content !== undefined && el("div", { className: "md changes" }, fitText(el("p", null, ...marked(entry.content, change.content).words), { breaks: "keep" })),
     change.keywords && el("p", null, el("span", { className: "label" }, wording("lore-tools-keywords")), ...marked(entry.keywords.join(comma()), change.keywords.join(comma())).words),
     change.secondary && el("p", null, el("span", { className: "label" }, wording("lore-tools-secondary-keywords")), ...marked(entry.secondary.join(comma()), change.secondary.join(comma())).words),
     el("div", { className: "tb-foot" }, el("span", { className: "meta" }, proposal.said), keepOne, undo),
