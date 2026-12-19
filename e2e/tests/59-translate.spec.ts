@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from "@playwright/test";
-import { expect, test } from "../test";
+import { chooseView, expect, softFill, test } from "../test";
 import { ccv4File } from "../card";
 
 // A card translated: Settings › Language sets the language the AI writes in, which "Translate the character" (the
@@ -91,6 +91,9 @@ test("a card is translated beside its texts, undone, then kept as a language of 
   await page.goto(`/#/library/${card}`);
   await expect(text(page, "Personality").locator("textarea")).toHaveValue(PERSONALITY);
   await expect(languages(page)).toHaveCount(0);
+  const fields = page.getByRole("complementary", { name: "Fields" }).locator(".field-link");
+  const own = await fields.allTextContents();
+  expect(own.length).toBeGreaterThan(3);
 
   // Escape closes the dialog a menu's line opened and gives the focus back to the menu's button.
   const opener = page.locator(".hero-acts").getByRole("button", { name: "Character menu" });
@@ -109,8 +112,37 @@ test("a card is translated beside its texts, undone, then kept as a language of 
   await expect(sides.locator(".lang")).toHaveText(["English", "German"]);
   await expect(sides.nth(0)).toContainText(PERSONALITY);
   await expect(sides.nth(1).locator("ins")).toHaveText(REPLY);
+  // Each side's words are a text's own `.tb-body`, on the soft fill; the user's own CSS restyles both alike.
+  const sideBoxes = text(page, "Personality").locator(".tr .tb-body");
+  const background = () => sideBoxes.evaluateAll((all) => all.map((one) => getComputedStyle(one).backgroundColor));
+  const fill = await softFill(page);
+  expect(await background()).toEqual([fill, fill]);
+  await page.addStyleTag({ content: ".tb-body{background:rgb(1, 2, 3)}" });
+  expect(await background()).toEqual(["rgb(1, 2, 3)", "rgb(1, 2, 3)"]);
+  // The Fields panel lists the translated texts, each once, in Showcase and in Details, and a line leads to its text and marks it.
+  const headings = await page.locator(".tr-texts section.tb h2").allTextContents();
+  expect(headings).toHaveLength(4);
+  // A low window with the page scrolled to its top, so "Personality" is out of view before the click and the click is what brings it in.
+  await page.setViewportSize({ width: 1440, height: 240 });
+  for (const view of ["Showcase", "Details"]) {
+    if (view === "Details") await chooseView(page, "Details");
+    await expect(fields).toHaveText(headings);
+    await expect(page.getByRole("button", { name: "Hide fields" })).toBeVisible();
+    const target = page.locator(".tr-texts section.tb", { has: page.getByRole("heading", { name: "Personality", exact: true }) });
+    await page.locator(".main").evaluate((main) => main.scrollTo(0, 0));
+    await expect(target).not.toBeInViewport();
+    const line = fields.filter({ hasText: /^Personality$/ });
+    await line.click();
+    await expect(line).toHaveAttribute("aria-current", "location");
+    await expect(target).toBeInViewport();
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole("button", { name: "Undo all" }).click();
+  // The page's own fields are listed again, in Details; Showcase is back before the test goes on (the view is remembered, and `text()` looks in `.reading`).
+  await expect(fields).toHaveText(own);
+  await chooseView(page, "Showcase");
   await expect(banner).toHaveCount(0);
+  await expect(fields).toHaveText(own);
   await expect(text(page, "Personality").locator(".tb-body textarea")).toHaveValue(PERSONALITY);
 
   // Keep all: the card is in German too, which shows; English is a press away, and the page remembers it.

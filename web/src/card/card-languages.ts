@@ -166,25 +166,19 @@ function banner(c: Card, now: Translating): HTMLElement {
   return el("div", { className: "banner", role: "status" }, ...changesBar(said, () => keepAll(c, now), () => undoAll(c, now)));
 }
 
-/** The texts while a translation is shown: each its original and its translation side by side, the latter dimmed until it comes. */
+/** The texts while a translation is shown: each its original and its translation side by side, each side's words a `.tb-body` of their own, on the soft fill as a text's (cardwave.css), the latter dimmed until it comes. */
 export function translationView(c: Card, now: Translating): HTMLElement[] {
-  const side = (name: string, shown: HTMLElement) => el("div", null, el("p", { className: "lang" }, name), shown);
-  return [
-    banner(c, now),
-    ...now.pairs.map((pair) =>
-      readBlock(
-        pair.label,
-        el(
-          "div",
-          { className: "tb-body" },
-          el(
-            "div",
-            { className: "tr" },
-            side(now.from, el("div", { className: "md" }, ...markdown(pair.text))),
-            side(languageName(now.language.code, now.language.name), pair.translated === null ? el("div", { className: "md working" }, ...markdown(pair.text)) : el("div", { className: "md" }, ...marked(markdown(pair.translated)))),
-          ),
-        ),
+  const side = (name: string, shown: HTMLElement) => el("div", null, el("p", { className: "lang" }, name), el("div", { className: "tb-body" }, shown));
+  const blocks = now.pairs.map((pair) =>
+    readBlock(
+      pair.label,
+      el(
+        "div",
+        { className: "tr" },
+        side(now.from, el("div", { className: "md" }, ...markdown(pair.text))),
+        side(languageName(now.language.code, now.language.name), pair.translated === null ? el("div", { className: "md working" }, ...markdown(pair.text)) : el("div", { className: "md" }, ...marked(markdown(pair.translated)))),
       ),
     ),
-  ];
+  );
+  return [banner(c, now), el("div", { className: "tr-texts" }, ...blocks)];
 }

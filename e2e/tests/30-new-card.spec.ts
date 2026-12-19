@@ -81,7 +81,7 @@ test("a new card is the empty card page, made at the first letter of its title w
   await leave(page, "First message");
   await expect(part(page, "First message").locator(".tb-head .count")).toHaveText("1 / 1");
   await expect(button(page, "New chat")).toBeEnabled();
-  await expect(page.locator(".side .facts p")).toHaveText(/^[\d,]+ tokens( · edited .+)?$/);
+  await expect(page.locator(".side .facts p").first()).toHaveText(/^[\d,]+ tokens$/);
 
   // "More texts" opens the others in place.
   await button(page, "More texts").click();

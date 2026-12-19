@@ -629,7 +629,7 @@ fn the_waiting_quote_of_a_chat_deleted_goes_with_it() {
 /// The last release published, its number of schema steps (`steps::all().count()`, a folded first step counting
 /// one) and their fingerprint (`fingerprint`); the publishing of each release, a consolidation's too, sets it to
 /// that release (the skill cardwave-release).
-const RELEASED: (&str, usize, u64) = ("0.5.0", 103, 0xed44_d02c_ec21_c68c);
+const RELEASED: (&str, usize, u64) = ("0.5.1", 104, 0x1b7c_7206_2c7b_4c1b);
 
 /// FNV-1a over the steps' texts, each ended by a zero byte: stable across Rust versions, as `DefaultHasher` is not.
 fn fingerprint(steps: &[&str]) -> u64 {

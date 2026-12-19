@@ -184,8 +184,25 @@ export class Desktop {
   /** The first element the query finds that is shown, or with `hidden` the first at all. */
   private async shown(query: { using: string; value: string }, hidden = false): Promise<Element | undefined> {
     const all = await this.send<Record<string, string>[]>("POST", "/elements", query);
-    for (const one of all) if (hidden || (await this.send<boolean>("GET", `/element/${one[ELEMENT]}/displayed`))) return one[ELEMENT];
+    for (const one of all) if (hidden || (await this.displayed(one[ELEMENT]))) return one[ELEMENT];
     return undefined;
+  }
+
+  /**
+   * WebDriver's "displayed", but for one mistake of WebKitWebDriver (Linux): it calls hidden any element with its own
+   * `overflow` other than `visible` that holds only text, such as a `fitText` line (a card's title in the library;
+   * measured in 250 on a plain `<div style="overflow:hidden">`). Such one is judged in the page as shown when it
+   * is rendered, visible and not transparent, and has a size; Windows' driver has no such mistake and is asked alone.
+   */
+  private async displayed(element: Element): Promise<boolean> {
+    if (await this.send<boolean>("GET", `/element/${element}/displayed`)) return true;
+    if (WINDOWS) return false;
+    return this.run<boolean>(
+      `const e = arguments[0], box = e.getBoundingClientRect();
+       return getComputedStyle(e).overflow !== "visible" && ![...e.children].length
+         && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && box.width > 0 && box.height > 0;`,
+      { [ELEMENT]: element },
+    );
   }
 
   text(element: Element): Promise<string> {

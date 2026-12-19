@@ -132,6 +132,49 @@ export async function chooseView(page: Page, name: string, side?: string): Promi
   }
 }
 
+/** The soft fill `--fill` of the look in use, as the browser resolves it (`rgb(…)`). */
+export async function softFill(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const probe = document.createElement("i");
+    probe.style.background = "var(--fill)";
+    document.body.append(probe);
+    const fill = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return fill;
+  });
+}
+
+/**
+ * Whether the card's texts under `scope` (`.reading`, `.cdv-texts`, `.split-texts`) each stand on the soft fill `--fill`
+ * (as the browser resolves it) with no border round it and no line under or over the texts; the number of texts seen.
+ */
+export async function onTheFill(page: Page, scope: string): Promise<{ texts: number; plain: boolean }> {
+  const fill = await softFill(page);
+  return page.evaluate(([root, fill]) => {
+    const blocks = [...document.querySelectorAll(`${root} .tb`)];
+    const none = (px: string) => px === "0px";
+    const plain = blocks.every((tb) => {
+      const body = getComputedStyle(tb.querySelector(".tb-body")!);
+      const frame = getComputedStyle(tb);
+      return body.backgroundColor === fill && none(body.borderTopWidth) && none(body.borderBottomWidth) && none(frame.borderBottomWidth) && none(frame.borderTopWidth);
+    }) && none(getComputedStyle(document.querySelector(root)!).borderTopWidth);
+    return { texts: blocks.length, plain };
+  }, [scope, fill]);
+}
+
+/** The ring the app draws round a focused field's frame, as the browser computes it: the look's `--accent`, 2 px, inside (`<resolved accent> 0px 0px 0px 2px inset`). */
+export async function accentRing(page: Page): Promise<string> {
+  const accent = await page.evaluate(() => {
+    const probe = document.createElement("i");
+    probe.style.color = "var(--accent)";
+    document.body.append(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  });
+  return `${accent} 0px 0px 0px 2px inset`;
+}
+
 /** The address of the page's event socket, which carries the page's mark (`/ws?page=…`, which a string does not match), for `routeWebSocket`. The app makes its first screen once its first `hello` came (main.ts `start`, at most `START_WAIT`); a `hello` after a drop has the screen read and draw itself anew; that the page is heard is asked in spec 01 (`page.on("websocket")`). */
 export const SOCKET = /\/ws\?page=/;
 

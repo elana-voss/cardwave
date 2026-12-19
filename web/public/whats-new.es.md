@@ -1,3 +1,15 @@
+# 0.5.2
+
+Un aspecto más tranquilo para los textos de una tarjeta, y arreglos.
+
+- Los textos de una tarjeta se apoyan en un fondo suave, sin bordes ni líneas entre ellos, en Escaparate, Detalles, la página del personaje junto a un chat y una traducción. El texto en el que escribes tiene un solo aro alrededor.
+- En Downtempo, Outrun y Retrowave, un campo en el que escribes ya no muestra dos marcos.
+- Retrowave usa la fuente normal de la app en todas partes, y sus palmeras ya no se cortan.
+- Junto a un chat, la página del personaje ya no muestra "Empezar un chat con este mensaje"; la página propia del personaje lo conserva.
+- Escaparate muestra los tokens de una tarjeta y el día en que se editó, cada uno en su propia línea.
+- En Detalles, el panel Campos y su botón se quedan mientras se muestra una traducción.
+- Una palabra larga en un título o en una lista ya no se sale de su texto.
+
 # 0.5.1
 
 Arreglos de fallos encontrados después de 0.5.0.

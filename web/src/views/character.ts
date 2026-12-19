@@ -9,7 +9,7 @@
 // buttons) card-tools.ts's, "Play as this character" play-as.ts's; this file makes the page and draws it (`render`); a card read anew updates its values in the elements there (`update`,
 // card-page.ts `show`), keyed parts drawn anew only where what they show changed (card-parts.ts). A new card is made at
 // the first letter of its title. At 600 px the side column is one grey line (`.fold-line`). Its two views, chosen in
-// the view menu and remembered (`VIEW`): Showcase, and Details (board CardDetails), the texts as lines. The panel
+// the view menu and remembered (`VIEW`): Showcase, and Details (board CardDetails), the texts each on a soft fill. The panel
 // "Fields" at the right is card-fields.ts's; the view's node holds page and panel, scrolling as one above 960 px (app/card.css),
 // and passes the page's `titled` on. The side column stays in view where it fits the window (`fit`).
 import { cardThumbnailUrl, changeCard, deleteCard, setSummary } from "../api/client";
@@ -181,11 +181,11 @@ function editedSaid(c: Card): string | null {
   return at != null ? wording("character-edited", { day: day(at) }) : null;
 }
 
-/** The card's facts as a part of the page: what `facts` says of it (its tokens and when it was edited), joined by " · ". */
-const factsPart = (c: Card, drawn: (() => void)[], facts: () => (string | null)[], draw: (said: string) => Node[]) =>
+/** The card's facts as a part of the page: what `facts` says of it (its tokens and when it was edited), those it has, given to `draw` in their order; none, no part. */
+const factsPart = (drawn: (() => void)[], facts: () => (string | null)[], draw: (said: string[]) => Node[]) =>
   kept(drawn, () => JSON.stringify(facts()), () => {
-    const said = facts().filter(Boolean).join(" · ");
-    return said ? draw(said) : [];
+    const said = facts().filter((one): one is string => !!one);
+    return said.length ? draw(said) : [];
   });
 
 /** The character's name in the chat, where it differs from the card's title. */
@@ -212,7 +212,8 @@ function kept(drawn: (() => void)[], key: () => string, draw: () => Node[]): Nod
 function drawSide(c: Card, drawn: (() => void)[]): void {
   const tags = tagList(c, tagsOf(c), "side-tags");
   drawn.push(() => tags.update(tagsOf(c)));
-  const facts = factsPart(c, drawn, () => [factsOf(c), editedSaid(c)], (said) => [el("div", { className: "facts" }, el("h3", null, wording("character-facts")), el("p", null, said))]);
+  // Each fact on a line of its own, never broken at a space nor cut (`unbroken`, text-fit.ts; the column is 150 to 170 px).
+  const facts = factsPart(drawn, () => [factsOf(c), editedSaid(c)], (said) => [el("div", { className: "facts" }, el("h3", null, wording("character-facts")), ...said.map((one) => fitText(el("p", null, one), { unbroken: true })))]);
   c.side.replaceChildren(
     el("div", null, el("h3", null, wording("sort-filter-tags")), tags.node),
     el("div", null, el("h3", null, wording("character-creator")), creatorBox(c, drawn)),
@@ -234,7 +235,7 @@ const pills = (c: Card, drawn: (() => void)[]) =>
 
 /** Details' grey line "edited [day] · [n] tokens", the creator under it, and the tags and content level as chips, each written where it stands. */
 function drawAbout(c: Card, about: HTMLElement, drawn: (() => void)[]): void {
-  const facts = factsPart(c, drawn, () => [editedSaid(c), factsOf(c)], (said) => [fitText(el("p", { className: "meta m0 cdv-facts" }, said))]);
+  const facts = factsPart(drawn, () => [editedSaid(c), factsOf(c)], (said) => [fitText(el("p", { className: "meta m0 cdv-facts" }, said.join(" · ")))]);
   const chips = tagList(c, tagsOf(c), "cdv-tags");
   drawn.push(() => chips.update(tagsOf(c)));
   about.replaceChildren(
@@ -469,7 +470,7 @@ function render(c: Card, tools: CardTools, sizes: ResizeObserver, about: HTMLEle
         c.side,
         el(
           "div",
-          { className: "reading minw0 flex f-col g-28" },
+          { className: "reading minw0 flex f-col" },
           // A translation being made or kept shows its texts in the texts' place (card-languages.ts).
           ...(c.translating ? translationView(c, c.translating) : [card && c.box, languageBar(c), modeBar(c), one && firstMessage(c, one), ...reading(c, one, whole), moreButton]),
         ),

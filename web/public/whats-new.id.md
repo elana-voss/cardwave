@@ -1,3 +1,15 @@
+# 0.5.2
+
+Tampilan yang lebih tenang untuk teks sebuah kartu, dan perbaikan.
+
+- Teks sebuah kartu berdiri di atas latar yang lembut, tanpa garis tepi atau garis pemisah di antaranya, di Etalase, Rincian, halaman karakter di samping chat, dan terjemahan. Teks yang kamu tulis hanya punya satu lingkaran di sekelilingnya.
+- Di Downtempo, Outrun, dan Retrowave, kolom yang kamu tulis tidak lagi menampilkan dua bingkai.
+- Retrowave memakai font biasa aplikasi di mana saja, dan pohon palemnya tidak lagi terpotong.
+- Di samping chat, halaman karakter tidak lagi menampilkan "Mulai chat dengan pesan ini"; halaman karakter itu sendiri tetap memilikinya.
+- Etalase menampilkan token sebuah kartu dan hari kartu itu diedit, masing-masing di barisnya sendiri.
+- Di Rincian, panel Kolom dan tombolnya tetap ada selama terjemahan ditampilkan.
+- Kata panjang di judul atau daftar tidak lagi keluar dari teksnya.
+
 # 0.5.1
 
 Perbaikan untuk kesalahan yang ditemukan setelah 0.5.0.

@@ -62,8 +62,8 @@ function flipper(c: Card, one: EditCharacter, at: number, count: number): HTMLEl
   );
 }
 
-/** First message: its greetings one at a time, "+" for one more, and the button that starts a chat with it. */
-export function firstMessage(c: Card, one: EditCharacter): HTMLElement {
+/** First message: its greetings one at a time, "+" for one more, and, with `start`, the button that starts a chat with it (not in the split view, where the chat stands beside it). */
+export function firstMessage(c: Card, one: EditCharacter, start = true): HTMLElement {
   const count = one.greetings.length + (c.adding ? 1 : 0);
   c.greetingAt = Math.min(c.greetingAt, Math.max(0, count - 1));
   const at = c.greetingAt;
@@ -80,7 +80,7 @@ export function firstMessage(c: Card, one: EditCharacter): HTMLElement {
         c.render(wording("card-texts-add-greeting"));
       }),
     );
-  const canStart = c.id !== null && !!greeting?.text.trim() && !!c.detail?.characters[SHOWN];
+  const canStart = start && c.id !== null && !!greeting?.text.trim() && !!c.detail?.characters[SHOWN];
   return textBlock(c.page, {
     label: wording("card-texts-first-message"),
     what: wording("card-texts-the-first-message"),

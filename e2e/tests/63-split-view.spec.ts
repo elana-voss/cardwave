@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from "@playwright/test";
-import { chatPanel, expect, messages, send, test } from "../test";
+import { chatPanel, chooseView, expect, messages, onTheFill, send, test } from "../test";
 import { chatWith } from "../stored";
 import { cardFile } from "../card";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
@@ -51,11 +51,15 @@ test("the split view writes the card beside the chat, used from the next reply, 
   await expect(part(page, "Description").getByRole("textbox")).toHaveValue("Ada keeps the lighthouse.");
   await expect(editor(page).getByRole("heading", { level: 2 })).toHaveText(["First message", "Description", "Personality", "Scenario", "Example dialogue", "Instructions for the AI", "Closing instructions", "Creator notes", "Name in the chat", "Talkativeness"]);
   await expect(editor(page).locator(".split-title")).toHaveText("Ada");
+  // The chat is already beside the first message: no button to start one.
+  await expect(editor(page).getByRole("button", { name: "Start a chat with this message" })).toHaveCount(0);
   await expect(editor(page).getByRole("link", { name: "Open character page" })).toHaveAttribute("href", `#/library/${ada.card_id}`);
   await expect(chatPanel(page)).toBeHidden();
   await expect(splitButton(page)).toHaveAccessibleName("Hide character page");
   await expect(splitButton(page)).toHaveAttribute("aria-pressed", "true");
   expect(await rail(page)).toBe("narrow");
+  // Each text stands on the soft fill, no border or line round or between them.
+  expect(await onTheFill(page, ".split-texts")).toEqual({ texts: expect.any(Number), plain: true });
   await picture(page, "split-view-1440-light");
 
   // A text written there is the card's, and the next reply's.
@@ -171,4 +175,14 @@ test("a chat of several chooses whose card, and a chat in a mode shows that mode
   await page.locator(".mode-pill").click();
   await page.getByRole("menuitemradio", { name: "Roleplay" }).click();
   await expect(editor(page).getByRole("group", { name: "Mode" }).getByRole("button", { name: "Roleplay" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("the character page keeps the button that starts a chat with the first message, in Showcase and in Details", async ({ page, request }) => {
+  const fay = await newCard(request, "Fay", "Fay keeps the harbour.");
+  await page.goto(`/#/library/${fay.card_id}`);
+  await expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Fay");
+  for (const view of ["Showcase", "Details"]) {
+    await chooseView(page, view);
+    await expect(page.getByRole("button", { name: "Start a chat with this message" })).toBeVisible();
+  }
 });

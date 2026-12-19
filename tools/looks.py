@@ -28,7 +28,6 @@ EARLY_LINE = re.compile(r"^  const themes = \[.*$", re.M)
 FONTS = (
     ("Quicksand", 500, "quicksand"), ("Quicksand", 600, "quicksand"),
     ("Michroma", 400, "michroma"), ("Exo 2", 400, "exo-2"), ("Exo 2", 600, "exo-2"),
-    ("Racing Sans One", 400, "racing-sans-one"), ("Yellowtail", 400, "yellowtail"),
 )
 # What the app marks as a look's own selector marks, where the look has no word for it: the card page's Fields list
 # marks its field as the left navigation marks its page (milestone 249).

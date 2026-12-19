@@ -1,3 +1,15 @@
+# 0.5.2
+
+Ein ruhigeres Aussehen für die Texte einer Karte, und Korrekturen.
+
+- Die Texte einer Karte stehen auf einem sanften Hintergrund, ohne Rahmen und Linien dazwischen, in Vorstellung, Details, der Charakterseite neben einem Chat und einer Übersetzung. Der Text, in den du schreibst, hat nur einen Ring um sich.
+- In Downtempo, Outrun und Retrowave zeigt ein Feld, in das du schreibst, nicht mehr zwei Rahmen.
+- Retrowave verwendet überall die normale Schrift der App, und seine Palmen sind nicht mehr abgeschnitten.
+- Neben einem Chat zeigt die Charakterseite nicht mehr „Chat mit dieser Nachricht beginnen“; die eigene Seite des Charakters behält es.
+- Vorstellung zeigt die Tokens einer Karte und den Tag der letzten Änderung jeweils in einer eigenen Zeile.
+- In Details bleiben der Bereich „Felder“ und seine Schaltfläche erhalten, solange eine Übersetzung angezeigt wird.
+- Ein langes Wort in einer Überschrift oder Liste ragt nicht mehr aus seinem Text heraus.
+
 # 0.5.1
 
 Korrekturen für Fehler, die nach 0.5.0 gefunden wurden.

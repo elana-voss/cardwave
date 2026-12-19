@@ -145,7 +145,7 @@ interface Block {
   box: PlainBox | null;
 }
 
-/** A text block's frame: its name in its head (one line, "…" where the head's tools leave too little room), with what else `head` holds, over `body`, the block's `.tb-body`. */
+/** A text block's frame: its name in its head (one line, "…" where the head's tools leave too little room), with what else `head` holds, over `body`: the block's `.tb-body`, or, for a translation, `.tr` with one `.tb-body` on each side. */
 export function readBlock(label: string, body: HTMLElement, head: Child[] = []): HTMLElement {
   return el("section", { className: "tb", ariaLabel: label }, el("div", { className: "tb-head" }, fitText(el("h2", { className: "tb-name" }, label), { lines: 1 }), ...head), body);
 }

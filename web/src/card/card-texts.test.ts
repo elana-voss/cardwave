@@ -10,7 +10,7 @@ import type { Source } from "./card-block";
 import { firstMessage, reading } from "./card-texts";
 import { places } from "./card-tools";
 
-const specs: { label: string; read: () => string; at?: string; source?: () => Source | null; head?: unknown[]; write: (card: CardEdit, text: string) => void }[] = [];
+const specs: { label: string; under?: unknown; read: () => string; at?: string; source?: () => Source | null; head?: unknown[]; write: (card: CardEdit, text: string) => void }[] = [];
 vi.mock("./card-block", async (original) => ({
   ...(await original<typeof import("./card-block")>()),
   textBlock: (_page: unknown, spec: (typeof specs)[number]) => (specs.push(spec), document.createElement("section")),
@@ -97,4 +97,14 @@ test("the whole card's tools, Translate from and the mode tag find a text by its
   const tag = drawn[2].head?.[0] as HTMLElement;
   [...tag.querySelectorAll<HTMLElement>("[role=menuitem], [role=menuitemradio], button")].find((one) => one.textContent?.includes("Story only"))!.click();
   await vi.waitFor(() => expect(c.edit.characters[0].description[0]?.modes).toEqual(["Story"]));
+});
+
+test("First message has the button that starts a chat with it, but not where the chat is already beside it", () => {
+  useLanguage("en");
+  const one = person([part("greeting.a", "Hello")], []);
+  const c = { edit: { characters: [one], modes: [] }, greetingAt: 0, adding: false, page: {}, typed: null, id: 1, given: 1, language: null, original: null, detail: { characters: [one] }, mode: null, more: false } as unknown as Card;
+  specs.length = 0;
+  firstMessage(c, one);
+  firstMessage(c, one, false);
+  expect(specs.map((spec) => !!spec.under)).toEqual([true, false]);
 });

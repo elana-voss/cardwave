@@ -11,6 +11,7 @@ import type { IconName } from "../icons";
 import { units, type Unit } from "../marks";
 import { block, inline } from "../narration";
 import { wording } from "../language/language";
+import { fitText } from "../text-fit";
 
 /** The names a card's texts read with in place of `{{char}}` and `{{user}}`. */
 export interface Names {
@@ -36,17 +37,17 @@ export function markdown(text: string, links = false, open = false, chat = false
   });
 }
 
-/** One unit as its elements: headings, a list, or the block as a chat draws it. */
+/** One unit as its elements: headings, a list (both through `fitText`, so a long word wraps in the box, as in a paragraph), or the block as a chat draws it. */
 function elementsOf(unit: Unit, links: boolean, open: boolean, chat: boolean): HTMLElement[] {
   const rows = unit.text.split("\n").filter((row) => row.trim());
   // Only the text's last row is still being written.
   const line = (words: string, at: number) => inline(words, links, open && unit.last && at === rows.length - 1);
   const every = (pattern: RegExp) => !unit.quote && rows.every((row) => pattern.test(row));
   const heading = /^(#{1,3})\s+(.*)$/;
-  if (every(heading)) return rows.map((row) => heading.exec(row)!).map(([, marks, words], at) => el(`h${marks.length + 2}` as "h3", null, ...line(words, at)));
+  if (every(heading)) return rows.map((row) => heading.exec(row)!).map(([, marks, words], at) => fitText(el(`h${marks.length + 2}` as "h3", null, ...line(words, at))));
   const items = (pattern: RegExp) => rows.map((row, at) => el("li", null, ...line(row.replace(pattern, ""), at)));
-  if (every(/^\s*[-*]\s+/)) return [el("ul", null, ...items(/^\s*[-*]\s+/))];
-  if (every(/^\s*\d+\.\s+/)) return [el("ol", null, ...items(/^\s*\d+\.\s+/))];
+  if (every(/^\s*[-*]\s+/)) return [fitText(el("ul", null, ...items(/^\s*[-*]\s+/)))];
+  if (every(/^\s*\d+\.\s+/)) return [fitText(el("ol", null, ...items(/^\s*\d+\.\s+/)))];
   return [block(unit, { links, open: open && unit.last }, chat)];
 }
 

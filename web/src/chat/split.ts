@@ -88,7 +88,7 @@ export function splitView(room: HTMLElement): Split {
   const render = (c: Card, focus: string | null) => {
     head(c);
     const one = person(c);
-    const parts = c.detail?.card.trashed ? [el("p", { className: "meta" }, wording("split-this-card-is-in"))] : [languageBar(c), modeBar(c), one && firstMessage(c, one), ...reading(c, one, true)];
+    const parts = c.detail?.card.trashed ? [el("p", { className: "meta" }, wording("split-this-card-is-in"))] : [languageBar(c), modeBar(c), one && firstMessage(c, one, false), ...reading(c, one, true)];
     body.replaceChildren(...parts.filter((part): part is HTMLElement => !!part));
     if (focus) [...body.querySelectorAll<HTMLElement>("button")].find((button) => (button.ariaLabel ?? button.textContent) === focus)?.focus();
   };

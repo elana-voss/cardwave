@@ -7,9 +7,9 @@ const html = (text: string) => markdown(text).map((node) => (typeof node === "st
 
 test("a text's Markdown shows rendered: paragraphs, lines, headings, lists, quotes, bold, code and narration", () => {
   expect(html("One\ntwo\n\nThree")).toBe("<p class=\"fit fit-lines\">One\ntwo</p><p class=\"fit fit-lines\">Three</p>");
-  expect(html("# Past\n## Now")).toBe("<h3>Past</h3><h4>Now</h4>");
-  expect(html("- red\n* blue")).toBe("<ul><li>red</li><li>blue</li></ul>");
-  expect(html("1. one\n2. two")).toBe("<ol><li>one</li><li>two</li></ol>");
+  expect(html("# Past\n## Now")).toBe("<h3 class=\"fit\">Past</h3><h4 class=\"fit\">Now</h4>");
+  expect(html("- red\n* blue")).toBe("<ul class=\"fit\"><li>red</li><li>blue</li></ul>");
+  expect(html("1. one\n2. two")).toBe("<ol class=\"fit\"><li>one</li><li>two</li></ol>");
   expect(html("> said\n> twice")).toBe("<blockquote><p class=\"fit fit-lines\">said\ntwice</p></blockquote>");
   expect(html('**Bold** and `code` and *she nods* "Go."')).toBe('<p class="fit fit-lines"><strong>Bold</strong> and <code>code</code> and <em>she nods</em> <span class="speech">"Go."</span></p>');
   // What is written as markup is shown as text, never read as HTML.

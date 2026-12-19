@@ -1,5 +1,5 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
-import { button, chooseView, expect, test, toast } from "../test";
+import { accentRing, button, chooseView, expect, onTheFill, test, toast } from "../test";
 import { ccv4File } from "../card";
 import { startFakeProvider } from "../fake-provider";
 
@@ -8,8 +8,8 @@ import { startFakeProvider } from "../fake-provider";
 // clock lists its drafts, one gone back to being the text again as "Restored", a greeting deleted
 // too; a text's AI tools open beside it, under its tools where the Fields panel leaves no room, and show the pretend
 // model's change inside it, kept as a draft or undone, and Stop leaves it as it was; a character's talkativeness is a whole percentage, which keeps the card's own more exact value while it
-// is not changed; at 600 px the side column is one grey line; the Details view (the view menu's) shows the texts as
-// lines, each cut to three, and is remembered. What the page sends is tested here, as no module
+// is not changed; at 600 px the side column is one grey line; the Details view (the view menu's) shows the texts on soft fills,
+// each cut to three lines, and is remembered. What the page sends is tested here, as no module
 // test reaches web/src/views/character.ts.
 //
 // One database for the file. Every test makes its own card and looks at that one only. `leave` takes the focus
@@ -154,7 +154,7 @@ test("a text, the title, the tags and the lines under About are written where th
   expect(await tags(page)).toEqual(["knight", "court intrigue"]);
   await expect(nameLine(page)).toHaveText("Name in the chat: Guinivere");
   await expect(field(page, "Creator")).toHaveValue("Erin");
-  await expect(page.locator(".side .facts p")).toHaveText(/^[\d,]+ tokens( · edited .+)?$/);
+  await expect(page.locator(".side .facts p").first()).toHaveText(/^[\d,]+ tokens$/);
   // No Edit and no clock in the head: the card menu has the rest.
   await expect(button(page, "Edit")).toHaveCount(0);
   await expect(page.locator(".hero-acts").getByRole("button", { name: "Character menu" })).toBeVisible();
@@ -198,7 +198,15 @@ test("a text, the title, the tags and the lines under About are written where th
   await expect.poll(() => tags(page)).toEqual(["knight", "feast", "slow burn"]);
   await expect(nameLine(page)).toHaveText("Name in the chat: Guin");
   await expect(field(page, "Creator")).toHaveAttribute("placeholder", "Add creator");
-  await expect(page.locator(".side .facts p")).toHaveText(/^[\d,]+ tokens · edited .+$/);
+  // Each fact on a line of its own, the day without the dot, neither line broken in the 170 px column.
+  await expect(page.locator(".side .facts p")).toHaveText([/^[\d,]+ tokens$/, /^edited .+$/]);
+  expect(await page.locator(".side .facts p").evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().height / parseFloat(getComputedStyle(one).lineHeight))))).toEqual([1, 1]);
+  // A fact is `unbroken` (text-fit.ts: nowrap, never cut), so a day 1 px past the column is not cut: nothing up to .cols clips it.
+  expect(await page.locator(".side .facts p").evaluateAll((all) => all.map((one) => {
+    const clipped: string[] = [];
+    for (let up = one.parentElement; up && !up.classList.contains("cols"); up = up.parentElement) if (getComputedStyle(up).overflowX !== "visible") clipped.push(up.className);
+    return [getComputedStyle(one).whiteSpace, clipped.length];
+  }))).toEqual([["nowrap", 0], ["nowrap", 0]]);
 
   // The old editor's address opens the page.
   await page.goto(`/#/library/${card}/edit/1`);
@@ -907,4 +915,63 @@ test("the Details view: chosen in the view menu and remembered, its texts are bo
   await chooseView(page, "Showcase");
   await expect(part(page, "Personality")).toBeVisible();
   await expect(page.locator(".cdv")).toHaveCount(0);
+});
+
+test("a text stands on the soft fill with no border and no line between the texts, in Showcase and in Details, and one written in has one ring round the fill", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const card = await make(request, "Protector: fill");
+  await open(page, card);
+  const ring = async (texts: string) => {
+    // Texts and the two plain boxes of the character (its name in the chat, its talkativeness) each have the ring once.
+    for (const [heading, name] of [["Personality", "Personality"], ["Name in the chat", "Name in the chat"], ["Talkativeness", "Talkativeness, in percent, from 0 to 100"]]) {
+      const body = page.locator(`${texts} section.tb`, { has: page.getByRole("heading", { name: heading, exact: true }) }).locator(".tb-body");
+      await field(page, name).focus();
+      // The ring is the accent, round the fill; the words' own box shows none.
+      await expect.poll(() => body.evaluate((node) => getComputedStyle(node).boxShadow), heading).toBe(await accentRing(page));
+      expect(await field(page, name).evaluate((node) => getComputedStyle(node).outlineStyle), heading).toBe("none");
+      await leave(field(page, name));
+      await expect.poll(() => body.evaluate((node) => getComputedStyle(node).boxShadow), heading).toBe("none");
+    }
+  };
+  expect(await onTheFill(page, ".reading")).toEqual({ texts: expect.any(Number), plain: true });
+  expect((await onTheFill(page, ".reading")).texts).toBeGreaterThan(4);
+  await ring(".reading");
+  await chooseView(page, "Details");
+  await expect(page.locator(".cdv-texts")).toBeVisible();
+  expect(await onTheFill(page, ".cdv-texts")).toEqual({ texts: expect.any(Number), plain: true });
+  expect((await onTheFill(page, ".cdv-texts")).texts).toBeGreaterThan(4);
+  await ring(".cdv-texts");
+});
+
+test("Details' texts keep Showcase's head in a narrow column and the start line 6 px under the fill in a wide one", async ({ page, request }) => {
+  const card = await make(request, "Protector: heads");
+  await open(page, card);
+  await chooseView(page, "Details");
+  await expect(page.locator(".cdv-texts")).toBeVisible();
+  const seen: string[] = [];
+  // 1440 px leaves the column 556 px (stacked texts), 900 px 588 px (a name column of 180 px beside the words).
+  for (const width of [1440, 900]) {
+    await page.setViewportSize({ width, height: 900 });
+    const main = await page.locator(".cdv-main").evaluate((node) => node.getBoundingClientRect().width);
+    const boxes = await page.locator(".cdv-texts section.tb").evaluateAll((all) => all.map((tb) => {
+      const frame = tb.getBoundingClientRect();
+      const body = tb.querySelector(".tb-body")!.getBoundingClientRect();
+      const name = tb.querySelector(".tb-name")!.getBoundingClientRect();
+      return { body: body.top - frame.top, label: name.top + name.height / 2 - frame.top };
+    }));
+    expect(boxes.length).toBeGreaterThan(4);
+    if (main <= 560) {
+      seen.push("narrow");
+      for (const one of boxes) {
+        expect(Math.abs(one.body - 32), `body ${one.body} under the block's top at ${main} px`).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(one.label - 16), `label centre ${one.label} at ${main} px`).toBeLessThanOrEqual(1);
+      }
+    } else {
+      seen.push("wide");
+      const start = await page.getByRole("button", { name: "Start a chat with this message" }).locator("..").evaluate((line) => line.getBoundingClientRect().top);
+      const fill = await page.locator(".cdv-texts section.tb", { has: page.getByRole("button", { name: "Start a chat with this message" }) }).locator(".tb-body").evaluate((node) => node.getBoundingClientRect().bottom);
+      expect(start - fill).toBeCloseTo(6, 0);
+    }
+  }
+  expect(seen).toEqual(["narrow", "wide"]);
 });

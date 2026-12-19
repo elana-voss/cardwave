@@ -446,6 +446,16 @@ dialog.dialog .dlg-body{min-height:0;overflow:auto}
 .tb.is-edit .tb-body{background:var(--edit)}
 .tb-foot{display:flex;align-items:center;gap:var(--s8);flex-wrap:wrap;margin-top:var(--s6)}
 .tb-foot .meta{flex:none;margin-right:var(--s8)}
+/* The card's texts (Showcase and the split view's `.reading`, Details' `.cdv-texts`, a translation's `.tr-texts`) each stand on a soft fill round all of it, without border or divider: the label over it in the accent's ink, its left edge on the fill's; a written-in text has one ring round the whole fill (not one inside it); code on the fill takes `--fill-hover`. The Prompts page's and a lorebook entry's text blocks are outside and keep the plain `.tb-body` above. A translation's two sides are each a `.tb-body` in `.tr`, the block's body. */
+.reading{gap:var(--s36)}
+.tr-texts{display:flex;flex-direction:column;gap:var(--s36)}
+:where(.reading,.cdv-texts,.tr-texts) .tb{row-gap:0}
+:where(.reading,.cdv-texts,.tr-texts) .tb-name{color:var(--accent-ink);font-weight:600}
+:where(.reading,.cdv-texts,.tr-texts) .tb-body{margin:0;padding:var(--s12) var(--s14);border-radius:var(--r-xl);background:var(--fill)}
+:where(.reading,.cdv-texts,.tr-texts) .tb>:where(.tb-body~:not(.pop)){margin-top:var(--s6)}
+:where(.reading,.cdv-texts,.tr-texts) ::placeholder{color:var(--grey);opacity:1}
+:where(.reading,.cdv-texts,.tr-texts) .tb-body:has(:is(textarea,input):focus){box-shadow:inset 0 0 0 2px var(--accent)}
+:where(.reading,.cdv-texts,.tr-texts) .tb-body .plain:focus-visible{outline:none}
 .md p+p{margin-top:var(--s14)}
 .md h4{margin:0 0 var(--s6);font-size:var(--fs-read);font-weight:600}
 .md ul,.md ol{margin:var(--s14) 0 0;padding-left:var(--s24);font-size:var(--fs-read);line-height:var(--lh-read)}
@@ -454,6 +464,7 @@ dialog.dialog .dlg-body{min-height:0;overflow:auto}
 .md code{padding:1px var(--s4);border-radius:var(--r-xs);background:var(--fill);font-family:var(--font-mono);font-size:.9em}
 .md pre{margin:var(--s14) 0 0;padding:var(--s12) var(--s14);background:var(--fill);border-radius:var(--r-xl);overflow:auto}
 .md pre code{padding:0;background:none}
+:where(.reading,.cdv-texts,.tr-texts) .md :is(code,pre){background:var(--fill-hover)}
 .md table{margin-top:var(--s14);border-collapse:collapse;font-size:var(--fs-body)}
 .md th,.md td{padding:var(--s6) var(--s10);border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
 .md th{font-weight:600}
@@ -494,31 +505,18 @@ ins.ch{color:var(--ink);background:var(--accent-soft);text-decoration:none;borde
 .cdv-info{display:flex;flex-direction:column;align-items:flex-start;gap:var(--s12);max-width:680px}
 .cdv-title{display:flex;align-items:center;gap:var(--s6)}
 .cdv-acts{display:flex;align-items:center;gap:var(--s8);margin-top:var(--s4)}
-.cdv-texts{display:flex;flex-direction:column;border-top:1px solid var(--rule)}
-.cdv-row{display:grid;grid-template-columns:180px minmax(0,1fr) 108px;gap:var(--s16);padding:var(--s12);border-bottom:1px solid var(--rule);align-items:start}
-.cdv-name{display:flex;flex-direction:column;align-items:flex-start;gap:var(--s4)}
-.cdv-name .tb-name{line-height:var(--lh-body)}
-.cdv-row .md p{font-size:var(--fs-body);line-height:var(--lh-body)}
-.cdv-row .md p+p{margin-top:var(--s8)}
-.cdv-row .reveal{justify-content:flex-end}
+.cdv-texts{display:flex;flex-direction:column;gap:var(--s36)}
 .cdv-empty{font-size:var(--fs-body);line-height:var(--lh-body)}
-/* Details as the app builds it: a text of the card is one line .cdv-texts .tb, its name (a first message's flipper or a mode tag under it) in the 180 px column, its words at 14 px cut to three lines, its tools at the right, their menus opening under them; where the column is narrow the name stands over its words */
+/* Details as the app builds it: a text of the card is one line .cdv-texts .tb, its name (a first message's flipper or a mode tag under it) in the 180 px column, its words at 14 px, its tools at the right, their menus opening under them; where the column is narrow the name stands in a head of 32 px over its words, as in Showcase */
 .cdv-info .hero-acts{margin-top:var(--s4)}
 .cdv-title h1,.cdv-facts span[tabindex],.cdv-tags[tabindex]{cursor:text}
 .cdv-about{display:flex;flex-direction:column;gap:var(--s12)}
 .cdv-chips{display:flex;flex-wrap:wrap;gap:var(--s6)}
-.cdv-texts .tb{display:grid;grid-template-columns:180px minmax(0,1fr) 108px;column-gap:var(--s16);row-gap:var(--s4);padding:var(--s12);border-bottom:1px solid var(--rule);align-items:start}
-.cdv-texts .tb-head{display:contents}
-.cdv-texts .tb-name{grid-column:1;grid-row:1;line-height:var(--lh-body)}
-.cdv-texts .tb-head>:not(.tb-name,.tb-tools){grid-column:1;grid-row:2}
-.cdv-texts .tb-tools{grid-column:3;grid-row:1;justify-content:flex-end;margin-left:0}
-.cdv-texts .tb>:not(.tb-head,.pop){grid-column:2}
-.cdv-texts .tb-body{grid-row:1 / span 2;margin:calc(-1 * var(--s6)) calc(-1 * var(--s8));padding:var(--s6) var(--s8);border-radius:var(--r-sm)}
 .cdv-texts .md :is(p,ul,ol,h4),.cdv-texts .tb-body .in-place,.cdv-texts :is(textarea,input).plain,.cdv-texts .empty{font-size:var(--fs-body);line-height:var(--lh-body)}
 .cdv-texts .md p+p{margin-top:var(--s8)}
 .cdv-texts .tb>.pop,.cdv-texts .tb>.pop.drafts{top:40px;right:0;left:auto}
 .cdv-main{container-type:inline-size}
-@container (max-width:560px){.cdv-texts .tb{grid-template-columns:minmax(0,1fr) auto;padding:var(--s12) 0}.cdv-texts .tb-tools{grid-column:2}.cdv-texts .tb>:not(.tb-head,.pop){grid-column:1 / -1}.cdv-texts .tb-body{grid-row:auto}}
+@container (width > 560px){.cdv-texts .tb{display:grid;grid-template:auto 1fr / 180px minmax(0,1fr) 108px;column-gap:var(--s16);align-items:start}.cdv-texts .tb-head{grid-column:1;grid-row:1 / -1;flex-direction:column;align-items:stretch;gap:0;min-height:0}.cdv-texts .tb-name{padding-top:18px;line-height:var(--lh-body)}.cdv-texts .tb-tools{position:absolute;top:0;right:0;margin-left:0}.cdv-texts .tb>:not(.tb-head,.pop){grid-column:2}}
 
 /* a control on a grey box is white (--control) */
 .group .btn-secondary,.gbox .btn-secondary,.group .field,.group .selectbtn,.gbox .field,.on-box{background:var(--control)}

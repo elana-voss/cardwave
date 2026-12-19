@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from "@playwright/test";
-import { chooseView, expect, test } from "../test";
+import { accentRing, chooseView, expect, test } from "../test";
 import { startFakeProvider, type FakeProvider } from "../fake-provider";
 import { picture, stopClock } from "../pictures";
 import { setSettings } from "../stored";
@@ -11,7 +11,7 @@ import { headAndHand, watchFigure } from "../figure";
 // a click on its head and one on a hand, each answered in its bubble with a feeling and not kept with its chat (the page's clock faked, its chance fixed, the hand found by its bones through three.js's devtools hook, e2e/figure.ts); the
 // companion's interface (`/api/companion/act` and `/state`), each step's state read back (the page's clock run on across its walk), its bubble's marks drawn;
 // the message colours picked in the app's window, which the companion's follows at once; its right-click menu, "Hide until tomorrow" kept in the
-// settings; the figure's size set in Settings, which the figure takes at once; that only the app's window, not a browser's page, tells it the screen in view; and that the app's window in a browser has neither "Make companion" nor the settings' line, which
+// settings; the figure's size set in Settings, which the figure takes at once; that only the app's window, not a browser's page, tells it the screen in view; its message field has one ring in Downtempo (a look that restyles focus); and that the app's window in a browser has neither "Make companion" nor the settings' line, which
 // the desktop app's own test (e2e/desktop/companion.test.ts) drives in the real window. The picture (1440 px, light) is of the compact chat with the menu open; the figure is drawn by WebGPU or WebGL 2, which no
 // picture holds still, so it is hidden for it.
 
@@ -345,4 +345,18 @@ test("under Retrowave the see-through window draws no neon frame round the scree
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "retrowave");
   expect(await page.evaluate(() => getComputedStyle(document.body, "::after").content)).toBe("none");
+});
+
+test("the compact chat's message field has one ring round the field in Downtempo, none of its own on the words", async ({ page, request }) => {
+  await companion(request);
+  await page.goto("/companion.html");
+  await page.evaluate(() => localStorage.setItem("theme", "downtempo"));
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "downtempo");
+  await expect(page.locator("canvas.companion-figure")).toBeVisible();
+  await page.locator("canvas.companion-figure").dblclick();
+  const box = page.getByRole("dialog", { name: "Chat with your companion" }).getByPlaceholder("Message Gwen");
+  await box.focus();
+  await expect.poll(() => box.locator("..").evaluate((frame) => getComputedStyle(frame).boxShadow)).toContain(await accentRing(page));
+  expect(await box.evaluate((node) => getComputedStyle(node).outlineStyle)).toBe("none");
 });

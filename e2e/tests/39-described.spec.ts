@@ -78,7 +78,7 @@ test("Describe characters describes every character not described yet, for the l
   await expect(page.locator(".pills .pill")).toHaveText(["For everyone"]);
   const side = page.locator(".side");
   expect(await side.locator(".tag-item textarea").evaluateAll((all) => all.map((one) => (one as HTMLTextAreaElement).value))).toEqual(["neighbor", "comfort", "grump"]);
-  await expect(side.locator(".facts p")).toHaveText(/^[\d,]+ tokens( · edited .+)?$/);
+  await expect(side.locator(".facts p").first()).toHaveText(/^[\d,]+ tokens$/);
 
   // The summary is a plain box, and stays.
   await page.getByRole("textbox", { name: "One-line summary for the library", exact: true }).fill("  A neighbor who grumbles and stays.  ");

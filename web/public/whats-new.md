@@ -1,3 +1,15 @@
+# 0.5.2
+
+A calmer look for a card's texts, and fixes.
+
+- A card's texts stand on a soft background, without borders or lines between them, in Showcase, Details, the character page beside a chat and a translation. The text you write in has one ring round it.
+- In Downtempo, Outrun and Retrowave a field you write in no longer shows two frames.
+- Retrowave uses the app's normal font everywhere, and its palms are no longer cut off.
+- Beside a chat, the character page no longer shows "Start a chat with this message"; the character's own page keeps it.
+- Showcase shows a card's tokens and the day it was edited each on its own line.
+- In Details, the Fields panel and its button stay while a translation is shown.
+- A long word in a heading or a list no longer runs out of its text.
+
 # 0.5.1
 
 Fixes for faults found after 0.5.0.

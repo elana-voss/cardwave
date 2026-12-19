@@ -25,7 +25,7 @@ const USER_SCROLL_MS = 1000;
 const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 /** Where the panel's open state is kept, for wide windows. */
 const OPEN = "card-fields";
-const blocks = (c: Card) => [...c.body.querySelectorAll<HTMLElement>(":is(.reading, .cdv-texts) section.tb")];
+const blocks = (c: Card) => [...c.body.querySelectorAll<HTMLElement>(":is(.reading, .cdv-texts, .tr-texts) section.tb")];
 
 /** The panel of the card `c`: `node` beside the page in `screen`, `toggle` for the page bar, `draw` after the page is drawn. */
 export function fieldsPanel(c: Card, screen: HTMLElement) {

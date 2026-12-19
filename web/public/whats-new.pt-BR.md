@@ -1,3 +1,15 @@
+# 0.5.2
+
+Um visual mais calmo para os textos de um cartão, e correções.
+
+- Os textos de um cartão ficam sobre um fundo suave, sem bordas nem linhas entre eles, em Vitrine, Detalhes, na página do personagem ao lado de um chat e em uma tradução. O texto em que você escreve tem um só anel em volta.
+- Em Downtempo, Outrun e Retrowave, um campo em que você escreve não mostra mais duas molduras.
+- O Retrowave usa a fonte normal do app em todo lugar, e suas palmeiras não ficam mais cortadas.
+- Ao lado de um chat, a página do personagem não mostra mais "Começar um chat com esta mensagem"; a página do próprio personagem a mantém.
+- Vitrine mostra os tokens de um cartão e o dia em que foi editado, cada um em sua própria linha.
+- Em Detalhes, o painel Campos e o seu botão ficam enquanto uma tradução é mostrada.
+- Uma palavra longa em um título ou em uma lista não sai mais do seu texto.
+
 # 0.5.1
 
 Correções de falhas encontradas depois da 0.5.0.

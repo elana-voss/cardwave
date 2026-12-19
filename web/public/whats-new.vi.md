@@ -1,3 +1,15 @@
+# 0.5.2
+
+Giao diện dịu hơn cho các văn bản của thẻ, và các bản sửa lỗi.
+
+- Các văn bản của thẻ nằm trên nền mềm, không có viền hay đường kẻ giữa chúng, trong Trưng bày, Chi tiết, trang nhân vật bên cạnh một cuộc trò chuyện và bản dịch. Văn bản bạn viết có một vòng viền duy nhất.
+- Trong Downtempo, Outrun và Retrowave, một trường bạn viết vào không còn hiện hai khung.
+- Retrowave dùng phông chữ thường của ứng dụng ở mọi nơi, và các cây cọ của nó không còn bị cắt.
+- Bên cạnh một cuộc trò chuyện, trang nhân vật không còn hiện "Bắt đầu trò chuyện bằng tin nhắn này"; trang riêng của nhân vật vẫn giữ nút đó.
+- Trưng bày hiện số token của thẻ và ngày chỉnh sửa, mỗi thứ trên một dòng riêng.
+- Trong Chi tiết, bảng Trường và nút của nó vẫn còn khi một bản dịch đang hiện.
+- Một từ dài trong tiêu đề hoặc danh sách không còn tràn ra khỏi văn bản.
+
 # 0.5.1
 
 Sửa các lỗi tìm thấy sau 0.5.0.

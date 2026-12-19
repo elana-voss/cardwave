@@ -8,8 +8,6 @@
 @font-face { font-family: "Michroma"; font-style: normal; font-weight: 400; font-display: block; src: url("@fontsource/michroma/files/michroma-latin-400-normal.woff2") format("woff2"); }
 @font-face { font-family: "Exo 2"; font-style: normal; font-weight: 400; font-display: block; src: url("@fontsource/exo-2/files/exo-2-latin-400-normal.woff2") format("woff2"); }
 @font-face { font-family: "Exo 2"; font-style: normal; font-weight: 600; font-display: block; src: url("@fontsource/exo-2/files/exo-2-latin-600-normal.woff2") format("woff2"); }
-@font-face { font-family: "Racing Sans One"; font-style: normal; font-weight: 400; font-display: block; src: url("@fontsource/racing-sans-one/files/racing-sans-one-latin-400-normal.woff2") format("woff2"); }
-@font-face { font-family: "Yellowtail"; font-style: normal; font-weight: 400; font-display: block; src: url("@fontsource/yellowtail/files/yellowtail-latin-400-normal.woff2") format("woff2"); }
 
 /* Downtempo dusk: muted violet and teal, a slow dusk gradient, soft glow, round corners; calm for long chats. */
 :root:where([data-theme="downtempo"]) {
@@ -39,12 +37,13 @@
 :where(:root[data-theme="downtempo"]) .rail-brand { font-weight: 600; letter-spacing: .06em; background: linear-gradient(90deg, #b296ff, #7fd1c7); -webkit-background-clip: text; background-clip: text; color: transparent; }
 :where(:root[data-theme="downtempo"]) h1 { font-weight: 600; color: #f3effc; text-shadow: 0 0 18px rgb(178 150 255 / 35%); }
 :where(:root[data-theme="downtempo"]) .main h2 { color: #c9b8ff; font-weight: 600; }
+:where(:root[data-theme="downtempo"]) :where(.reading, .cdv-texts, .tr-texts) .tb-name { color: #c9b8ff; }
 :where(:root[data-theme="downtempo"]) :is(.nav, .nav-chat, .rail-ic)[aria-current=page], :where(:root[data-theme="downtempo"]) .field-link[aria-current] { background: rgb(178 150 255 / 16%); color: #fff; }
 :where(:root[data-theme="downtempo"]) .create, :where(:root[data-theme="downtempo"]) .btn-primary { background: linear-gradient(135deg, #7fd1c7, #b296ff); color: #15142a; border: none; box-shadow: 0 6px 18px rgb(127 209 199 / 25%); }
 :where(:root[data-theme="downtempo"]) .btn-primary:hover:not(:disabled, [aria-disabled=true]) { filter: brightness(1.08); box-shadow: 0 8px 24px rgb(178 150 255 / 35%); }
 :where(:root[data-theme="downtempo"]) .bubble { background: rgb(42 41 68 / 80%); }
 :where(:root[data-theme="downtempo"]) .composer { background: rgb(36 35 59 / 85%); box-shadow: 0 8px 30px rgb(5 4 20 / 35%); }
-:where(:root[data-theme="downtempo"]) :focus-visible { outline: 2px solid rgb(127 209 199 / 80%) !important; outline-offset: 2px; }
+:where(:root[data-theme="downtempo"]) :focus-visible:not(:where(.composer textarea, .field, .field :is(input, textarea), :where(.reading, .cdv-texts, .tr-texts) .tb-body :is(textarea, input))) { outline: 2px solid rgb(127 209 199 / 80%) !important; outline-offset: 2px; }
 :where(:root[data-theme="downtempo"]) .row:is(:hover, .is-hover), :where(:root[data-theme="downtempo"]) .rows-plain .item:is(:hover, .is-hover) { background: rgb(178 150 255 / 8%); }
 
 /* Outrun, third pass: a night drive. The sunset, town and road stand in the sidebar's empty stretch; the rest is plain night. Buttons are a car radio's: square-cornered, lit amber for what you press. */
@@ -73,14 +72,17 @@
 :where(:root[data-theme="outrun"]) .rail-brand { font-family: var(--display); font-size: 14px; font-weight: 400; color: #eef4ff; }
 :where(:root[data-theme="outrun"]) h1 { font-family: var(--display); font-weight: 400; color: #ffffff; }
 :where(:root[data-theme="outrun"]) .main h2 { font-weight: 600; color: #ff9bdb; }
+:where(:root[data-theme="outrun"]) :where(.reading, .cdv-texts, .tr-texts) .tb-name { color: #ff9bdb; }
 :where(:root[data-theme="outrun"]) :is(.nav, .nav-chat, .rail-ic)[aria-current=page], :where(:root[data-theme="outrun"]) .field-link[aria-current] { background: #2f1a66; color: #ffffff; }
 :where(:root[data-theme="outrun"]) .create, :where(:root[data-theme="outrun"]) .btn-primary:not(:disabled, [aria-disabled=true]), :where(:root[data-theme="outrun"]) .send:not(:disabled, [aria-disabled=true]) { background: #ffb454; border-color: #ffb454; color: #2a0f00; font-weight: 600; box-shadow: 0 2px 0 #b8681f; }
 :where(:root[data-theme="outrun"]) .create:hover, :where(:root[data-theme="outrun"]) .btn-primary:not(:disabled, [aria-disabled=true]):hover, :where(:root[data-theme="outrun"]) .send:not(:disabled, [aria-disabled=true]):hover { background: #ffc878; border-color: #ffc878; color: #2a0f00; }
 :where(:root[data-theme="outrun"]) .bubble { background: #22104d; border: 1px solid #3a2470; }
 :where(:root[data-theme="outrun"]) .me .bubble { background: #2f1a66; }
 :where(:root[data-theme="outrun"]) .composer { background: #1c0d42; border: 1px solid #4a3488; }
+/* Its --fill is too near its page (1.02 to 1.21): a card's texts stand on --seg-on. */
+:where(:root[data-theme="outrun"]) :where(.reading, .cdv-texts, .tr-texts) .tb-body { background: var(--seg-on); }
 :where(:root[data-theme="outrun"]) .send { border-radius: 4px; }
-:where(:root[data-theme="outrun"]) :focus-visible { outline: 2px solid #3ef2ff !important; outline-offset: 2px; }
+:where(:root[data-theme="outrun"]) :focus-visible:not(:where(.composer textarea, .field, .field :is(input, textarea), :where(.reading, .cdv-texts, .tr-texts) .tb-body :is(textarea, input))) { outline: 2px solid #3ef2ff !important; outline-offset: 2px; }
 :where(:root[data-theme="outrun"]) ::selection { background: #ffb454; color: #2a0f00; }
 :where(:root[data-theme="outrun"]) input, :where(:root[data-theme="outrun"]) textarea, :where(:root[data-theme="outrun"]) [contenteditable] { caret-color: #ffb454; }
 :where(:root[data-theme="outrun"]), :where(:root[data-theme="outrun"]) * { scrollbar-color: #3a2470 transparent; }
@@ -109,8 +111,6 @@
   --scrim: rgb(60 20 70 / 40%);
   --shadow-menu: 0 8px 24px rgb(160 70 40 / 25%);
   --shadow-dialog: 0 0 0 2px #ffffff, 0 0 0 4px rgb(63 140 255 / 55%), 0 24px 60px rgb(120 40 60 / 35%);
-  --display: "Racing Sans One", "Segoe UI", sans-serif;
-  --script: "Yellowtail", cursive;
   --r-2xl: 14px; --r-xl: 10px; --r-3xl: 18px; --r-bubble: 16px;
 }
 :where(:root[data-theme="retrowave"]) body { background: #ffe6c4; position: relative; isolation: isolate; }
@@ -127,9 +127,9 @@
 :where(:root[data-theme="retrowave"]) .form-foot { background: #fff3e2; }
 :where(:root[data-theme="retrowave"]) #rail { background: #fff3e2; border-right: 1px solid #e9b083; }
 :where(:root[data-theme="retrowave"]) #titlebar { background: #ffecd2; border-bottom: 1px solid #e9b083; }
-:where(:root[data-theme="retrowave"]) .rail-brand { font-family: var(--display); font-weight: 400; font-style: italic; font-size: 19px; color: #4a1fb8; }
-:where(:root[data-theme="retrowave"]) h1 { font-family: var(--display); font-weight: 400; color: #a0107e; }
-:where(:root[data-theme="retrowave"]) .main h2 { font-family: var(--script); font-weight: 400; font-size: 24px; line-height: 1.2; color: #06537f; }
+:where(:root[data-theme="retrowave"]) .rail-brand { color: #4a1fb8; }
+:where(:root[data-theme="retrowave"]) h1 { color: #a0107e; }
+:where(:root[data-theme="retrowave"]) .main h2, :where(:root[data-theme="retrowave"]) :where(.reading, .cdv-texts, .tr-texts) .tb-name { color: #06537f; }
 :where(:root[data-theme="retrowave"]) :is(.nav, .nav-chat, .rail-ic)[aria-current=page], :where(:root[data-theme="retrowave"]) .field-link[aria-current] { background: #5b3fe0; color: #ffffff; }
 :where(:root[data-theme="retrowave"]) :is(.nav, .nav-chat, .rail-ic)[aria-current=page] svg { color: #ffffff; }
 :where(:root[data-theme="retrowave"]) .create, :where(:root[data-theme="retrowave"]) .btn-primary:not(:disabled, [aria-disabled=true]) { background: #b0128b; border-color: #b0128b; color: #ffffff; }
@@ -137,7 +137,7 @@
 :where(:root[data-theme="retrowave"]) .bubble { background: #fff8ee; border: 1px solid #e9b083; }
 :where(:root[data-theme="retrowave"]) .me .bubble { background: #fde0f3; border-color: rgb(176 18 139 / 30%); }
 :where(:root[data-theme="retrowave"]) .composer { background: #fffaf3; border: 1px solid #7a96e8; }
-:where(:root[data-theme="retrowave"]) :focus-visible { outline: 2px solid #3f6bff !important; outline-offset: 2px; }
+:where(:root[data-theme="retrowave"]) :focus-visible:not(:where(.composer textarea, .field, .field :is(input, textarea), :where(.reading, .cdv-texts, .tr-texts) .tb-body :is(textarea, input))) { outline: 2px solid #3f6bff !important; outline-offset: 2px; }
 :where(:root[data-theme="retrowave"]) ::selection { background: #5b3fe0; color: #ffffff; }
 :where(:root[data-theme="retrowave"]) input, :where(:root[data-theme="retrowave"]) textarea, :where(:root[data-theme="retrowave"]) [contenteditable] { caret-color: #b0128b; }
 :where(:root[data-theme="retrowave"]), :where(:root[data-theme="retrowave"]) * { scrollbar-color: #d99a68 transparent; }
@@ -148,7 +148,7 @@
 @container (min-height: 96px) and (min-width: 200px) {
   :where(:root[data-theme="retrowave"]) .rail-spacer::before {
     content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: min(100cqh, 170px); pointer-events: none;
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 248 170'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23d63fd0'/%3E%3Cstop offset='1' stop-color='%233b45e0'/%3E%3C/linearGradient%3E%3Cg id='p'%3E%3Cpath d='M-4 0Q-14 130 -3 260L9 260Q-1 130 5 0Z'/%3E%3Cpath d='M0 0Q45 -34 100 12Q50 -12 0 6Z'/%3E%3Cpath d='M0 0Q30 -50 80 -50Q34 -36 0 4Z'/%3E%3Cpath d='M0 0Q-45 -34 -100 12Q-50 -12 0 6Z'/%3E%3Cpath d='M0 0Q-30 -50 -80 -50Q-34 -36 0 4Z'/%3E%3Cpath d='M0 0Q20 30 30 70Q10 30 -2 4Z'/%3E%3Cpath d='M0 0Q-22 28 -36 64Q-10 30 2 4Z'/%3E%3C/g%3E%3C/defs%3E%3Cg fill='url%28%23g%29'%3E%3Cuse href='%23p' transform='translate%2858 44%29 scale%28.62%29'/%3E%3Cuse href='%23p' transform='translate%28132 84%29 scale%28.42%29'/%3E%3Cuse href='%23p' transform='translate%28198 58%29 scale%28.54%29'/%3E%3C/g%3E%3C/svg%3E") 50% 100% / 248px 170px no-repeat,
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-6 0 260 170'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23d63fd0'/%3E%3Cstop offset='1' stop-color='%233b45e0'/%3E%3C/linearGradient%3E%3Cg id='p'%3E%3Cpath d='M-4 0Q-14 130 -3 260L9 260Q-1 130 5 0Z'/%3E%3Cpath d='M0 0Q45 -34 100 12Q50 -12 0 6Z'/%3E%3Cpath d='M0 0Q30 -50 80 -50Q34 -36 0 4Z'/%3E%3Cpath d='M0 0Q-45 -34 -100 12Q-50 -12 0 6Z'/%3E%3Cpath d='M0 0Q-30 -50 -80 -50Q-34 -36 0 4Z'/%3E%3Cpath d='M0 0Q20 30 30 70Q10 30 -2 4Z'/%3E%3Cpath d='M0 0Q-22 28 -36 64Q-10 30 2 4Z'/%3E%3C/g%3E%3C/defs%3E%3Cg fill='url%28%23g%29'%3E%3Cuse href='%23p' transform='translate%2858 44%29 scale%28.62%29'/%3E%3Cuse href='%23p' transform='translate%28132 84%29 scale%28.42%29'/%3E%3Cuse href='%23p' transform='translate%28198 58%29 scale%28.54%29'/%3E%3C/g%3E%3C/svg%3E") 50% 100% / auto min(100cqh, 170px, 100cqw * 170 / 260) no-repeat,
       linear-gradient(180deg, #fff3e2 0%, #ffc99a 42%, #ff8aa8 76%, #a88af0 100%);
   }
 }
